@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
@@ -11,7 +12,7 @@ class CreateReqCubit extends Cubit<CreateReqState> {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   UserRequestDataModel? currentRequest;
-  String orderStatus = "Pending";
+  String orderStatus = "pending";
   String orderNo='notKnown';
 
   Future<void> createInitialRequest(
@@ -32,6 +33,18 @@ class CreateReqCubit extends Cubit<CreateReqState> {
   }) async {
     try {
       emit(CreateReqLoadingState());
+
+      final String? authUid = FirebaseAuth.instance.currentUser?.uid;
+      if (authUid == null || authUid.isEmpty) {
+        emit(CreateReqErrorState("Session expired. Please log in again before creating a shipment request."));
+        return;
+      }
+
+      final String effectiveUserUid = authUid;
+      if (weight <= 0 || quantity <= 0) {
+        emit(CreateReqErrorState("Weight and quantity must both be greater than 0."));
+        return;
+      }
 
       // Generate a time-based orderId (guaranteed unique per millisecond)
       final String orderId = DateTime.now().millisecondsSinceEpoch.toString();
@@ -64,7 +77,7 @@ class CreateReqCubit extends Cubit<CreateReqState> {
       }
 
       currentRequest = UserRequestDataModel(
-        userUid: userUid,
+        userUid: effectiveUserUid,
         pickupCity: pickupCity,
         dropCity: dropCity,
         pickupComp: pickupComp,
@@ -98,7 +111,21 @@ class CreateReqCubit extends Cubit<CreateReqState> {
         return;
       }
 
-      currentRequest!.brokerId = brokerId;
+      final String? authUid = FirebaseAuth.instance.currentUser?.uid;
+      if (authUid == null || authUid.isEmpty) {
+        emit(CreateReqErrorState("Session expired. Please log in again before sending a request."));
+        return;
+      }
+
+      final String normalizedBrokerId = brokerId.trim();
+      if (normalizedBrokerId.isEmpty) {
+        emit(CreateReqErrorState("Please select a valid verified broker."));
+        return;
+      }
+
+      currentRequest!.userUid = authUid;
+      currentRequest!.brokerId = normalizedBrokerId;
+      currentRequest!.status = 'pending';
       final requestMap = currentRequest!.toMap();
       final orderId = currentRequest!.orderId;
       final userUid = currentRequest!.userUid;
@@ -118,7 +145,7 @@ class CreateReqCubit extends Cubit<CreateReqState> {
 
       final brokerReqRef = _firestore
           .collection('Broker')
-          .doc(brokerId)
+          .doc(normalizedBrokerId)
           .collection('IncomingRequests')
           .doc(orderId);
       batch.set(brokerReqRef, requestMap);
@@ -133,7 +160,7 @@ class CreateReqCubit extends Cubit<CreateReqState> {
         final String notifId = "req_new_${orderId}_$userUid";
         await NotificationService().sendNotification(
           targetCollection: 'Broker',
-          recipientId: brokerId,
+          recipientId: normalizedBrokerId,
           type: NotificationTypes.newRequest,
           title: 'New Shipment Request',
           body: 'New request for Order #${currentRequest!.orderNo}: ${currentRequest!.pickupCity} → ${currentRequest!.dropCity} (${currentRequest!.vehicleType})',
@@ -149,7 +176,7 @@ class CreateReqCubit extends Cubit<CreateReqState> {
 
       // Safe non-blocking update of broker total request counter
       try {
-        final brokerRef = _firestore.collection('Broker').doc(brokerId);
+        final brokerRef = _firestore.collection('Broker').doc(normalizedBrokerId);
         final snap = await brokerRef.get();
         if (snap.exists) {
           final data = snap.data() ?? {};
@@ -161,7 +188,15 @@ class CreateReqCubit extends Cubit<CreateReqState> {
       }
 
       emit(CreateReqSuccessState("Shipment request submitted successfully!"));
-    } catch (e) {
+    } on FirebaseException catch (e, stack) {
+      AppLogger.error("CreateReqCubit Firebase error (${e.code})", e, stack, "CreateReqCubit");
+      if (e.code == 'permission-denied') {
+        emit(CreateReqErrorState("Permission denied while submitting request. Please check your login session and shipment fields."));
+      } else {
+        emit(CreateReqErrorState("Unable to submit request: ${e.message ?? e.code}"));
+      }
+    } catch (e, stack) {
+      AppLogger.error("CreateReqCubit unexpected error", e, stack, "CreateReqCubit");
       emit(CreateReqErrorState("Failed to create request: ${e.toString()}"));
     }
   }

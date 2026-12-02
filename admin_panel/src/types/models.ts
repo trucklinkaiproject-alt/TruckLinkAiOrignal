@@ -76,6 +76,10 @@ export interface DriverProfile {
   driver_latitude?: number;
   driverLongitude?: number;
   driver_longitude?: number;
+  currentAddress?: string;
+  current_address?: string;
+  lastLocationUpdate?: any;
+  last_location_update?: any;
   currentLocation?: {
     latitude: number;
     longitude: number;
@@ -111,11 +115,14 @@ export interface VehicleRecord {
 
 export interface UserRequest {
   id: string;
+  requestId?: string;
+  request_id?: string;
   orderId?: string;
   order_id?: string;
   orderNo?: string;
   order_no?: string;
   numericOrderNo?: number;
+  sourceCollection?: string;
   
   // User (Shipper)
   userUid?: string;

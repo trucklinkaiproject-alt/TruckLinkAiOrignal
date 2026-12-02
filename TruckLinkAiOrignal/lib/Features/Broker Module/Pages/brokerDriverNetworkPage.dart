@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/Pages/brokerDriverDetailsPage.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerFleetLiveMapPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverRequestsBloc/brokerDriverRequestsCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart';
@@ -124,6 +125,47 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
                                     ),
                                   ),
                                 ),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const BrokerFleetLiveMapPage(),
+                                      ),
+                                    );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Appcolors.primaryBlue.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.map_rounded,
+                                          color: Appcolors.primaryBlue,
+                                          size: 17,
+                                        ),
+                                        SizedBox(width: 5),
+                                        Text(
+                                          "Live Map",
+                                          style: TextStyle(
+                                            color: Appcolors.primaryBlue,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 InkWell(
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: _openAddDriverSheet,

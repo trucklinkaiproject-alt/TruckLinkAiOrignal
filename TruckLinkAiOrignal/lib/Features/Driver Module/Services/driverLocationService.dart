@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
+import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
 
 /// DriverLocationService (Phase 2.9 & 2.10)
 ///
@@ -12,7 +13,7 @@ import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
 /// - Resume-on-start after app restart if an active ride is in_transit
 /// - Eliminated write amplification: Writes to Orders and Driver docs only
 /// - Zero Firestore gets during movement by caching reached_pickup & reached_drop locally
-/// - Unified 45-second minimum interval between Firebase GPS pushes
+/// - Real-time 5-second interval between Firebase GPS pushes (reverse geocoding decoupled)
 class DriverLocationService {
   static final DriverLocationService _instance = DriverLocationService._internal();
   factory DriverLocationService() => _instance;
@@ -48,8 +49,8 @@ class DriverLocationService {
   /// Arrival proximity threshold in meters (250m)
   static const double arrivalThresholdMeters = 250.0;
 
-  /// Unified interval between Firebase GPS writes (Phase 2.10)
-  static const Duration minFirebaseUpdateInterval = Duration(seconds: 45);
+  /// Real-time interval between Firebase GPS writes (~5 seconds)
+  static const Duration minFirebaseUpdateInterval = Duration(seconds: 5);
 
   /// Resumes tracking on app startup if the driver has an active in_transit ride (Phase 2.9)
   Future<void> resumeIfActiveRide(String driverId) async {
@@ -158,10 +159,10 @@ class DriverLocationService {
 
       // Configure Android foreground service for persistent background tracking (Phase 2.9)
       final LocationSettings locationSettings;
-      if (defaultTargetPlatform == TargetPlatform.android) {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         locationSettings = AndroidSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 20,
+          distanceFilter: 5,
           intervalDuration: minFirebaseUpdateInterval,
           foregroundNotificationConfig: const ForegroundNotificationConfig(
             notificationTitle: "Active Trip Tracking Live",
@@ -172,7 +173,7 @@ class DriverLocationService {
       } else {
         locationSettings = const LocationSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 20,
+          distanceFilter: 5,
         );
       }
 
@@ -195,22 +196,27 @@ class DriverLocationService {
         },
       );
 
-      // Heartbeat timer ensuring periodic location updates even when stationary
+      // Heartbeat timer ensuring periodic 5-second location updates even when stationary
       _periodicTimer = Timer.periodic(minFirebaseUpdateInterval, (timer) async {
         if (!_isTracking) {
           timer.cancel();
           return;
         }
-        if (_lastRecordedPosition != null) {
-          await _pushLocationToFirebase(_lastRecordedPosition!);
-        } else {
-          try {
-            final pos = await Geolocator.getCurrentPosition();
-            _lastRecordedPosition = pos;
-            await _pushLocationToFirebase(pos);
-            _evaluateProximity(pos);
-          } catch (e, stack) {
-            AppLogger.error("Failed to get current GPS position in timer fallback", e, stack, "DriverLocationService");
+        try {
+          final pos = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 4),
+            ),
+          );
+          _lastRecordedPosition = pos;
+          await _pushLocationToFirebase(pos);
+          _evaluateProximity(pos);
+        } catch (e) {
+          if (_lastRecordedPosition != null) {
+            await _pushLocationToFirebase(_lastRecordedPosition!);
+          } else {
+            debugPrint("DriverLocationService periodic position skipped: $e");
           }
         }
       });
@@ -251,16 +257,39 @@ class DriverLocationService {
 
       // 2. Driver/{driverId} document
       final driverRef = _firestore.collection("Driver").doc(_activeDriverId);
-      batch.update(driverRef, {
+      batch.set(driverRef, {
         'driver_latitude': position.latitude,
         'driver_longitude': position.longitude,
         'last_location_update': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
-      });
+      }, SetOptions(merge: true));
 
       await batch.commit();
+
+      // Decoupled, throttled reverse geocoding (never blocks GPS coordinate updates)
+      unawaited(_resolveAndSyncAddress(position.latitude, position.longitude));
     } catch (e) {
       debugPrint("DriverLocationService _pushLocationToFirebase error: $e");
+    }
+  }
+
+  Future<void> _resolveAndSyncAddress(double lat, double lng) async {
+    final String? driverId = _activeDriverId;
+    if (!_isTracking || driverId == null) return;
+
+    final geo = await ReverseGeocodingService().reverseGeocode(
+      lat,
+      lng,
+      isBackgroundTracking: true,
+    );
+    if (!geo.isFallback && geo.address.isNotEmpty) {
+      try {
+        await _firestore.collection("Driver").doc(driverId).set({
+          'current_address': geo.address,
+        }, SetOptions(merge: true));
+      } catch (e) {
+        debugPrint("DriverLocationService address sync skipped: $e");
+      }
     }
   }
 

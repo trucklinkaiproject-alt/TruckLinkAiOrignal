@@ -310,6 +310,10 @@ export const normalizeDriver = (docId: string, data: Record<string, any>): Drive
     cancelledTrips: data.cancelled_trips || data.cancelledTrips || 0,
     driverLatitude: (data.driver_latitude ?? data.driverLatitude ?? data.latitude) as number | undefined,
     driverLongitude: (data.driver_longitude ?? data.driverLongitude ?? data.longitude) as number | undefined,
+    currentAddress: (data.current_address || data.currentAddress || data.currentLocation?.address || '') as string,
+    current_address: (data.current_address || data.currentAddress || data.currentLocation?.address || '') as string,
+    lastLocationUpdate: data.last_location_update || data.lastLocationUpdate || data.currentLocation?.updatedAt || data.updated_at || data.updatedAt || null,
+    last_location_update: data.last_location_update || data.lastLocationUpdate || data.currentLocation?.updatedAt || data.updated_at || data.updatedAt || null,
     ...data,
   };
 };
@@ -627,32 +631,96 @@ export const normalizeRequest = (
   };
 };
 
-// ================= SHARED ALL REQUESTS SUBSCRIPTION =================
+// ================= SHARED ALL REQUESTS & ORDERS SUBSCRIPTION =================
 let allRequestsSubscribers: ((requests: UserRequest[]) => void)[] = [];
 let reqGroupUnsub: (() => void) | null = null;
+let incomingGroupUnsub: (() => void) | null = null;
+let offersGroupUnsub: (() => void) | null = null;
 let ordersUnsub: (() => void) | null = null;
-let rawRequestsMap: Map<string, { id: string; data: Record<string, any> }> = new Map();
+let sourceOrdersMap: Map<string, Record<string, any>> = new Map();
+let sourceRequestsMap: Map<string, Record<string, any>> = new Map();
+let sourceIncomingMap: Map<string, Record<string, any>> = new Map();
+let sourceOffersMap: Map<string, Record<string, any>> = new Map();
 let lastRequestsCache: UserRequest[] | null = null;
 let activeUsersUnsubHook: (() => void) | null = null;
 let activeBrokersUnsubHook: (() => void) | null = null;
 let activeDriversUnsubHook: (() => void) | null = null;
 
+const mergeOrderSources = (docId: string): { id: string; data: Record<string, any> } => {
+  const offerData = sourceOffersMap.get(docId);
+  const incomingData = sourceIncomingMap.get(docId);
+  const reqData = sourceRequestsMap.get(docId);
+  const orderData = sourceOrdersMap.get(docId);
+
+  const merged: Record<string, any> = {};
+  const applyLayer = (layer?: Record<string, any>) => {
+    if (!layer) return;
+    Object.entries(layer).forEach(([key, val]) => {
+      if (val === undefined || val === null) return;
+      if (typeof val === 'string' && val.trim() === '' && merged[key]) return;
+      merged[key] = val;
+    });
+  };
+
+  // Merge least-complete to canonical Orders while preserving non-empty fields
+  applyLayer(offerData);
+  applyLayer(reqData);
+  applyLayer(incomingData);
+  applyLayer(orderData);
+
+  const sources: string[] = [];
+  if (reqData) sources.push('User/Requests');
+  if (incomingData) sources.push('Broker/IncomingRequests');
+  if (offerData) sources.push('Driver/ReceivedOffers');
+  if (orderData) sources.push('Orders');
+  merged.sourceCollection = sources.join(', ');
+  merged.requestId = merged.requestId || merged.request_id || (reqData ? docId : merged.orderId || docId);
+
+  return { id: docId, data: merged };
+};
+
 const emitAllRequests = () => {
+  const allIds = new Set<string>([
+    ...sourceOrdersMap.keys(),
+    ...sourceRequestsMap.keys(),
+    ...sourceIncomingMap.keys(),
+    ...sourceOffersMap.keys(),
+  ]);
+
   const list: UserRequest[] = [];
-  rawRequestsMap.forEach((entry) => {
-    list.push(normalizeRequest(entry.id, entry.data, cachedUsers, cachedBrokers, cachedDrivers));
+  allIds.forEach((docId) => {
+    const merged = mergeOrderSources(docId);
+    list.push(normalizeRequest(merged.id, merged.data, cachedUsers, cachedBrokers, cachedDrivers));
   });
 
-  // Default sorting: Order No sequence ascending (1, 2, 3... 10)
+  // Sort latest creation / update first when timestamps exist, fallback to orderNo
   list.sort((a, b) => {
-    if (a.numericOrderNo !== b.numericOrderNo) {
-      return (a.numericOrderNo || 0) - (b.numericOrderNo || 0);
+    const tA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.updated_at?.toMillis ? a.updated_at.toMillis() : 0);
+    const tB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.updated_at?.toMillis ? b.updated_at.toMillis() : 0);
+    if (tA !== tB) return tB - tA;
+    if ((a.numericOrderNo || 0) !== (b.numericOrderNo || 0)) {
+      return (b.numericOrderNo || 0) - (a.numericOrderNo || 0);
     }
-    return (a.orderNo || '').localeCompare(b.orderNo || '');
+    return (b.id || '').localeCompare(a.id || '');
   });
 
   lastRequestsCache = list;
   allRequestsSubscribers.forEach((cb) => cb(list));
+};
+
+const hydrateFallbackRequests = async () => {
+  try {
+    const list = await fetchAllRequestsRaw();
+    list.forEach(({ source, id, data }) => {
+      if (source === 'Orders') sourceOrdersMap.set(id, data);
+      else if (source === 'Requests') sourceRequestsMap.set(id, data);
+      else if (source === 'IncomingRequests') sourceIncomingMap.set(id, data);
+      else if (source === 'ReceivedOffers') sourceOffersMap.set(id, data);
+    });
+    emitAllRequests();
+  } catch (err) {
+    console.warn('[hydrateFallbackRequests] Fallback load error:', err);
+  }
 };
 
 export const subscribeAllRequests = (callback: (requests: UserRequest[]) => void) => {
@@ -667,79 +735,148 @@ export const subscribeAllRequests = (callback: (requests: UserRequest[]) => void
   if (!activeDriversUnsubHook) activeDriversUnsubHook = subscribeDrivers(() => {});
 
   if (!reqGroupUnsub) {
-    const reqGroupRef = collectionGroup(db, 'Requests');
     reqGroupUnsub = onSnapshot(
-      reqGroupRef,
+      collectionGroup(db, 'Requests'),
       (snapshot) => {
+        sourceRequestsMap.clear();
         snapshot.forEach((docSnap) => {
-          const existing = rawRequestsMap.get(docSnap.id);
-          rawRequestsMap.set(docSnap.id, {
-            id: docSnap.id,
-            data: existing ? { ...existing.data, ...docSnap.data() } : docSnap.data(),
-          });
+          const existing = sourceRequestsMap.get(docSnap.id);
+          sourceRequestsMap.set(docSnap.id, existing ? { ...existing, ...docSnap.data() } : docSnap.data());
         });
         emitAllRequests();
       },
       (err) => {
-        console.warn('CollectionGroup listener error, falling back to manual load:', err);
+        console.warn('[subscribeAllRequests] Requests collectionGroup error, falling back:', err);
+        hydrateFallbackRequests();
+      }
+    );
+  }
+
+  if (!incomingGroupUnsub) {
+    incomingGroupUnsub = onSnapshot(
+      collectionGroup(db, 'IncomingRequests'),
+      (snapshot) => {
+        sourceIncomingMap.clear();
+        snapshot.forEach((docSnap) => {
+          const existing = sourceIncomingMap.get(docSnap.id);
+          sourceIncomingMap.set(docSnap.id, existing ? { ...existing, ...docSnap.data() } : docSnap.data());
+        });
+        emitAllRequests();
+      },
+      (err) => {
+        console.warn('[subscribeAllRequests] IncomingRequests collectionGroup error, falling back:', err);
+        hydrateFallbackRequests();
+      }
+    );
+  }
+
+  if (!offersGroupUnsub) {
+    offersGroupUnsub = onSnapshot(
+      collectionGroup(db, 'ReceivedOffers'),
+      (snapshot) => {
+        sourceOffersMap.clear();
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          const key = (d.order_id || d.orderId || docSnap.id).toString();
+          const existing = sourceOffersMap.get(key);
+          sourceOffersMap.set(key, existing ? { ...existing, ...d } : d);
+        });
+        emitAllRequests();
+      },
+      (err) => {
+        console.warn('[subscribeAllRequests] ReceivedOffers collectionGroup error, falling back:', err);
+        hydrateFallbackRequests();
       }
     );
   }
 
   if (!ordersUnsub) {
-    ordersUnsub = onSnapshot(collection(db, 'Orders'), (snapshot) => {
-      snapshot.forEach((docSnap) => {
-        const existing = rawRequestsMap.get(docSnap.id);
-        if (existing) {
-          rawRequestsMap.set(docSnap.id, {
-            id: docSnap.id,
-            data: { ...existing.data, ...docSnap.data() },
-          });
-        }
-      });
-      emitAllRequests();
-    });
+    ordersUnsub = onSnapshot(
+      collection(db, 'Orders'),
+      (snapshot) => {
+        sourceOrdersMap.clear();
+        snapshot.forEach((docSnap) => {
+          sourceOrdersMap.set(docSnap.id, docSnap.data());
+        });
+        emitAllRequests();
+      },
+      (err) => {
+        console.warn('[subscribeAllRequests] Orders listener error:', err);
+      }
+    );
+  }
+
+  // Trigger initial hydration fallback once so historical subcollections never start blank
+  if (!lastRequestsCache || lastRequestsCache.length === 0) {
+    hydrateFallbackRequests();
   }
 
   return () => {
     allRequestsSubscribers = allRequestsSubscribers.filter((cb) => cb !== callback);
 
     if (allRequestsSubscribers.length === 0) {
-      if (reqGroupUnsub) {
-        reqGroupUnsub();
-        reqGroupUnsub = null;
-      }
-      if (ordersUnsub) {
-        ordersUnsub();
-        ordersUnsub = null;
-      }
-      if (activeUsersUnsubHook) {
-        activeUsersUnsubHook();
-        activeUsersUnsubHook = null;
-      }
-      if (activeBrokersUnsubHook) {
-        activeBrokersUnsubHook();
-        activeBrokersUnsubHook = null;
-      }
-      if (activeDriversUnsubHook) {
-        activeDriversUnsubHook();
-        activeDriversUnsubHook = null;
-      }
-      rawRequestsMap.clear();
+      if (reqGroupUnsub) { reqGroupUnsub(); reqGroupUnsub = null; }
+      if (incomingGroupUnsub) { incomingGroupUnsub(); incomingGroupUnsub = null; }
+      if (offersGroupUnsub) { offersGroupUnsub(); offersGroupUnsub = null; }
+      if (ordersUnsub) { ordersUnsub(); ordersUnsub = null; }
+      if (activeUsersUnsubHook) { activeUsersUnsubHook(); activeUsersUnsubHook = null; }
+      if (activeBrokersUnsubHook) { activeBrokersUnsubHook(); activeBrokersUnsubHook = null; }
+      if (activeDriversUnsubHook) { activeDriversUnsubHook(); activeDriversUnsubHook = null; }
+      sourceOrdersMap.clear();
+      sourceRequestsMap.clear();
+      sourceIncomingMap.clear();
+      sourceOffersMap.clear();
       lastRequestsCache = null;
     }
   };
 };
 
-export const fetchAllRequests = async (): Promise<UserRequest[]> => {
-  const usersRef = collection(db, 'User');
-  const brokersRef = collection(db, 'Broker');
-  const driversRef = collection(db, 'Driver');
+const fetchAllRequestsRaw = async (): Promise<
+  Array<{ source: 'Orders' | 'Requests' | 'IncomingRequests' | 'ReceivedOffers'; id: string; data: Record<string, any> }>
+> => {
+  const results: Array<{
+    source: 'Orders' | 'Requests' | 'IncomingRequests' | 'ReceivedOffers';
+    id: string;
+    data: Record<string, any>;
+  }> = [];
 
-  const [userDocs, brokerDocs, driverDocs] = await Promise.all([
-    getDocs(usersRef),
-    getDocs(brokersRef),
-    getDocs(driversRef),
+  const [userDocs, brokerDocs, driverDocs, orderDocs] = await Promise.all([
+    getDocs(collection(db, 'User')),
+    getDocs(collection(db, 'Broker')),
+    getDocs(collection(db, 'Driver')),
+    getDocs(collection(db, 'Orders')),
+  ]);
+
+  orderDocs.forEach((d) => results.push({ source: 'Orders', id: d.id, data: d.data() }));
+
+  await Promise.all([
+    ...userDocs.docs.map(async (uDoc) => {
+      const snap = await getDocs(collection(db, 'User', uDoc.id, 'Requests'));
+      snap.forEach((docSnap) => results.push({ source: 'Requests', id: docSnap.id, data: docSnap.data() }));
+    }),
+    ...brokerDocs.docs.map(async (bDoc) => {
+      const snap = await getDocs(collection(db, 'Broker', bDoc.id, 'IncomingRequests'));
+      snap.forEach((docSnap) => results.push({ source: 'IncomingRequests', id: docSnap.id, data: docSnap.data() }));
+    }),
+    ...driverDocs.docs.map(async (dDoc) => {
+      const snap = await getDocs(collection(db, 'Driver', dDoc.id, 'ReceivedOffers'));
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        const key = (d.order_id || d.orderId || docSnap.id).toString();
+        results.push({ source: 'ReceivedOffers', id: key, data: d });
+      });
+    }),
+  ]);
+
+  return results;
+};
+
+export const fetchAllRequests = async (): Promise<UserRequest[]> => {
+  const [userDocs, brokerDocs, driverDocs, rawEntries] = await Promise.all([
+    getDocs(collection(db, 'User')),
+    getDocs(collection(db, 'Broker')),
+    getDocs(collection(db, 'Driver')),
+    fetchAllRequestsRaw(),
   ]);
 
   const usersMap: Record<string, UserProfile> = {};
@@ -757,19 +894,40 @@ export const fetchAllRequests = async (): Promise<UserRequest[]> => {
     driversMap[d.id] = normalizeDriver(d.id, d.data());
   });
 
-  const requestsMap = new Map<string, UserRequest>();
+  const layerOrder = new Map<string, Record<string, any>>();
+  const layerReq = new Map<string, Record<string, any>>();
+  const layerInc = new Map<string, Record<string, any>>();
+  const layerOffer = new Map<string, Record<string, any>>();
 
-  for (const userDoc of userDocs.docs) {
-    const requestsSubRef = collection(db, 'User', userDoc.id, 'Requests');
-    const reqSnap = await getDocs(requestsSubRef);
-    reqSnap.forEach((docSnap) => {
-      const norm = normalizeRequest(docSnap.id, docSnap.data(), usersMap, brokersMap, driversMap);
-      requestsMap.set(docSnap.id, norm);
+  rawEntries.forEach(({ source, id, data }) => {
+    if (source === 'Orders') layerOrder.set(id, data);
+    else if (source === 'Requests') layerReq.set(id, data);
+    else if (source === 'IncomingRequests') layerInc.set(id, data);
+    else if (source === 'ReceivedOffers') layerOffer.set(id, data);
+  });
+
+  const allIds = new Set<string>([
+    ...layerOrder.keys(),
+    ...layerReq.keys(),
+    ...layerInc.keys(),
+    ...layerOffer.keys(),
+  ]);
+
+  const list: UserRequest[] = [];
+  allIds.forEach((id) => {
+    const merged: Record<string, any> = {};
+    [layerOffer.get(id), layerReq.get(id), layerInc.get(id), layerOrder.get(id)].forEach((layer) => {
+      if (!layer) return;
+      Object.entries(layer).forEach(([k, v]) => {
+        if (v === undefined || v === null) return;
+        if (typeof v === 'string' && v.trim() === '' && merged[k]) return;
+        merged[k] = v;
+      });
     });
-  }
+    list.push(normalizeRequest(id, merged, usersMap, brokersMap, driversMap));
+  });
 
-  const list = Array.from(requestsMap.values());
-  list.sort((a, b) => (a.numericOrderNo || 0) - (b.numericOrderNo || 0));
+  list.sort((a, b) => (b.numericOrderNo || 0) - (a.numericOrderNo || 0));
   return list;
 };
 

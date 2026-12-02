@@ -6,6 +6,8 @@ class DriverModel {
   final String? brokerName;
   final double? driverLatitude;
   final double? driverLongitude;
+  final String? currentAddress;
+  final DateTime? lastLocationUpdate;
   final String? vehicleNumber;
   final String? vehicleType;
   final bool vehicleAvailable;
@@ -31,6 +33,8 @@ class DriverModel {
     this.brokerName,
     this.driverLatitude,
     this.driverLongitude,
+    this.currentAddress,
+    this.lastLocationUpdate,
     this.vehicleNumber,
     this.vehicleType,
     this.vehicleAvailable = false,
@@ -72,6 +76,16 @@ class DriverModel {
         (map['onboarding_completed'] as bool?) ??
         false;
 
+    DateTime? parsedLastUpdate;
+    final rawLastUpdate = map['last_location_update'] ?? map['lastLocationUpdate'];
+    if (rawLastUpdate is Timestamp) {
+      parsedLastUpdate = rawLastUpdate.toDate();
+    } else if (rawLastUpdate is DateTime) {
+      parsedLastUpdate = rawLastUpdate;
+    } else if (rawLastUpdate is String) {
+      parsedLastUpdate = DateTime.tryParse(rawLastUpdate);
+    }
+
     return DriverModel(
       driverId: effectiveId,
       brokerId: (map['broker_id'] ?? map['brokerId']) as String?,
@@ -82,6 +96,8 @@ class DriverModel {
       driverLongitude: (map['driver_longitude'] as num?)?.toDouble() ??
           (map['driverLongitude'] as num?)?.toDouble() ??
           (map['longitude'] as num?)?.toDouble(),
+      currentAddress: (map['current_address'] ?? map['currentAddress']) as String?,
+      lastLocationUpdate: parsedLastUpdate,
       vehicleNumber: map['vehicle_number'] as String? ?? map['vehicleNumber'] as String?,
       vehicleType: map['vehicle_type'] as String? ?? map['vehicleType'] as String?,
       vehicleAvailable: map['vehicle_available'] as bool? ?? (effectiveAvail == 'online'),
@@ -115,6 +131,8 @@ class DriverModel {
       'broker_name': brokerName,
       'driver_latitude': driverLatitude,
       'driver_longitude': driverLongitude,
+      'current_address': currentAddress,
+      'last_location_update': lastLocationUpdate != null ? Timestamp.fromDate(lastLocationUpdate!) : null,
       'vehicle_number': vehicleNumber,
       'vehicle_type': vehicleType,
       'vehicle_available': vehicleAvailable,
@@ -150,6 +168,8 @@ class DriverModel {
       'broker_name': null,
       'driver_latitude': null,
       'driver_longitude': null,
+      'current_address': null,
+      'last_location_update': null,
       'vehicle_number': null,
       'vehicle_type': null,
       'vehicle_available': true,
@@ -177,6 +197,8 @@ class DriverModel {
     String? brokerName,
     double? driverLatitude,
     double? driverLongitude,
+    String? currentAddress,
+    DateTime? lastLocationUpdate,
     String? vehicleNumber,
     String? vehicleType,
     bool? vehicleAvailable,
@@ -202,6 +224,8 @@ class DriverModel {
       brokerName: brokerName ?? this.brokerName,
       driverLatitude: driverLatitude ?? this.driverLatitude,
       driverLongitude: driverLongitude ?? this.driverLongitude,
+      currentAddress: currentAddress ?? this.currentAddress,
+      lastLocationUpdate: lastLocationUpdate ?? this.lastLocationUpdate,
       vehicleNumber: vehicleNumber ?? this.vehicleNumber,
       vehicleType: vehicleType ?? this.vehicleType,
       vehicleAvailable: vehicleAvailable ?? this.vehicleAvailable,

@@ -23,13 +23,15 @@ class TransporterHomePage extends StatefulWidget {
   State<TransporterHomePage> createState() => _TransporterHomePageState();
 }
 
-class _TransporterHomePageState extends State<TransporterHomePage> {
+class _TransporterHomePageState extends State<TransporterHomePage>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
   Stream<QuerySnapshot>? _chatStream;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final String currentDriverUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (currentDriverUid.isNotEmpty) {
       _chatStream = FirebaseFirestore.instance
@@ -40,6 +42,27 @@ class _TransporterHomePageState extends State<TransporterHomePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<DriverCubit>().fetchDriverData();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final driverCubit = context.read<DriverCubit>();
+    if (state == AppLifecycleState.resumed) {
+      driverCubit.resumeAutoTracking();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      // Background active-ride tracking stays running in DriverLocationService;
+      // pause only the idle foreground timer when OS backgrounds the app.
+      if (!DriverLocationService().isTracking) {
+        driverCubit.pauseAutoTracking();
+      }
+    }
   }
 
   @override
@@ -1319,6 +1342,58 @@ class _DriverProfileCard extends StatelessWidget {
               _detailItem("Vehicle Type", driver.vehicleType ?? "Not specified"),
             ],
           ),
+          if (driver.currentAddress != null && driver.currentAddress!.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF5F6FA),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.place_outlined, size: 15, color: Appcolors.primaryBlue),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      driver.currentAddress!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (locationStatus != null && locationStatus!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  Icons.sync_rounded,
+                  size: 13,
+                  color: driver.isOffline ? Colors.grey : Appcolors.tertiaryGreen,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    driver.isOffline
+                        ? locationStatus!
+                        : "$locationStatus · Auto-updates every 5s",
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: driver.isOffline ? Colors.grey[600] : Appcolors.tertiaryGreen,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -1334,13 +1409,17 @@ class _DriverProfileCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 10),
               ),
               onPressed: () async {
-                await context.read<DriverCubit>().updateDriverLocation();
+                final bool ok = await context.read<DriverCubit>().updateDriverLocation(forceAddressLookup: true);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text("Live GPS location requested and updated."),
-                      backgroundColor: Appcolors.tertiaryGreen,
-                      duration: Duration(seconds: 2),
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? "Live GPS location & address refreshed."
+                            : (locationStatus ?? "Unable to get GPS fix. Please enable location permissions."),
+                      ),
+                      backgroundColor: ok ? Appcolors.tertiaryGreen : Colors.orange.shade800,
+                      duration: const Duration(seconds: 2),
                     ),
                   );
                 }

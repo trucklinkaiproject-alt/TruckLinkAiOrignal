@@ -2,8 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerFleetLiveMapPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
 
 class BrokerDriverDetailsPage extends StatelessWidget {
@@ -403,14 +407,117 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                               "Live GPS Location",
                               (liveData['driver_latitude'] is num &&
                                       liveData['driver_longitude'] is num)
-                                  ? "${(liveData['driver_latitude'] as num).toStringAsFixed(4)}, ${(liveData['driver_longitude'] as num).toStringAsFixed(4)}"
+                                  ? "${(liveData['driver_latitude'] as num).toStringAsFixed(5)}, ${(liveData['driver_longitude'] as num).toStringAsFixed(5)}"
                                   : "Awaiting driver live GPS",
                             ),
+                            if ((liveData['current_address'] ?? '').toString().trim().isNotEmpty) ...[
+                              const Divider(height: 22, thickness: 0.8),
+                              _vehicleInfoRow(
+                                Icons.place_outlined,
+                                "Current Address",
+                                liveData['current_address'].toString(),
+                              ),
+                            ],
+                            if (liveData['last_location_update'] is Timestamp) ...[
+                              const Divider(height: 22, thickness: 0.8),
+                              _vehicleInfoRow(
+                                Icons.access_time_rounded,
+                                "Last GPS Update",
+                                DateFormat('dd MMM yyyy, hh:mm:ss a').format(
+                                  (liveData['last_location_update'] as Timestamp).toDate(),
+                                ),
+                              ),
+                            ],
                             const Divider(height: 22, thickness: 0.8),
                             _vehicleInfoRow(Icons.badge_outlined, "Driver ID", driverId.isNotEmpty ? driverId : "N/A"),
                           ],
                         ),
                       ),
+                      if (liveData['driver_latitude'] is num &&
+                          liveData['driver_longitude'] is num) ...[
+                        const SizedBox(height: 18),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              "Live Location Map",
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => BrokerFleetLiveMapPage(focusDriverId: driverId),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.open_in_full_rounded, size: 16),
+                              label: const Text("Full Fleet Map"),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: SizedBox(
+                            height: 210,
+                            width: double.infinity,
+                            child: FlutterMap(
+                              key: ValueKey('driver_map_${(liveData['driver_latitude'] as num).toStringAsFixed(5)}_${(liveData['driver_longitude'] as num).toStringAsFixed(5)}'),
+                              options: MapOptions(
+                                initialCenter: LatLng(
+                                  (liveData['driver_latitude'] as num).toDouble(),
+                                  (liveData['driver_longitude'] as num).toDouble(),
+                                ),
+                                initialZoom: 14.0,
+                              ),
+                              children: [
+                                TileLayer(
+                                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                  userAgentPackageName: 'com.trucklinkai.app',
+                                  maxNativeZoom: 18,
+                                  maxZoom: 19,
+                                ),
+                                MarkerLayer(
+                                  markers: [
+                                    Marker(
+                                      point: LatLng(
+                                        (liveData['driver_latitude'] as num).toDouble(),
+                                        (liveData['driver_longitude'] as num).toDouble(),
+                                      ),
+                                      width: 46,
+                                      height: 46,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: Appcolors.tertiaryGreen,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: Colors.white, width: 3),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Appcolors.tertiaryGreen.withValues(alpha: 0.4),
+                                              blurRadius: 8,
+                                            ),
+                                          ],
+                                        ),
+                                        child: const Icon(
+                                          Icons.local_shipping_rounded,
+                                          color: Colors.white,
+                                          size: 22,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 24),
 
                       // -------- Driver Reviews Stream --------

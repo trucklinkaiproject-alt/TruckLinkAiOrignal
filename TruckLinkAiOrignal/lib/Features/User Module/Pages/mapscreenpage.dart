@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
 
 class MapPickerScreen extends StatefulWidget {
@@ -166,52 +168,39 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     });
 
     try {
-      final response = await http.get(
-        Uri.parse(
-          "https://nominatim.openstreetmap.org/reverse"
-          "?lat=${point.latitude}&lon=${point.longitude}&format=jsonv2&addressdetails=1",
-        ),
-        headers: {
-          "User-Agent": "TruckLinkAI-LocationPicker/1.0",
-          "Accept-Language": "en",
-        },
-      ).timeout(const Duration(seconds: 8));
-
+      final result = await ReverseGeocodingService().reverseGeocode(
+        point.latitude,
+        point.longitude,
+        isBackgroundTracking: false,
+      );
 
       if (currentRequestId != _geocodeRequestId) return;
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final parsed = _parseNominatimAddress(data);
-
-        final String finalTitle = parsed['title'] ?? 'Selected Point';
-        final String finalSubtitle = parsed['subtitle'] ?? '';
-        final String finalCity = parsed['city'] ?? '';
-        final String combinedAddress = finalSubtitle.isNotEmpty
-            ? "$finalTitle, $finalSubtitle"
-            : (parsed['display_name'] ?? finalTitle);
+      if (!result.isFallback) {
+        final String finalTitle =
+            result.title.isNotEmpty ? result.title : 'Selected Point';
+        final String finalSubtitle = result.subtitle;
+        final String finalCity =
+            result.city.isNotEmpty ? result.city : 'Unknown';
+        final String combinedAddress =
+            finalSubtitle.isNotEmpty ? finalSubtitle : result.displayName;
 
         currentLocationData = LocationModel(
-          city: finalCity.isNotEmpty ? finalCity : "Unknown",
+          city: finalCity,
           address: combinedAddress,
           latitude: point.latitude,
           longitude: point.longitude,
-          displayName: parsed['display_name'] ?? combinedAddress,
-          road: parsed['road'],
-          neighbourhood: parsed['neighbourhood'],
-          district: parsed['district'],
-          state: parsed['state'],
-          postcode: parsed['postcode'],
-          country: parsed['country'],
-          placeType: parsed['place_type'],
-          building: parsed['building'],
-          amenity: parsed['amenity'],
+          displayName: result.displayName,
+          country: result.country,
         );
 
         if (mounted && currentRequestId == _geocodeRequestId) {
           setState(() {
             addressTitle = finalTitle;
-            addressSubtitle = finalSubtitle.isNotEmpty ? finalSubtitle : combinedAddress;
+            addressSubtitle =
+                result.notice != null
+                    ? '$combinedAddress (${result.notice})'
+                    : combinedAddress;
           });
         }
       } else {
@@ -333,17 +322,23 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         "&limit=10",
       );
 
+      final Map<String, String> searchHeaders = {
+        "Accept": "application/json",
+        "Accept-Language": "en",
+      };
+      if (!kIsWeb) {
+        searchHeaders["User-Agent"] = "TruckLinkAI-LocationPicker/1.0";
+      }
+
       final response = await http.get(
         url,
-        headers: {
-          "User-Agent": "TruckLinkAI-LocationPicker/1.0",
-          "Accept-Language": "en",
-        },
+        headers: searchHeaders,
       ).timeout(const Duration(seconds: 9));
 
       if (!mounted) return;
 
-      if (response.statusCode == 200) {
+      final String trimmedBody = response.body.trimLeft();
+      if (response.statusCode == 200 && !trimmedBody.startsWith('<')) {
         final List<dynamic> data = jsonDecode(response.body);
         final List<_NominatimSearchResult> results = [];
 

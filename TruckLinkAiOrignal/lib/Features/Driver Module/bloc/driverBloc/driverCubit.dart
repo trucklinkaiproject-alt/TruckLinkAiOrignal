@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
+import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Models/driverModel.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Services/driverLocationService.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverState.dart';
@@ -19,6 +20,7 @@ class DriverCubit extends Cubit<DriverState> {
 
   DriverModel? _currentDriver;
   String? _lastLocationStatus;
+  bool _isUpdatingLocation = false;
 
   /// Fetches and listens to the driver document from Firestore.
   Future<void> fetchDriverData() async {
@@ -168,18 +170,20 @@ class DriverCubit extends Cubit<DriverState> {
   }
 
   /// Requests device location permission, obtains current latitude and longitude,
-  /// and updates ONLY 'driver_latitude' and 'driver_longitude' in Firestore.
-  /// Strictly preserves all other fields (broker_id, vehicle_type, ratings, trips, etc.).
-  Future<void> updateDriverLocation() async {
+  /// writes GPS coordinates to Firestore immediately, and runs decoupled reverse geocoding.
+  Future<bool> updateDriverLocation({bool forceAddressLookup = false}) async {
+    if (_isUpdatingLocation) return false;
+    _isUpdatingLocation = true;
+
     try {
       final currentUser = _auth.currentUser;
-      if (currentUser == null) return;
+      if (currentUser == null) return false;
       final String uid = currentUser.uid;
 
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        _setLocalLocationStatus("Location services disabled");
-        return;
+        _setLocalLocationStatus("GPS disabled on device. Enable location services to share live updates.");
+        return false;
       }
 
       LocationPermission permission = await Geolocator.checkPermission();
@@ -187,25 +191,25 @@ class DriverCubit extends Cubit<DriverState> {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
           _setLocalLocationStatus("Location permission denied");
-          return;
+          return false;
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
         _setLocalLocationStatus("Location permission permanently denied");
-        return;
+        return false;
       }
 
-      // Permission granted — obtain position
+      // Permission granted — obtain live position
       Position position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
+          timeLimit: Duration(seconds: 4),
         ),
       );
 
-      // Save driver coordinates and last_location_update timestamp (Phase 2.9)
-      final locationPayload = {
+      // Immediately persist GPS coordinates + timestamp (independent of reverse geocoding)
+      final Map<String, dynamic> locationPayload = {
         'driver_latitude': position.latitude,
         'driver_longitude': position.longitude,
         'last_location_update': FieldValue.serverTimestamp(),
@@ -228,17 +232,75 @@ class DriverCubit extends Cubit<DriverState> {
         }
       }
 
-      _setLocalLocationStatus("Location updated");
+      _setLocalLocationStatus("Live GPS active");
+
+      // Fire-and-forget reverse geocoding (strictly cached & Cloudflare-safe)
+      unawaited(
+        _syncCurrentAddress(
+          uid: uid,
+          brokerId: effectiveBrokerId,
+          latitude: position.latitude,
+          longitude: position.longitude,
+          isBackgroundTracking: !forceAddressLookup,
+        ),
+      );
+
+      return true;
     } catch (e) {
-      _setLocalLocationStatus("Location error: ${e.toString()}");
+      _setLocalLocationStatus("Waiting for GPS signal (${e.runtimeType})");
+      return false;
+    } finally {
+      _isUpdatingLocation = false;
+    }
+  }
+
+  Future<void> _syncCurrentAddress({
+    required String uid,
+    required String? brokerId,
+    required double latitude,
+    required double longitude,
+    required bool isBackgroundTracking,
+  }) async {
+    final geo = await ReverseGeocodingService().reverseGeocode(
+      latitude,
+      longitude,
+      isBackgroundTracking: isBackgroundTracking,
+    );
+
+    if (geo.notice != null && !isBackgroundTracking) {
+      _setLocalLocationStatus(geo.notice!);
+    }
+
+    if (!geo.isFallback && geo.address.isNotEmpty) {
+      final addrPayload = {
+        'current_address': geo.address,
+      };
+      try {
+        await _firestore.collection("Driver").doc(uid).set(addrPayload, SetOptions(merge: true));
+        if (brokerId != null && brokerId.isNotEmpty) {
+          await _firestore
+              .collection("Broker")
+              .doc(brokerId)
+              .collection("DriverNetwork")
+              .doc(uid)
+              .set(addrPayload, SetOptions(merge: true));
+        }
+      } catch (e) {
+        AppLogger.warn("Driver address Firestore update skipped: $e", "DriverCubit");
+      }
     }
   }
 
   void _startIdleHeartbeat() {
     _idleHeartbeatTimer?.cancel();
-    // Heartbeat every 4 minutes while online and idle
-    _idleHeartbeatTimer = Timer.periodic(const Duration(minutes: 4), (_) {
-      if (!DriverLocationService().isTracking && _auth.currentUser != null) {
+    // Automatic real-time GPS update every 5 seconds while driver is logged in and online
+    _idleHeartbeatTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (isClosed) {
+        _idleHeartbeatTimer?.cancel();
+        return;
+      }
+      final isOnline = _currentDriver == null || !_currentDriver!.isOffline;
+      if (!DriverLocationService().isTracking && _auth.currentUser != null && isOnline) {
         updateDriverLocation();
       }
     });
@@ -347,8 +409,29 @@ class DriverCubit extends Cubit<DriverState> {
           AppLogger.error("Failed to sync availability to Broker DriverNetwork", e, stack, "DriverCubit");
         }
       }
+
+      if (isOnline) {
+        _startIdleHeartbeat();
+        updateDriverLocation();
+      } else {
+        _idleHeartbeatTimer?.cancel();
+        _idleHeartbeatTimer = null;
+        _setLocalLocationStatus("Tracking paused while offline");
+      }
     } catch (e) {
       if (!isClosed) emit(DriverErrorState("Failed to update availability: $e"));
+    }
+  }
+
+  void pauseAutoTracking() {
+    _idleHeartbeatTimer?.cancel();
+    _idleHeartbeatTimer = null;
+  }
+
+  void resumeAutoTracking() {
+    if (_auth.currentUser != null && (_currentDriver == null || !_currentDriver!.isOffline)) {
+      _startIdleHeartbeat();
+      updateDriverLocation();
     }
   }
 
@@ -358,8 +441,11 @@ class DriverCubit extends Cubit<DriverState> {
   }
 
   void stopListening() {
+    _idleHeartbeatTimer?.cancel();
+    _idleHeartbeatTimer = null;
     _driverSubscription?.cancel();
     _driverSubscription = null;
+    _currentDriver = null;
   }
 
   @override

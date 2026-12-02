@@ -94,9 +94,9 @@ service cloud.firestore {
       // (the broker/driver reads the user name from the order data that already includes it)
       // For direct profile access: owner or admin only.
       allow create: if isOwner(userId);
-      allow update: if isOwner(userId)
-        && !('status' in request.resource.data)
-        && !('role'   in request.resource.data);
+      allow update: if (isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'role']))
+        || isAdmin();
       allow delete: if isAdmin();
 
       // Requests subcollection
@@ -105,7 +105,7 @@ service cloud.firestore {
           || isOrderParticipant(requestId);
         // User creates their own request
         allow create: if isOwner(userId)
-          && request.resource.data.status == 'pending'
+          && (request.resource.data.status == 'pending' || request.resource.data.status == 'Pending')
           && request.resource.data.weight is number
           && request.resource.data.weight > 0
           && request.resource.data.quantity is number
@@ -134,15 +134,17 @@ service cloud.firestore {
     match /Broker/{brokerId} {
       allow read:   if isAuthenticated(); // Users need to list brokers
       allow create: if isOwner(brokerId);
-      allow update: if isOwner(brokerId)
+      allow update: if (isOwner(brokerId)
         // Prevent random users from writing AI stats fields
-        && !('acceptance_rate'    in request.resource.data) &&
-           !('completion_rate'    in request.resource.data) &&
-           !('cancellation_rate'  in request.resource.data) &&
-           !('total_requests'     in request.resource.data) &&
-           !('completed_requests' in request.resource.data) &&
-           !('accepted_requests'  in request.resource.data) &&
-           !('cancelled_requests' in request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'acceptance_rate',
+          'completion_rate',
+          'cancellation_rate',
+          'total_requests',
+          'completed_requests',
+          'accepted_requests',
+          'cancelled_requests'
+        ]))
         || isAdmin();
       allow delete: if isAdmin();
 
@@ -200,11 +202,13 @@ service cloud.firestore {
     match /Driver/{driverId} {
       allow read:   if isAuthenticated(); // Brokers need to read driver profiles
       allow create: if isOwner(driverId);
-      allow update: if isOwner(driverId)
+      allow update: if (isOwner(driverId)
         // Prevent stats manipulation by non-participants
-        && !('completed_trips'  in request.resource.data) &&
-           !('total_trips'      in request.resource.data) &&
-           !('cancelled_trips'  in request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'completed_trips',
+          'total_trips',
+          'cancelled_trips'
+        ]))
         || isAdmin();
       allow delete: if isAdmin();
 
@@ -287,6 +291,15 @@ service cloud.firestore {
     // Phase 2.12: Driver queries their join requests across all brokers
     match /{path=**}/DriverRequests/{requestId} {
       allow read: if isAuthenticated() && (request.auth.uid == requestId || resource.data.driver_id == request.auth.uid || isAdmin());
+    }
+    match /{path=**}/Requests/{requestId} {
+      allow read: if isAdmin();
+    }
+    match /{path=**}/IncomingRequests/{requestId} {
+      allow read: if isAdmin();
+    }
+    match /{path=**}/ReceivedOffers/{offerId} {
+      allow read: if isAdmin();
     }
 
     // ─── NO catch-all rule. Anything not matched above is denied. ───────
