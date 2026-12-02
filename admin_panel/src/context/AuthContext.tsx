@@ -5,7 +5,7 @@ import {
   signInWithEmailAndPassword,
   signOut as firebaseSignOut
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
 import { AdminUser } from '../types/models';
 
@@ -52,8 +52,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (data.status !== 'suspended') {
               setAdminProfile({ ...data, uid: user.uid });
               setIsAdmin(true);
-              // Update last login timestamp
-              await setDoc(adminDocRef, { lastLoginAt: serverTimestamp() }, { merge: true });
             } else {
               setAdminProfile(null);
               setIsAdmin(false);

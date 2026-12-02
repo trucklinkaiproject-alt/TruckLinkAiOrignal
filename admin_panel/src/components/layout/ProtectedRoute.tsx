@@ -1,11 +1,12 @@
 import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Truck } from 'lucide-react';
 
 export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser, isAdmin, loading } = useAuth();
+  const { currentUser, isAdmin, loading, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   if (loading) {
     return (
@@ -37,12 +38,15 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childr
             Account <span className="font-mono text-sky-400">{currentUser.email}</span> is authenticated in Firebase Auth, but does not have active administrative privileges in the <span className="font-mono text-white">Admins</span> collection.
           </p>
           <div className="flex flex-col gap-3">
-            <a
-              href="/login"
+            <button
+              onClick={async () => {
+                await logout();
+                navigate('/login', { replace: true });
+              }}
               className="px-4 py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-sm font-semibold transition-colors"
             >
-              Back to Login
-            </a>
+              Sign Out & Back to Login
+            </button>
           </div>
         </div>
       </div>
