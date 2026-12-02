@@ -205,9 +205,20 @@ export const updateBrokerStatus = async (
   adminId: string,
   adminEmail: string
 ) => {
-  const brokerRef = doc(db, 'Broker', brokerId);
-  await updateDoc(brokerRef, { status, updatedAt: serverTimestamp() });
-  await logAdminAction(adminId, adminEmail, `BROKER_STATUS_${status.toUpperCase()}`, 'Broker', brokerId);
+  try {
+    const { adminApiService } = await import('./adminApiService');
+    await adminApiService.updateBroker(brokerId, { status });
+  } catch (err) {
+    console.warn('[updateBrokerStatus] Admin API fallback to Firestore update:', err);
+    const brokerRef = doc(db, 'Broker', brokerId);
+    await updateDoc(brokerRef, {
+      status: status === 'blocked' ? 'blocked' : 'online',
+      availability_status: status === 'blocked' ? 'offline' : 'online',
+      is_online: status !== 'blocked',
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(adminId, adminEmail, `BROKER_STATUS_${status.toUpperCase()}`, 'Broker', brokerId);
+  }
 };
 
 export const verifyBroker = async (brokerId: string, isVerified: boolean, adminId: string, adminEmail: string) => {
@@ -216,7 +227,17 @@ export const verifyBroker = async (brokerId: string, isVerified: boolean, adminI
   await logAdminAction(adminId, adminEmail, isVerified ? 'BROKER_VERIFIED' : 'BROKER_UNVERIFIED', 'Broker', brokerId);
 };
 
-export const deleteBrokerDoc = async (brokerId: string, adminId: string, adminEmail: string) => {
+export const deleteBrokerDoc = async (brokerId: string, adminId: string, adminEmail: string, force = false) => {
+  const { adminApiService } = await import('./adminApiService');
+  try {
+    await adminApiService.deleteBroker(brokerId, force);
+    return;
+  } catch (err: any) {
+    // Re-throw relationship conflict or auth errors so the UI warns the admin properly
+    if (err?.message && !String(err.message).toLowerCase().includes('failed to fetch')) {
+      throw err;
+    }
+  }
   const success = await callDeleteUserProfile(brokerId, 'Broker');
   if (!success) {
     const brokerRef = doc(db, 'Broker', brokerId);
@@ -339,12 +360,38 @@ export const updateDriverStatus = async (
   adminId: string,
   adminEmail: string
 ) => {
+  if (status === 'active' || status === 'blocked') {
+    try {
+      const { adminApiService } = await import('./adminApiService');
+      await adminApiService.updateDriver(driverId, { status });
+      return;
+    } catch (err) {
+      console.warn('[updateDriverStatus] Admin API fallback to Firestore update:', err);
+    }
+  }
   const driverRef = doc(db, 'Driver', driverId);
-  await updateDoc(driverRef, { status, updatedAt: serverTimestamp() });
+  await updateDoc(driverRef, {
+    status,
+    ...(status === 'blocked'
+      ? { availability_status: 'offline', vehicle_available: false, is_available: false }
+      : status === 'active'
+      ? { availability_status: 'online', vehicle_available: true, is_available: true }
+      : {}),
+    updatedAt: serverTimestamp(),
+  });
   await logAdminAction(adminId, adminEmail, `DRIVER_STATUS_${status.toUpperCase()}`, 'Driver', driverId);
 };
 
-export const deleteDriverDoc = async (driverId: string, adminId: string, adminEmail: string) => {
+export const deleteDriverDoc = async (driverId: string, adminId: string, adminEmail: string, force = false) => {
+  const { adminApiService } = await import('./adminApiService');
+  try {
+    await adminApiService.deleteDriver(driverId, force);
+    return;
+  } catch (err: any) {
+    if (err?.message && !String(err.message).toLowerCase().includes('failed to fetch')) {
+      throw err;
+    }
+  }
   const success = await callDeleteUserProfile(driverId, 'Driver');
   if (!success) {
     const driverRef = doc(db, 'Driver', driverId);

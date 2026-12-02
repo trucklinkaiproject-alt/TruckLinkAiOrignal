@@ -172,5 +172,13 @@ void main() {
       await cubit.fetchRecommendations(request: testRequest);
       expect(cubit.currentRecommendations, isEmpty);
     });
+
+    test('skipDueToNoEligibleBrokers emits EmptyState without calling API', () {
+      cubit.skipDueToNoEligibleBrokers('Truck');
+      expect(cubit.currentRecommendations, isEmpty);
+      expect(cubit.state, isA<BrokerRecommendationEmptyState>());
+      final state = cubit.state as BrokerRecommendationEmptyState;
+      expect(state.message, contains('No suitable broker available'));
+    });
   });
 }

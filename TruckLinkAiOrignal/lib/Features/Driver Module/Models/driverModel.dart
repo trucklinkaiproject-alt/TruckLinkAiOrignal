@@ -74,10 +74,14 @@ class DriverModel {
 
     return DriverModel(
       driverId: effectiveId,
-      brokerId: map['broker_id'] as String?,
-      brokerName: map['broker_name'] as String?,
-      driverLatitude: (map['driver_latitude'] as num?)?.toDouble(),
-      driverLongitude: (map['driver_longitude'] as num?)?.toDouble(),
+      brokerId: (map['broker_id'] ?? map['brokerId']) as String?,
+      brokerName: (map['broker_name'] ?? map['brokerName']) as String?,
+      driverLatitude: (map['driver_latitude'] as num?)?.toDouble() ??
+          (map['driverLatitude'] as num?)?.toDouble() ??
+          (map['latitude'] as num?)?.toDouble(),
+      driverLongitude: (map['driver_longitude'] as num?)?.toDouble() ??
+          (map['driverLongitude'] as num?)?.toDouble() ??
+          (map['longitude'] as num?)?.toDouble(),
       vehicleNumber: map['vehicle_number'] as String? ?? map['vehicleNumber'] as String?,
       vehicleType: map['vehicle_type'] as String? ?? map['vehicleType'] as String?,
       vehicleAvailable: map['vehicle_available'] as bool? ?? (effectiveAvail == 'online'),

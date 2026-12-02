@@ -34,4 +34,72 @@ void main() {
       expect(GetBrokerCubit.matchesVehicleType('   ', 'Trailer'), isFalse);
     });
   });
+
+  group('GetBrokerCubit eligibility rules (Module 5 & Test 10)', () {
+    test('isBrokerOnline rejects blocked, suspended, and offline brokers', () {
+      expect(
+        GetBrokerCubit.isBrokerOnline({'status': 'online', 'availability_status': 'online'}),
+        isTrue,
+      );
+      expect(
+        GetBrokerCubit.isBrokerOnline({'status': 'blocked', 'availability_status': 'online'}),
+        isFalse,
+      );
+      expect(
+        GetBrokerCubit.isBrokerOnline({'status': 'active', 'availability_status': 'offline'}),
+        isFalse,
+      );
+      expect(
+        GetBrokerCubit.isBrokerOnline({'status': 'active', 'is_online': false}),
+        isFalse,
+      );
+    });
+
+    test('isDriverEligible excludes offline, on_ride, blocked, or wrong vehicle drivers', () {
+      expect(
+        GetBrokerCubit.isDriverEligible({
+          'status': 'active',
+          'availability_status': 'online',
+          'vehicle_available': true,
+          'vehicle_type': 'Truck',
+        }, 'Truck'),
+        isTrue,
+      );
+      expect(
+        GetBrokerCubit.isDriverEligible({
+          'status': 'active',
+          'availability_status': 'offline',
+          'vehicle_available': false,
+          'vehicle_type': 'Truck',
+        }, 'Truck'),
+        isFalse,
+      );
+      expect(
+        GetBrokerCubit.isDriverEligible({
+          'status': 'active',
+          'availability_status': 'on_ride',
+          'vehicle_type': 'Truck',
+        }, 'Truck'),
+        isFalse,
+      );
+      expect(
+        GetBrokerCubit.isDriverEligible({
+          'status': 'blocked',
+          'availability_status': 'online',
+          'vehicle_available': true,
+          'vehicle_type': 'Truck',
+        }, 'Truck'),
+        isFalse,
+      );
+      expect(
+        GetBrokerCubit.isDriverEligible({
+          'status': 'active',
+          'availability_status': 'online',
+          'vehicle_available': true,
+          'vehicle_type': 'Van',
+        }, 'Truck'),
+        isFalse,
+      );
+    });
+  });
 }

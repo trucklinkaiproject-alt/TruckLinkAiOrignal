@@ -2,8 +2,8 @@
 ml/inference/recommender.py
 
 Core inference and ranking engine for TruckLink AI Broker Recommendations.
-Enforces hard business rules, builds features, and ranks candidates using
-the trained scikit-learn model.
+Enforces hard vehicle compatibility & active driver availability rules BEFORE
+running the preserved trained scikit-learn model.
 """
 
 import os
@@ -60,6 +60,22 @@ class BrokerRecommender:
             self.metadata = {"model_type": type(self.model).__name__, "version": "1.0.0"}
 
     @staticmethod
+    def is_broker_eligible_status(broker: Dict[str, Any]) -> bool:
+        """Returns True iff broker account is active and online."""
+        b_status = str(broker.get("status", "active")).lower().strip()
+        if b_status in ("blocked", "suspended", "inactive", "offline"):
+            return False
+
+        avail_status = str(broker.get("availability_status", "online")).lower().strip()
+        if avail_status == "offline":
+            return False
+
+        if broker.get("is_online") is False or broker.get("isOnline") is False:
+            return False
+
+        return True
+
+    @staticmethod
     def generate_reason_codes(candidate: Dict[str, Any]) -> List[str]:
         """Generates clear, explainable reason codes for why this broker was selected."""
         reasons = []
@@ -91,7 +107,7 @@ class BrokerRecommender:
 
         return reasons
 
-    def recommend_brokers(
+    def recommend_brokers_with_meta(
         self,
         pickup_lat: float,
         pickup_lng: float,
@@ -99,16 +115,18 @@ class BrokerRecommender:
         brokers_data: List[Dict[str, Any]],
         broker_drivers_map: Dict[str, List[Dict[str, Any]]],
         cargo_type: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
+    ) -> Dict[str, Any]:
         """
-        Ranks eligible brokers for a shipment request.
-        
-        Step-by-step:
-        1. Validates canonical vehicle type.
-        2. Applies hard business filters (availability, vehicle match, driver distance).
-        3. Extracts model features for all eligible candidates.
-        4. Runs model inference.
-        5. Returns up to TOP_K recommendations sorted by score.
+        Pre-filters brokers by strict vehicle compatibility, active driver availability,
+        and driver proximity BEFORE running ML inference.
+
+        If zero eligible brokers exist, ML inference is SKIPPED completely (`ai_executed = False`).
+        Returns:
+          {
+            "recommendations": List[Dict[str, Any]],  # up to top_k, never fabricated
+            "total_eligible_brokers": int,
+            "ai_executed": bool,
+          }
         """
         norm_vtype = normalize_vehicle_string(required_vehicle_type)
         if norm_vtype not in CANONICAL_VEHICLE_TYPES:
@@ -124,17 +142,13 @@ class BrokerRecommender:
             if not broker_id:
                 continue
 
-            # Check broker status (must not be blocked or offline)
-            b_status = str(broker.get("status", "active")).lower()
-            if b_status in ("blocked", "suspended", "inactive"):
+            if not self.is_broker_eligible_status(broker):
                 continue
 
-            # Check driver fleet for this broker
             drivers = broker_drivers_map.get(broker_id, [])
             if not drivers:
                 continue
 
-            # Find nearest eligible available driver with required vehicle
             nearest_dist, active_count = find_nearest_driver_distance(
                 pickup_lat=pickup_lat,
                 pickup_lng=pickup_lng,
@@ -142,9 +156,9 @@ class BrokerRecommender:
                 required_vehicle_type=norm_vtype,
             )
 
-            # Hard constraints:
-            # - Broker MUST have at least 1 active driver with required vehicle type
-            # - Nearest driver MUST be within acceptable distance
+            # Hard eligibility filter:
+            # - Must have >= 1 active, available driver matching vehicle type with live GPS
+            # - Nearest eligible driver must be within max_driver_distance_km
             if nearest_dist is None or active_count == 0:
                 continue
 
@@ -157,18 +171,22 @@ class BrokerRecommender:
                 active_drivers_count=active_count,
                 required_vehicle_type=norm_vtype,
             )
-            # Store full original broker metadata for presentation
             cand_row["original_broker"] = broker
             candidates.append(cand_row)
 
-        if not candidates:
-            return []
+        total_eligible = len(candidates)
 
-        # Feature matrix transformation
+        # Scenario A: No eligible broker exists -> DO NOT execute AI model
+        if total_eligible == 0:
+            return {
+                "recommendations": [],
+                "total_eligible_brokers": 0,
+                "ai_executed": False,
+            }
+
+        # Scenarios B, C, D: Execute existing trained model on eligible candidates only
         df_candidates = pd.DataFrame(candidates)
         X = build_feature_matrix(df_candidates)
-
-        # Predict probability of successful completion
         scores = self.model.predict_proba(X)[:, 1]
 
         results = []
@@ -176,32 +194,68 @@ class BrokerRecommender:
             cand = candidates[idx]
             orig_b = cand["original_broker"]
             broker_id = cand["broker_id"]
-
             reason_codes = self.generate_reason_codes(cand)
+
+            raw_display_rating = orig_b.get("rating") if orig_b.get("rating") is not None else orig_b.get("overall_rating")
+            display_rating = float(np.clip(float(raw_display_rating or 0.0), 0.0, 5.0))
 
             results.append({
                 "broker_id": broker_id,
-                "broker_name": orig_b.get("name") or orig_b.get("broker_name") or cand["broker_name"],
+                "broker_name": orig_b.get("companyName") or orig_b.get("name") or orig_b.get("broker_name") or cand["broker_name"],
                 "broker_phone": orig_b.get("phone") or orig_b.get("phone_number") or "",
-                "broker_rating": cand["broker_rating"],
-                "total_reviews": int(orig_b.get("reviews") or orig_b.get("total_reviews") or 0),
+                "broker_rating": display_rating,
+                "total_reviews": int(orig_b.get("reviews") or orig_b.get("total_reviews") or orig_b.get("review_count") or 0),
                 "nearest_driver_distance_km": cand["nearest_driver_distance_km"],
                 "active_drivers_count": cand["active_drivers_count"],
                 "recommendation_score": round(float(score), 4),
                 "required_vehicle_type": norm_vtype,
                 "reason_codes": reason_codes,
                 "model_version": self.metadata.get("version", "1.0.0"),
+                "is_verified": bool(orig_b.get("isVerified", False)),
+                "completed_requests": int(orig_b.get("completed_requests") or 0),
+                "total_requests": int(orig_b.get("total_requests") or 0),
+                "completion_rate": float(np.clip(float(orig_b.get("completion_rate") or 0.0), 0.0, 100.0)),
+                "acceptance_rate": float(np.clip(float(orig_b.get("acceptance_rate") or 0.0), 0.0, 100.0)),
             })
 
-        # Rank descending by recommendation score
-        results.sort(key=lambda r: r["recommendation_score"], reverse=True)
+        # Rank descending by AI score, tie-breaking by closer driver distance then higher rating
+        results.sort(
+            key=lambda r: (
+                r["recommendation_score"],
+                -r["nearest_driver_distance_km"],
+                r["broker_rating"],
+            ),
+            reverse=True,
+        )
 
-        # Slice up to top_k (never fill with ineligible brokers)
+        # Slice up to top_k (never pad with fake brokers when < 3 exist)
         top_recommendations = results[: self.top_k]
 
-        # Assign 1-indexed rank
         for rank, item in enumerate(top_recommendations, 1):
             item["rank"] = rank
 
-        return top_recommendations
+        return {
+            "recommendations": top_recommendations,
+            "total_eligible_brokers": total_eligible,
+            "ai_executed": True,
+        }
 
+    def recommend_brokers(
+        self,
+        pickup_lat: float,
+        pickup_lng: float,
+        required_vehicle_type: str,
+        brokers_data: List[Dict[str, Any]],
+        broker_drivers_map: Dict[str, List[Dict[str, Any]]],
+        cargo_type: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Backwards-compatible wrapper returning ranked broker list."""
+        outcome = self.recommend_brokers_with_meta(
+            pickup_lat=pickup_lat,
+            pickup_lng=pickup_lng,
+            required_vehicle_type=required_vehicle_type,
+            brokers_data=brokers_data,
+            broker_drivers_map=broker_drivers_map,
+            cargo_type=cargo_type,
+        )
+        return outcome["recommendations"]

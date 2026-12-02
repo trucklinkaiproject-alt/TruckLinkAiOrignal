@@ -1,9 +1,33 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { subscribeDrivers, subscribeOrders } from '../services/firestoreService';
 import { DriverProfile, OrderItem } from '../types/models';
 import { Truck, MapPin, Phone } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
+
+const extractRealDriverCoords = (driver: DriverProfile): { lat: number; lng: number } | null => {
+  const lat =
+    driver.currentLocation?.latitude ??
+    driver.driverLatitude ??
+    driver.driver_latitude ??
+    driver.latitude;
+  const lng =
+    driver.currentLocation?.longitude ??
+    driver.driverLongitude ??
+    driver.driver_longitude ??
+    driver.longitude;
+
+  if (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    !Number.isNaN(lat) &&
+    !Number.isNaN(lng) &&
+    (Math.abs(lat) > 0.001 || Math.abs(lng) > 0.001)
+  ) {
+    return { lat, lng };
+  }
+  return null;
+};
 
 export const Tracking: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -11,14 +35,19 @@ export const Tracking: React.FC = () => {
   const markersRef = useRef<{ [driverId: string]: L.Marker }>({});
 
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
-  const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [, setOrders] = useState<OrderItem[]>([]);
   const [selectedDriver, setSelectedDriver] = useState<DriverProfile | null>(null);
 
-  // Initialize Leaflet Map once
+  const driversWithLiveGps = useMemo(
+    () => drivers.filter((d) => extractRealDriverCoords(d) !== null),
+    [drivers]
+  );
+
+  // Initialize Leaflet Map once (defaults view to Pakistan region until a real driver marker is focused)
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
-    const map = L.map(mapContainerRef.current).setView([31.5204, 74.3587], 12);
+    const map = L.map(mapContainerRef.current).setView([31.5204, 73.0], 6);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
@@ -48,12 +77,11 @@ export const Tracking: React.FC = () => {
     };
   }, []);
 
-  // Update map markers when drivers change
+  // Plot ONLY drivers that have authentic real GPS coordinates (never fabricate coordinates)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    // Custom truck icon
     const truckIcon = L.divIcon({
       className: 'custom-truck-icon',
       html: `<div style="background-color: #0284c7; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: 0 4px 12px rgba(2,132,199,0.5);">
@@ -63,26 +91,26 @@ export const Tracking: React.FC = () => {
       iconAnchor: [17, 17],
     });
 
-    // Clear old markers
     Object.values(markersRef.current).forEach((m) => m.remove());
     markersRef.current = {};
 
-    drivers.forEach((driver, idx) => {
-      const lat = driver.currentLocation?.latitude || driver.latitude || 31.5204 + idx * 0.015;
-      const lng = driver.currentLocation?.longitude || driver.longitude || 74.3587 + idx * 0.015;
+    drivers.forEach((driver) => {
+      const coords = extractRealDriverCoords(driver);
+      if (!coords) return;
 
       const popupContent = `
         <div style="font-family: inherit; padding: 4px; color: #0f172a;">
           <h4 style="margin: 0; font-weight: 700; font-size: 13px;">${driver.name || driver.fullName || 'Fleet Driver'}</h4>
-          <p style="margin: 2px 0 0; font-size: 11px; color: #475569;">${driver.vehicleType || 'Commercial Truck'} • Plate: ${driver.vehicleNumber || 'N/A'}</p>
+          <p style="margin: 2px 0 0; font-size: 11px; color: #475569;">${driver.vehicleType || 'Vehicle'} • Plate: ${driver.vehicleNumber || 'N/A'}</p>
           <p style="margin: 2px 0 0; font-size: 11px; color: #475569;">Phone: ${driver.phone || 'N/A'}</p>
+          <p style="margin: 2px 0 0; font-size: 10px; color: #64748b;">GPS: ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}</p>
           <div style="margin-top: 6px; padding-top: 4px; border-top: 1px solid #e2e8f0; font-size: 10px; font-weight: 600; color: #0369a1;">
-            Status: ${driver.isAvailable ? 'Available for Assignment' : 'Active On Transit'}
+            Status: ${driver.isAvailable ? 'Available for Assignment' : 'Offline / Busy'}
           </div>
         </div>
       `;
 
-      const marker = L.marker([lat, lng], { icon: truckIcon })
+      const marker = L.marker([coords.lat, coords.lng], { icon: truckIcon })
         .addTo(map)
         .bindPopup(popupContent);
 
@@ -90,15 +118,15 @@ export const Tracking: React.FC = () => {
     });
   }, [drivers]);
 
-  const handleSelectDriver = (driver: DriverProfile, idx: number) => {
+  const handleSelectDriver = (driver: DriverProfile) => {
     setSelectedDriver(driver);
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    const lat = driver.currentLocation?.latitude || driver.latitude || 31.5204 + idx * 0.015;
-    const lng = driver.currentLocation?.longitude || driver.longitude || 74.3587 + idx * 0.015;
+    const coords = extractRealDriverCoords(driver);
+    if (!coords) return;
 
-    map.flyTo([lat, lng], 14, { duration: 1.5 });
+    map.flyTo([coords.lat, coords.lng], 14, { duration: 1.5 });
 
     const marker = markersRef.current[driver.id];
     if (marker) {
@@ -115,14 +143,14 @@ export const Tracking: React.FC = () => {
             <h2 className="text-2xl font-black text-white">Live Fleet Telematics & GPS</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Real-time geospatial tracking of active freight carriers and consignment routes.
+            Authentic real-time GPS positions reported directly by driver devices (no fabricated coordinates).
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <Badge variant="info">
             <span className="w-2 h-2 rounded-full bg-sky-400 animate-ping mr-1.5" />
-            {drivers.length} Drivers Active on Map
+            {driversWithLiveGps.length} / {drivers.length} Sharing Live GPS
           </Badge>
         </div>
       </div>
@@ -144,39 +172,48 @@ export const Tracking: React.FC = () => {
                 No active drivers registered in Firestore
               </div>
             ) : (
-              drivers.map((d, idx) => (
-                <div
-                  key={d.id}
-                  onClick={() => handleSelectDriver(d, idx)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                    selectedDriver?.id === d.id
-                      ? 'bg-sky-500/15 border-sky-500/40 shadow-lg'
-                      : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-semibold text-white text-xs">
-                        {d.name || d.fullName || 'Fleet Driver'}
-                      </p>
-                      <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                        {d.vehicleType || 'Truck'} • {d.vehicleNumber || 'Reg Pending'}
-                      </p>
+              drivers.map((d) => {
+                const coords = extractRealDriverCoords(d);
+                return (
+                  <div
+                    key={d.id}
+                    onClick={() => handleSelectDriver(d)}
+                    className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                      selectedDriver?.id === d.id
+                        ? 'bg-sky-500/15 border-sky-500/40 shadow-lg'
+                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="font-semibold text-white text-xs">
+                          {d.name || d.fullName || 'Fleet Driver'}
+                        </p>
+                        <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                          {d.vehicleType || 'Vehicle'} • {d.vehicleNumber || 'Reg Pending'}
+                        </p>
+                      </div>
+                      <Badge variant={d.isAvailable ? 'success' : 'neutral'} size="sm">
+                        {d.isAvailable ? 'Online' : 'Offline'}
+                      </Badge>
                     </div>
-                    <Badge variant={d.isAvailable ? 'success' : 'info'} size="sm">
-                      {d.isAvailable ? 'Online' : 'On-Trip'}
-                    </Badge>
-                  </div>
 
-                  <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-                    <span className="flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-slate-500" />
-                      {d.phone || '—'}
-                    </span>
-                    <span className="font-mono text-sky-400">Click to Locate</span>
+                    <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+                      <span className="flex items-center gap-1">
+                        <Phone className="w-3 h-3 text-slate-500" />
+                        {d.phone || '—'}
+                      </span>
+                      {coords ? (
+                        <span className="font-mono text-sky-400">
+                          {coords.lat.toFixed(3)}, {coords.lng.toFixed(3)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">Awaiting GPS</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

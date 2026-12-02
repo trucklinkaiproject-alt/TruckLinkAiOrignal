@@ -5,7 +5,8 @@ Repository for fetching live production records from Cloud Firestore.
 Strictly adheres to:
 - No CSV or synthetic data is ever written to production Firestore.
 - Read-only operations for broker recommendations.
-- Fallback to safe local testing provider when running offline.
+- Root /Driver documents take precedence over Broker/DriverNetwork mirrors so
+  live GPS coordinates, availability_status, and blocked flags are always fresh.
 """
 
 import os
@@ -19,9 +20,11 @@ logger = logging.getLogger("trucklink.firestore")
 try:
     import firebase_admin
     from firebase_admin import credentials, firestore
+    from google.cloud.firestore_v1.base_query import FieldFilter
     FIREBASE_AVAILABLE = True
 except ImportError:
     FIREBASE_AVAILABLE = False
+    FieldFilter = None
 
 
 class FirestoreRepository:
@@ -35,11 +38,8 @@ class FirestoreRepository:
 
         try:
             if not firebase_admin._apps:
-                # 1. Check for raw JSON string in environment variable (Render / Cloud PaaS standard)
                 raw_json = os.getenv("FIREBASE_CREDENTIALS_JSON")
-                # 2. Check for Base64 encoded JSON string
                 b64_json = os.getenv("FIREBASE_CREDENTIALS_BASE64")
-                # 3. Check for service account file path
                 sa_path = service_account_path or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
 
                 if raw_json and raw_json.strip():
@@ -67,7 +67,6 @@ class FirestoreRepository:
                     logger.info(f"Firebase Admin SDK initialized with service account at: {sa_path}")
 
                 else:
-                    # Attempt application default credentials (GCP / local emulator)
                     try:
                         firebase_admin.initialize_app()
                         logger.info("Firebase Admin SDK initialized with Application Default Credentials.")
@@ -92,7 +91,7 @@ class FirestoreRepository:
         return self._initialized and self.db is not None
 
     def fetch_active_brokers(self) -> List[Dict[str, Any]]:
-        """Fetches active, non-blocked broker documents from /Broker collection."""
+        """Fetches active, online, non-blocked broker documents from /Broker collection."""
         if not self.is_connected:
             logger.info("Live Firestore not connected. Returning empty broker list.")
             return []
@@ -105,9 +104,17 @@ class FirestoreRepository:
             for doc in docs:
                 data = doc.to_dict() or {}
                 data["id"] = doc.id
-                status = str(data.get("status", "active")).lower()
-                if status not in ("blocked", "suspended"):
-                    brokers.append(data)
+                status = str(data.get("status", "active")).lower().strip()
+                avail = str(data.get("availability_status", "online")).lower().strip()
+                is_online = data.get("is_online")
+                is_online_camel = data.get("isOnline")
+
+                if status in ("blocked", "suspended", "inactive", "offline"):
+                    continue
+                if avail == "offline" or is_online is False or is_online_camel is False:
+                    continue
+
+                brokers.append(data)
             return brokers
         except Exception as e:
             logger.error(f"Error fetching brokers from Firestore: {e}")
@@ -116,39 +123,58 @@ class FirestoreRepository:
     def fetch_broker_drivers(self, broker_id: str) -> List[Dict[str, Any]]:
         """
         Fetches all registered drivers for a broker from:
-        1. /Broker/{broker_id}/DriverNetwork subcollection
-        2. /Driver collection where broker_id == broker_id OR brokerId == broker_id
+        1. /Broker/{broker_id}/DriverNetwork subcollection (baseline metadata)
+        2. /Driver root collection where broker_id == broker_id OR brokerId == broker_id
+           (root /Driver takes precedence so live GPS, availability_status, and status are authoritative).
         """
         if not self.is_connected or not broker_id:
             return []
 
-        drivers = []
-        seen_driver_ids = set()
+        drivers_by_id: Dict[str, Dict[str, Any]] = {}
 
         try:
-            # 1. DriverNetwork subcollection
+            # 1. Baseline from DriverNetwork subcollection
             subcol = self.db.collection("Broker").document(broker_id).collection("DriverNetwork").stream()
             for doc in subcol:
                 d = doc.to_dict() or {}
                 d_id = doc.id
                 d["id"] = d_id
-                seen_driver_ids.add(d_id)
-                drivers.append(d)
+                drivers_by_id[d_id] = d
 
-            # 2. Driver root collection where broker_id == broker_id or brokerId == broker_id
+            # 2. Authoritative records from root /Driver collection
             for query_field in ("broker_id", "brokerId"):
                 try:
-                    root_drivers = self.db.collection("Driver").where(query_field, "==", broker_id).stream()
-                    for doc in root_drivers:
-                        if doc.id not in seen_driver_ids:
-                            d = doc.to_dict() or {}
-                            d["id"] = doc.id
-                            seen_driver_ids.add(doc.id)
-                            drivers.append(d)
+                    if FieldFilter is not None:
+                        query = self.db.collection("Driver").where(
+                            filter=FieldFilter(query_field, "==", broker_id)
+                        )
+                    else:
+                        query = self.db.collection("Driver").where(query_field, "==", broker_id)
+
+                    for doc in query.stream():
+                        d = doc.to_dict() or {}
+                        d["id"] = doc.id
+                        if doc.id in drivers_by_id:
+                            # Merge root /Driver over DriverNetwork mirror
+                            merged = {**drivers_by_id[doc.id], **d}
+                            drivers_by_id[doc.id] = merged
+                        else:
+                            drivers_by_id[doc.id] = d
                 except Exception as q_err:
                     logger.debug(f"Query Driver on {query_field} notice: {q_err}")
 
-            return drivers
+            # 3. Verify any DriverNetwork-only entry wasn't unlinked in root /Driver
+            verified_drivers: List[Dict[str, Any]] = []
+            for d_id, d_data in drivers_by_id.items():
+                # Check if root doc explicitly points to a different or cleared broker
+                if d_id in drivers_by_id and (
+                    d_data.get("broker_id") not in (None, "", broker_id)
+                    and d_data.get("brokerId") not in (None, "", broker_id)
+                ):
+                    continue
+                verified_drivers.append(d_data)
+
+            return verified_drivers
         except Exception as e:
             logger.error(f"Error fetching drivers for broker {broker_id}: {e}")
             return []

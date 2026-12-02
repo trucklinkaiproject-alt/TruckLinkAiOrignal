@@ -1306,8 +1306,8 @@ class _DriverProfileCard extends StatelessWidget {
               _detailItem(
                 "GPS Location",
                 driver.driverLatitude != null && driver.driverLongitude != null
-                    ? "${driver.driverLatitude!.toStringAsFixed(3)}, ${driver.driverLongitude!.toStringAsFixed(3)}"
-                    : (locationStatus ?? "Active"),
+                    ? "${driver.driverLatitude!.toStringAsFixed(4)}, ${driver.driverLongitude!.toStringAsFixed(4)}"
+                    : (locationStatus ?? "Awaiting GPS"),
               ),
             ],
           ),
@@ -1318,6 +1318,41 @@ class _DriverProfileCard extends StatelessWidget {
               _detailItem("Truck Number", driver.vehicleNumber ?? "Not specified"),
               _detailItem("Vehicle Type", driver.vehicleType ?? "Not specified"),
             ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Appcolors.tertiaryGreen,
+                side: BorderSide(
+                  color: Appcolors.tertiaryGreen.withValues(alpha: 0.45),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              onPressed: () async {
+                await context.read<DriverCubit>().updateDriverLocation();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text("Live GPS location requested and updated."),
+                      backgroundColor: Appcolors.tertiaryGreen,
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.my_location_rounded, size: 17),
+              label: Text(
+                driver.driverLatitude != null && driver.driverLongitude != null
+                    ? "Refresh Live GPS Location"
+                    : "Share Live GPS Location",
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
           if (!isComplete) ...[
             const SizedBox(height: 12),

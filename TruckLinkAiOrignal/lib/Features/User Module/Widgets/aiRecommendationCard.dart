@@ -152,15 +152,29 @@ class AiRecommendationCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            recommendation.brokerName,
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.black87,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  recommendation.brokerName,
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.black87,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (recommendation.isVerified) ...[
+                                const SizedBox(width: 5),
+                                const Icon(
+                                  Icons.verified_rounded,
+                                  size: 16,
+                                  color: Appcolors.primaryBlue,
+                                ),
+                              ],
+                            ],
                           ),
                           const SizedBox(height: 2),
                           Row(
@@ -182,11 +196,22 @@ class AiRecommendationCard extends StatelessWidget {
                               if (recommendation.totalReviews > 0) ...[
                                 const SizedBox(width: 4),
                                 Text(
-                                  "(${recommendation.totalReviews} reviews)",
+                                  "(${recommendation.totalReviews})",
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: Colors.grey[500],
                                     fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                              if (recommendation.completedRequests > 0) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  "• ${recommendation.completedRequests} orders",
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.grey[600],
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ],

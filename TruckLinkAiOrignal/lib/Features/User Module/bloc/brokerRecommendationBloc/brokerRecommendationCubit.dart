@@ -16,11 +16,23 @@ class BrokerRecommendationCubit extends Cubit<BrokerRecommendationState> {
 
   List<BrokerRecommendationModel> currentRecommendations = [];
 
+  /// Skips AI inference completely when pre-filtering confirms zero eligible brokers
+  /// exist for the selected vehicle type (Module 5 Scenario A).
+  void skipDueToNoEligibleBrokers(String vehicleType) {
+    currentRecommendations = [];
+    emit(BrokerRecommendationEmptyState(
+      message:
+          "No suitable broker available for the selected vehicle type.\n"
+          "Currently, no broker has an available driver for '$vehicleType'. "
+          "Please try another vehicle type or check again later.",
+    ));
+  }
+
   Future<void> fetchRecommendations({
     required UserRequestDataModel request,
   }) async {
     emit(BrokerRecommendationLoadingState(
-      message: "Finding best brokers (scoring drivers & fleet readiness)...",
+      message: "Evaluating eligible brokers (scoring drivers & fleet readiness)...",
     ));
 
     try {
@@ -31,7 +43,9 @@ class BrokerRecommendationCubit extends Cubit<BrokerRecommendationState> {
       if (recs.isEmpty) {
         emit(BrokerRecommendationEmptyState(
           message:
-              "No eligible brokers currently have an active ${request.vehicleType} driver within 150 km.",
+              "No suitable broker available for the selected vehicle type.\n"
+              "Currently, no broker has an available ${request.vehicleType} driver nearby. "
+              "Please try another vehicle type or check again later.",
         ));
       } else {
         emit(BrokerRecommendationLoadedState(recommendations: recs));
@@ -64,4 +78,3 @@ class BrokerRecommendationCubit extends Cubit<BrokerRecommendationState> {
     emit(BrokerRecommendationInitialState());
   }
 }
-

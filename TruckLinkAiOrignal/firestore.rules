@@ -155,10 +155,13 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
-      // DriverNetwork – broker manages their own network
+      // DriverNetwork – broker manages their own network; linked driver can sync own location/availability
       match /DriverNetwork/{driverId} {
         allow read:   if isOwner(brokerId) || isAuthenticated();
-        allow write:  if isOwner(brokerId) || isAdmin();
+        allow create, delete: if isOwner(brokerId) || isAdmin();
+        allow update: if isOwner(brokerId) || isAdmin()
+          || (isOwner(driverId)
+              && get(/databases/$(database)/documents/Driver/$(driverId)).data.broker_id == brokerId);
       }
 
       // DriverRequests – join requests sent by drivers (Phase 2.12)

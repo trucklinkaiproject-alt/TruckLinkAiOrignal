@@ -1,8 +1,9 @@
 """
 ml/api/main.py
 
-FastAPI Application for TruckLink AI Broker Recommendations.
-Runs 100% locally with free, open-source Python packages (FastAPI, Uvicorn, scikit-learn).
+FastAPI Application for TruckLink AI Broker Recommendations &
+Admin-Managed Account Services.
+Runs 100% locally / Render Free Tier with FOSS Python packages.
 """
 
 import os
@@ -31,6 +32,7 @@ from api.schemas import (
 )
 from api.auth import verify_firebase_token
 from api.firestore_repository import FirestoreRepository
+from api.admin_routes import router as admin_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("trucklink.api")
@@ -72,13 +74,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TruckLink AI - Broker Recommendation Engine",
-    description="FOSS AI Broker Recommendation Microservice for TruckLink AI",
-    version="1.0.0",
+    title="TruckLink AI - Broker Recommendation & Admin Engine",
+    description="FOSS AI Broker Recommendation & Secure Admin Management Microservice for TruckLink AI",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
-# Enable CORS for Flutter mobile, web, and emulator clients
+# Enable CORS for Flutter mobile, web, and React Admin Panel clients
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -86,6 +88,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount Admin Broker & Driver Management routes
+app.include_router(admin_router)
 
 # Auto-initialize on import so TestClient works seamlessly
 init_services()
@@ -128,9 +133,11 @@ def recommend_brokers(
     authenticated_uid: str = Depends(verify_firebase_token),
 ):
     """
-    Ranks eligible brokers for an incoming shipment request.
-    Strictly verifies canonical vehicle types, nearest active driver distances,
-    and returns top-K suitable brokers.
+    Ranks eligible genuine brokers for an incoming shipment request.
+    1. Fetches active/online brokers from Firestore.
+    2. Verifies each broker has >= 1 active, available driver matching required_vehicle_type with live GPS.
+    3. If ZERO eligible brokers exist: skips ML inference completely (`ai_executed=False`).
+    4. Otherwise runs preserved RandomForest model and returns up to TOP 3 ranked genuine brokers.
     """
     logger.info(
         f"Recommendation request from user={authenticated_uid}: "
@@ -143,32 +150,35 @@ def recommend_brokers(
             detail="Recommendation model is not initialized.",
         )
 
-    # 1. Fetch active brokers from Firestore
+    # 1. Fetch active, online brokers from Firestore
     brokers = repository.fetch_active_brokers()
 
-    # If live Firestore is empty or running offline in local development,
-    # log notice and handle gracefully
     if not brokers:
-        logger.warning("No active brokers found in Firestore repository.")
+        logger.warning("No active online brokers found in Firestore repository. Skipping AI inference.")
         return RecommendationResponse(
             success=True,
             count=0,
             total_eligible_brokers=0,
+            ai_executed=False,
             recommendations=[],
             model_version=recommender.metadata.get("version", "1.0.0"),
-            message="No online brokers found matching vehicle and driver requirements.",
+            message=(
+                "No suitable broker available for the selected vehicle type. "
+                "Currently, no broker has an available driver for this vehicle type. "
+                "Please try another vehicle type or check again later."
+            ),
         )
 
-    # 2. Fetch driver fleet for candidate brokers
+    # 2. Fetch driver fleet for active brokers
     broker_drivers_map: Dict[str, List[Dict[str, Any]]] = {}
     for b in brokers:
         b_id = b.get("id") or b.get("broker_id") or ""
         if b_id:
             broker_drivers_map[b_id] = repository.fetch_broker_drivers(b_id)
 
-    # 3. Execute inference and ranking
+    # 3. Pre-filter candidates and execute ML inference only if >= 1 eligible broker exists
     try:
-        ranked = recommender.recommend_brokers(
+        outcome = recommender.recommend_brokers_with_meta(
             pickup_lat=req.pickup_lat,
             pickup_lng=req.pickup_lng,
             required_vehicle_type=req.required_vehicle_type,
@@ -182,16 +192,23 @@ def recommend_brokers(
         logger.error(f"Inference error: {e}", exc_info=True)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
-    items = [BrokerRecommendationItem(**r) for r in ranked]
+    items = [BrokerRecommendationItem(**r) for r in outcome["recommendations"]]
+    total_eligible = outcome["total_eligible_brokers"]
+    ai_executed = outcome["ai_executed"]
 
     message = None
     if not items:
-        message = f"No eligible brokers currently have an active {req.required_vehicle_type} driver in close proximity."
+        message = (
+            "No suitable broker available for the selected vehicle type. "
+            "Currently, no broker has an available driver for this vehicle type. "
+            "Please try another vehicle type or check again later."
+        )
 
     return RecommendationResponse(
         success=True,
         count=len(items),
-        total_eligible_brokers=len(items),
+        total_eligible_brokers=total_eligible,
+        ai_executed=ai_executed,
         recommendations=items,
         model_version=recommender.metadata.get("version", "1.0.0"),
         message=message,
@@ -200,7 +217,6 @@ def recommend_brokers(
 
 if __name__ == "__main__":
     import uvicorn
-    # Render and Heroku bind to dynamic $PORT
     port = int(os.getenv("PORT", "8000"))
     logger.info(f"Starting TruckLink AI API server on 0.0.0.0:{port}...")
     app_target = "ml.api.main:app" if os.path.exists("ml") else "api.main:app"

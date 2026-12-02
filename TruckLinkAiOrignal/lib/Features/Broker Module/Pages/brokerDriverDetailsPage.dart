@@ -398,6 +398,15 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                               _vehicleInfoRow(Icons.scale_rounded, "Load Capacity", "$trailerCapacity kg"),
                             ],
                             const Divider(height: 22, thickness: 0.8),
+                            _vehicleInfoRow(
+                              Icons.my_location_rounded,
+                              "Live GPS Location",
+                              (liveData['driver_latitude'] is num &&
+                                      liveData['driver_longitude'] is num)
+                                  ? "${(liveData['driver_latitude'] as num).toStringAsFixed(4)}, ${(liveData['driver_longitude'] as num).toStringAsFixed(4)}"
+                                  : "Awaiting driver live GPS",
+                            ),
+                            const Divider(height: 22, thickness: 0.8),
                             _vehicleInfoRow(Icons.badge_outlined, "Driver ID", driverId.isNotEmpty ? driverId : "N/A"),
                           ],
                         ),
