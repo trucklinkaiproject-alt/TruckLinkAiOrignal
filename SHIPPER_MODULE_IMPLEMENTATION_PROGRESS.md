@@ -111,7 +111,7 @@
 ## 4. Technical Decisions & Notes
 1. **Saved Addresses Firestore Path:** Stored under `User/{uid}/SavedAddresses/{addressId}` with `isOwner(userId) || isAdmin()` security rules deployed to `trucklink-ai-orignal`.
 2. **Dark Mode Architecture:** `ThemeCubit` persists `trucklink_theme_mode_<uid>` + `trucklink_theme_mode_global` via `SharedPreferences`. `AppTheme.lightTheme` and `AppTheme.darkTheme` drive `MaterialApp.router`.
-3. **Support Email Clarification:** Prompt contained `yama.kama@[foretletter@gmail.com](mailto:foretletter@gmail.com)`. Used `foretletter@gmail.com` (from the embedded `mailto:` URI) because two `@` symbols are invalid in an email address; flagged in final report for confirmation.
+3. **Support Email:** Confirmed and set to `trucklinkaiproject@gmail.com` (`mailto:` URI with subject `TruckLink AI – Customer Support` + clipboard copy fallback).
 4. **Firebase Storage Rules:** Profile picture upload uses `profile_pictures/users/{uid}/avatar.jpg` via `firebase_storage`. Ensure Firebase Storage rules in Firebase Console allow authenticated owners to write to `profile_pictures/users/{uid}/**`.
 
 ---
@@ -127,4 +127,3 @@
 ## 6. Exact Next Steps
 1. Run the Flutter app on mobile/web (`flutter run`) and verify Tests 1–20 interactively (Saved Addresses CRUD, gallery upload to Firebase Storage, Help & Support mailto intent, Dark Mode across all screens, and end-to-end request submission).
 2. Confirm Firebase Storage rules in Firebase Console permit authenticated user writes to `profile_pictures/users/{uid}/avatar.jpg`.
-3. Confirm whether the intended support email is `foretletter@gmail.com` or `yama.kama.foretletter@gmail.com`.

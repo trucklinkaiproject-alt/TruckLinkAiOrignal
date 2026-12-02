@@ -61,7 +61,7 @@ void main() {
 
   group('ShipperSupportPage', () {
     test('uses configured support email and subject', () {
-      expect(ShipperSupportPage.supportEmail, 'foretletter@gmail.com');
+      expect(ShipperSupportPage.supportEmail, 'trucklinkaiproject@gmail.com');
       expect(ShipperSupportPage.supportSubject, 'TruckLink AI – Customer Support');
     });
   });
