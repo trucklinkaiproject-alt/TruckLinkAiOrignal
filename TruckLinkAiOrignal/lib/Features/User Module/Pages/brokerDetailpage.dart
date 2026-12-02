@@ -533,6 +533,18 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                 ? "$rating (${totalReviews > 0 ? totalReviews : 1} ${totalReviews == 1 ? 'review' : 'reviews'})"
                 : "No reviews yet (0.0)";
 
+            final int totalReqCount =
+                (liveBrokerData["total_requests"] as num?)?.toInt() ?? 0;
+            final int acceptedReqCount =
+                (liveBrokerData["accepted_requests"] as num?)?.toInt() ?? 0;
+            final double computedAccRate = totalReqCount > 0
+                ? ((acceptedReqCount.clamp(0, totalReqCount) / totalReqCount) * 100.0)
+                    .clamp(0.0, 100.0)
+                : ((liveBrokerData["acceptance_rate"] as num?)?.toDouble() ?? 0.0)
+                    .clamp(0.0, 100.0);
+            final String acceptanceDisplay =
+                "${computedAccRate.toStringAsFixed(1)}% ($acceptedReqCount/$totalReqCount)";
+
             final String estimatedTimeDisplay = (liveBrokerData["estimatedTime"] != null &&
                     liveBrokerData["estimatedTime"].toString().isNotEmpty &&
                     !liveBrokerData["estimatedTime"].toString().contains("2 hours"))
@@ -620,6 +632,11 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                 icon: Icons.star_rounded,
                                 label: "Ratings",
                                 value: ratingDisplay,
+                              ),
+                              _DetailRow(
+                                icon: Icons.verified_outlined,
+                                label: "Acceptance Rate",
+                                value: acceptanceDisplay,
                               ),
                               _DetailRow(
                                 icon: Icons.schedule_outlined,

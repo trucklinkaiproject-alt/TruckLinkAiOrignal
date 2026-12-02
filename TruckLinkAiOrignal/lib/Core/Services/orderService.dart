@@ -167,14 +167,28 @@ class OrderService {
 
       final resetPayload = {
         'status': 'accepted',
+        'assignment_status': 'Rejected by Driver',
         'driver_rejected': true,
+        'driver_rejected_at': FieldValue.serverTimestamp(),
+        'last_rejected_driver_id': driverId,
         'assigned_driver_id': null,
         'assigned_driver_name': null,
         'updated_at': FieldValue.serverTimestamp(),
       };
 
-      // 1. Orders
+      // 1. Orders & DriverOffers subcollection
       batch.set(_firestore.collection('Orders').doc(orderId), resetPayload, SetOptions(merge: true));
+      if (offerId.isNotEmpty) {
+        batch.set(
+          _firestore.collection('Orders').doc(orderId).collection('DriverOffers').doc(offerId),
+          {
+            'status': 'rejected_by_driver',
+            'rejected_at': FieldValue.serverTimestamp(),
+            'updated_at': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
 
       // 2. Broker IncomingRequests
       if (brokerId.isNotEmpty) {
@@ -199,7 +213,7 @@ class OrderService {
         batch.set(
           _firestore.collection('Driver').doc(driverId).collection('ReceivedOffers').doc(offerId),
           {
-            'status': 'rejected',
+            'status': 'rejected_by_driver',
             'rejected_at': FieldValue.serverTimestamp(),
             'updated_at': FieldValue.serverTimestamp(),
           },

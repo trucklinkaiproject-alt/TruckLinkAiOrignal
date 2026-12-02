@@ -40,15 +40,13 @@ class BrokerQuoteCubit extends Cubit<BrokerQuoteState> {
       final updateData = {
         "brokerOffer": amount,
         "quoteAmount": amount,
-        "customer_fare": amount,
-        "customerFare": amount,
-        "accepted_fare": amount,
-        "fare": amount,
         "brokerId": brokerId,
         "brokerName": brokerName,
         "brokerPhone": brokerPhone,
         "brokerRating": brokerRating,
         "status": "fare_offered",
+        "offer_status": "Offer Sent by Broker",
+        "shipper_decision": "waiting",
         "quote_submitted_at": FieldValue.serverTimestamp(),
         "updated_at": FieldValue.serverTimestamp(),
       };

@@ -127,3 +127,24 @@
 ## 6. Exact Next Steps
 1. Run the Flutter app on mobile/web (`flutter run`) and verify Tests 1–20 interactively (Saved Addresses CRUD, gallery upload to Firebase Storage, Help & Support mailto intent, Dark Mode across all screens, and end-to-end request submission).
 2. Confirm Firebase Storage rules in Firebase Console permit authenticated user writes to `profile_pictures/users/{uid}/avatar.jpg`.
+
+---
+
+## ADDITIONAL BROKER MODULE AND SHIPPER ACCEPTANCE RATE REQUIREMENTS
+
+**Updated:** 2026-12-03
+**Stage:** Stage 6 – Broker Order Management, Offer Lifecycle, Driver Assignment & Acceptance Rate Fix Complete; Interactive Device Tests (`NEEDS TESTING`)
+
+| Module | Requirement | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| Module 1 | Broker Order Details – Customer Information (Name, Phone, Email, Customer ID from `User/{uid}`) | `COMPLETED` | Updated `orderDetailPage.dart` to show Customer Name, Phone, Email, and Customer ID from `User/{uid}` |
+| Module 2 | Complete Pickup & Drop-off Route (full address, city, lat, lng) | `COMPLETED` | Updated `orderDetailPage.dart` Route Information with complete Pickup & Drop-off addresses, cities, and GPS coordinates |
+| Module 3 | Correct Broker Offer Status Workflow (`Offer Sent by Broker` / `Waiting for Shipper Response` / `Accepted by Shipper – <Name>` / `Rejected by Shipper`) | `COMPLETED` | Fixed `orderDetailPage.dart`, `BrokerQuoteCubit`, and `UserCubit` so quotes never show as Accepted before shipper response |
+| Module 4 | Driver Assignment from Broker Network (active, available, compatible vehicle, own network only + full details) | `COMPLETED` | Updated `BrokerAssignDriverCubit` & `BrokerAssignDriverPage` with active/online/vehicle filtering + live `Driver` profile fields |
+| Module 5 | Driver Price Offer & Assignment (separate `driver_fare`, show Shipper Fare / Driver Offer / Margin, prevent duplicates, auto-return to Order Details) | `COMPLETED` | Updated `BrokerAssignDriverPage` margin preview + confirmation dialog + auto-return, and `BrokerAssignDriverCubit` |
+| Module 6 | Driver Acceptance & Rejection (Atomic transaction, Driver `on_ride`, Broker real-time updates, reject returns to assignment flow) | `COMPLETED` | Upgraded `DriverOffersCubit.acceptOffer` to atomic Firestore transaction (`on_ride` sync) + `OrderService.handleDriverOfferRejected` |
+| Module 7 | Order Details Complete Status Timeline (10 stages, real Firestore timestamps only, alternative Rejected/Cancelled states) | `COMPLETED` | Added `_OrderStatusTimeline` widget in `orderDetailPage.dart` rendering only completed/current stages with Firestore timestamps |
+| Module 8 | Shipper Module Acceptance Rate Fix (never > 100%, repair root stats & formula in `BrokerStatsService` + Firestore + Shipper display) | `COMPLETED` | Fixed `BrokerStatsService.computeRates`, added `recomputeFromIncomingRequests`, repaired live Firestore Broker docs (`TrucklinkAi => 70.6%`, `Tariq Logistics => 100.0%`), and displayed Acceptance Rate in `BrokerDetailPage` |
+| Module 9 | Firestore Data Consistency & Security Rules | `COMPLETED` | Preserved separate `customer_fare`/`accepted_fare` vs `driver_fare`/`assigned_fare`; existing `firestore.rules` enforces owner/participant checks |
+| Module 10 | Real-time Synchronization across Broker, Driver, Shipper & Admin Panel | `COMPLETED` | Batched/transactional writes across `Orders`, `Broker/IncomingRequests`, `User/Requests`, `DriverOffers`, `Driver/ReceivedOffers` |
+| Module 11 | Testing (Tests 1–16 + `flutter analyze` + `flutter test` + Firestore stats verification) | `NEEDS TESTING` | Automated `flutter analyze`, `flutter test` (`28/28`), and Firestore stats repair passed; interactive UI E2E tests (Tests 1–12) require live mobile/Chrome session |

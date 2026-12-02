@@ -95,56 +95,86 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
         return;
       }
 
+      final String driverPhone = (offer['driver_phone'] ?? '').toString();
       final updateData = {
         'status': 'accepted_by_driver',
+        'assignment_status': 'Accepted by Driver',
+        'assigned_driver_id': driverId,
+        'assigned_driver_name': driverName,
+        'assigned_driver_phone': driverPhone,
+        'driver_accepted_at': FieldValue.serverTimestamp(),
         'accepted_at': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
       };
 
-      // Atomic batched update across all mirrored Firestore locations
-      final batch = _firestore.batch();
-
-      // 1. Orders/{orderId}/DriverOffers/{offerId}
-      final offerRef = _firestore
-          .collection("Orders")
-          .doc(orderId)
-          .collection("DriverOffers")
-          .doc(offerId);
-      batch.set(offerRef, updateData, SetOptions(merge: true));
-
-      // 2. Driver/{driverId}/ReceivedOffers/{offerId}
-      final driverOfferRef = _firestore
-          .collection("Driver")
-          .doc(driverId)
-          .collection("ReceivedOffers")
-          .doc(offerId);
-      batch.set(driverOfferRef, updateData, SetOptions(merge: true));
-
-      // 3. Central root Orders document
+      // Atomic Firestore Transaction prevents simultaneous acceptance by multiple drivers
       final orderDocRef = _firestore.collection("Orders").doc(orderId);
-      batch.set(orderDocRef, updateData, SetOptions(merge: true));
+      final offerRef = orderDocRef.collection("DriverOffers").doc(offerId);
 
-      // 4. Broker/IncomingRequests
-      if (brokerId.isNotEmpty) {
-        final brokerReqRef = _firestore
-            .collection("Broker")
-            .doc(brokerId)
-            .collection("IncomingRequests")
-            .doc(orderId);
-        batch.set(brokerReqRef, updateData, SetOptions(merge: true));
-      }
+      await _firestore.runTransaction((txn) async {
+        final orderSnap = await txn.get(orderDocRef);
+        final orderData = orderSnap.data() ?? {};
+        final currentOrderStatus = (orderData['status'] ?? '').toString().toLowerCase();
+        final currentAssigned = (orderData['assigned_driver_id'] ?? '').toString();
 
-      // 5. User/Requests
-      if (userUid.isNotEmpty) {
-        final userReqRef = _firestore
-            .collection("User")
-            .doc(userUid)
-            .collection("Requests")
-            .doc(orderId);
-        batch.set(userReqRef, updateData, SetOptions(merge: true));
-      }
+        if (currentOrderStatus == 'accepted_by_driver' ||
+            currentOrderStatus == 'in_transit' ||
+            currentOrderStatus == 'completed') {
+          throw Exception('This shipment has already been accepted by another driver.');
+        }
+        if (currentAssigned.isNotEmpty && currentAssigned != driverId) {
+          throw Exception('This offer is assigned to a different driver.');
+        }
 
-      await batch.commit();
+        txn.set(offerRef, updateData, SetOptions(merge: true));
+        txn.set(orderDocRef, updateData, SetOptions(merge: true));
+
+        final driverOfferRef = _firestore
+            .collection("Driver")
+            .doc(driverId)
+            .collection("ReceivedOffers")
+            .doc(offerId);
+        txn.set(driverOfferRef, updateData, SetOptions(merge: true));
+
+        if (brokerId.isNotEmpty) {
+          final brokerReqRef = _firestore
+              .collection("Broker")
+              .doc(brokerId)
+              .collection("IncomingRequests")
+              .doc(orderId);
+          txn.set(brokerReqRef, updateData, SetOptions(merge: true));
+        }
+
+        if (userUid.isNotEmpty) {
+          final userReqRef = _firestore
+              .collection("User")
+              .doc(userUid)
+              .collection("Requests")
+              .doc(orderId);
+          txn.set(userReqRef, updateData, SetOptions(merge: true));
+        }
+
+        // Mark driver availability as on_ride
+        final driverRef = _firestore.collection("Driver").doc(driverId);
+        txn.set(driverRef, {
+          'availability_status': 'on_ride',
+          'vehicle_available': false,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+
+        if (brokerId.isNotEmpty) {
+          final networkRef = _firestore
+              .collection("Broker")
+              .doc(brokerId)
+              .collection("DriverNetwork")
+              .doc(driverId);
+          txn.set(networkRef, {
+            'availability_status': 'on_ride',
+            'vehicle_available': false,
+            'updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      });
 
       // Notify Broker
       if (brokerId.isNotEmpty) {

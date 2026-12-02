@@ -31,6 +31,14 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
     });
   }
 
+  double _parseFare(dynamic val) {
+    if (val is num) return val.toDouble();
+    if (val is String) {
+      return double.tryParse(val.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0.0;
+    }
+    return 0.0;
+  }
+
   void _showFareOfferSheet(
     BuildContext context,
     Map<String, dynamic> driver,
@@ -42,192 +50,264 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
     final String vehicleType = (driver['vehicle_type'] ?? 'Truck').toString();
     final String vehicleNumber = (driver['vehicle_number'] ?? 'Not specified').toString();
     final String brokerId = context.read<BrokerCubit>().brokerId;
+    final double shipperAgreedFare = _parseFare(
+      widget.orderData['customer_fare'] ??
+          widget.orderData['customerFare'] ??
+          widget.orderData['accepted_fare'] ??
+          widget.orderData['quoteAmount'] ??
+          widget.orderData['brokerOffer'] ??
+          widget.orderData['fare'],
+    );
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            22,
-            16,
-            22,
-            24 + MediaQuery.of(sheetContext).viewInsets.bottom,
-          ),
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[300],
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  "Assign Driver Offer",
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  "Enter the fare offer to send to $driverName",
-                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                ),
-                const SizedBox(height: 16),
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final double enteredOffer = double.tryParse(fareController.text.trim()) ?? 0.0;
+            final double margin = shipperAgreedFare - enteredOffer;
 
-                // Driver Summary Card
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F6FA),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
-                        child: Text(
-                          driverName.isNotEmpty ? driverName[0].toUpperCase() : "D",
-                          style: const TextStyle(
-                            color: Appcolors.secondaryPurple,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
-                          ),
+            return Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                22,
+                16,
+                22,
+                24 + MediaQuery.of(sheetContext).viewInsets.bottom,
+              ),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey[300],
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              driverName,
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      "Assign Driver Offer",
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "Enter the fare offer to send to $driverName",
+                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Driver Summary Card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5F6FA),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                            child: Text(
+                              driverName.isNotEmpty ? driverName[0].toUpperCase() : "D",
                               style: const TextStyle(
-                                fontSize: 15,
+                                color: Appcolors.secondaryPurple,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.black87,
+                                fontSize: 16,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              "$vehicleType • $vehicleNumber",
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey[700],
-                              ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  driverName,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  "$vehicleType • $vehicleNumber",
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey[700],
+                                  ),
+                                ),
+                              ],
                             ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    if (shipperAgreedFare > 0) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Appcolors.secondaryPurple.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: Appcolors.secondaryPurple.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  "Agreed Shipper Fare",
+                                  style: TextStyle(fontSize: 12.5, color: Colors.grey[700], fontWeight: FontWeight.w600),
+                                ),
+                                Text(
+                                  "PKR ${shipperAgreedFare.toStringAsFixed(0)}",
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Appcolors.secondaryPurple,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (enteredOffer > 0) ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    "Expected Broker Margin",
+                                    style: TextStyle(fontSize: 12.5, color: Colors.grey[700], fontWeight: FontWeight.w600),
+                                  ),
+                                  Text(
+                                    "PKR ${margin.toStringAsFixed(0)}",
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: margin >= 0 ? Appcolors.tertiaryGreen : Colors.red[700],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
                     ],
-                  ),
-                ),
 
-                const SizedBox(height: 20),
+                    const SizedBox(height: 16),
 
-                // Fare Input Field
-                const Text(
-                  "Offered Fare (PKR)",
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: fareController,
-                  keyboardType: TextInputType.number,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return "Please enter a fare amount";
-                    }
-                    final num = double.tryParse(val.trim());
-                    if (num == null || num <= 0) {
-                      return "Please enter a valid positive fare amount";
-                    }
-                    return null;
-                  },
-                  decoration: InputDecoration(
-                    hintText: "e.g. 8000",
-                    hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
-                    prefixIcon: const Icon(Icons.payments_outlined, color: Appcolors.tertiaryGreen),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: Appcolors.secondaryPurple, width: 1.6),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Appcolors.secondaryPurple,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                    onPressed: () {
-                      if (!formKey.currentState!.validate()) return;
-                      final fare = double.parse(fareController.text.trim());
-
-                      Navigator.pop(sheetContext);
-                      context.read<BrokerAssignDriverCubit>().sendDriverOffer(
-                            brokerId: brokerId,
-                            orderData: widget.orderData,
-                            driverData: driver,
-                            fareAmount: fare,
-                          );
-                    },
-                    child: const Text(
-                      "Send Driver Offer",
+                    // Fare Input Field
+                    const Text(
+                      "Driver Offered Amount (PKR)",
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        color: Colors.black87,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: fareController,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setSheetState(() {}),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) {
+                          return "Please enter a fare amount";
+                        }
+                        final num = double.tryParse(val.trim());
+                        if (num == null || num <= 0) {
+                          return "Please enter a valid positive fare amount";
+                        }
+                        return null;
+                      },
+                      decoration: InputDecoration(
+                        hintText: "e.g. 4000",
+                        hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
+                        prefixIcon: const Icon(Icons.payments_outlined, color: Appcolors.tertiaryGreen),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: const BorderSide(color: Appcolors.secondaryPurple, width: 1.6),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Appcolors.secondaryPurple,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                        ),
+                        onPressed: () {
+                          if (!formKey.currentState!.validate()) return;
+                          final fare = double.parse(fareController.text.trim());
+
+                          Navigator.pop(sheetContext);
+                          context.read<BrokerAssignDriverCubit>().sendDriverOffer(
+                                brokerId: brokerId,
+                                orderData: widget.orderData,
+                                driverData: driver,
+                                fareAmount: fare,
+                              );
+                        },
+                        child: const Text(
+                          "Send Driver Offer",
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     ).whenComplete(() => fareController.dispose());
@@ -251,19 +331,43 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
             final double horizontalPadding = isMobile ? 20 : width * 0.12;
 
             return BlocConsumer<BrokerAssignDriverCubit, BrokerAssignDriverState>(
-              listener: (context, state) {
+              listener: (listenerContext, state) async {
                 if (state is BrokerAssignDriverSuccessState) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(state.message),
-                      backgroundColor: Appcolors.tertiaryGreen,
+                  await showDialog(
+                    context: listenerContext,
+                    barrierDismissible: false,
+                    builder: (ctx) => AlertDialog(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      title: const Row(
+                        children: [
+                          Icon(Icons.check_circle_rounded, color: Appcolors.tertiaryGreen),
+                          SizedBox(width: 8),
+                          Expanded(child: Text("Driver Offer Sent", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+                        ],
+                      ),
+                      content: Text(
+                        "${state.message}\n\nStatus is now \"Waiting for Driver Acceptance\".",
+                        style: const TextStyle(fontSize: 13.5),
+                      ),
+                      actions: [
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Appcolors.secondaryPurple,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text("Back to Order Details"),
+                        ),
+                      ],
                     ),
                   );
-                  Navigator.pop(context);
+                  if (listenerContext.mounted) {
+                    Navigator.pop(listenerContext, true);
+                  }
                 }
 
-                if (state is BrokerAssignDriverErrorState) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                if (state is BrokerAssignDriverErrorState && listenerContext.mounted) {
+                  ScaffoldMessenger.of(listenerContext).showSnackBar(
                     SnackBar(
                       content: Text(state.errorMessage),
                       backgroundColor: Colors.red[700],
@@ -454,6 +558,19 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
               ?.toString()
               .trim();
 
+          final String driverId = (driver['driver_id'] ?? driver['id'] ?? '').toString();
+          final String driverPhone = (driver['phone'] ?? driver['driver_phone'] ?? 'N/A').toString();
+          final String driverEmail = (driver['email'] ?? '').toString();
+          final String availStatus = (driver['availability_status'] ?? 'online').toString();
+          final String currentAddr = (driver['current_address'] ?? '').toString().trim();
+          final double? drvLat = (driver['driver_latitude'] as num?)?.toDouble();
+          final double? drvLng = (driver['driver_longitude'] as num?)?.toDouble();
+          final String locationDisplay = currentAddr.isNotEmpty
+              ? currentAddr
+              : ((drvLat != null && drvLng != null && (drvLat != 0.0 || drvLng != 0.0))
+                  ? "${drvLat.toStringAsFixed(4)}, ${drvLng.toStringAsFixed(4)}"
+                  : "");
+
           final String vehicleType = (rawType != null && rawType.isNotEmpty && rawType.toLowerCase() != 'null') ? rawType : 'Not specified';
           final String vehicleNumber = (rawNumber != null && rawNumber.isNotEmpty && rawNumber.toLowerCase() != 'null') ? rawNumber : 'Not specified';
           final double rating = (driver['driver_rating'] as num?)?.toDouble() ?? 0.0;
@@ -495,13 +612,34 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            name,
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.black87,
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  name,
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  availStatus.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Appcolors.tertiaryGreen,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -512,6 +650,24 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               color: Colors.grey[700],
                             ),
                           ),
+                          const SizedBox(height: 2),
+                          Text(
+                            "Phone: $driverPhone${driverEmail.isNotEmpty ? ' • $driverEmail' : ''}",
+                            style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                          ),
+                          Text(
+                            "ID: $driverId",
+                            style: TextStyle(fontSize: 10.5, color: Colors.grey[500], fontFamily: 'monospace'),
+                          ),
+                          if (locationDisplay.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              "Location: $locationDisplay",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                            ),
+                          ],
                         ],
                       ),
                     ),

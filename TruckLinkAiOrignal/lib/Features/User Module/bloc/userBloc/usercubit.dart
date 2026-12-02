@@ -130,6 +130,9 @@ class UserCubit extends Cubit<UserState> {
 
       final updatePayload = {
         "status": "accepted",
+        "offer_status": "Accepted by Shipper",
+        "shipper_decision": "accepted",
+        "shipper_name": userName,
         "customer_fare": agreedFare,
         "customerFare": agreedFare,
         "accepted_fare": agreedFare,
@@ -213,6 +216,10 @@ class UserCubit extends Cubit<UserState> {
 
       final updatePayload = {
         "status": "rejected",
+        "offer_status": "Rejected by Shipper",
+        "shipper_decision": "rejected",
+        "shipper_name": userName,
+        "rejection_actor": "shipper",
         "rejected_at": FieldValue.serverTimestamp(),
         "updated_at": FieldValue.serverTimestamp(),
       };

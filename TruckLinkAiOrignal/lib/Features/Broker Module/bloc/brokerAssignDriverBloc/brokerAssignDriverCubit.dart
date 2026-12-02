@@ -9,8 +9,8 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  /// Fetches drivers from the current Broker's Driver Network whose vehicle_type
-  /// matches the User Order's required vehicle type.
+  /// Fetches genuine, active, available drivers from the current Broker's network
+  /// whose vehicle_type matches the Order's required vehicle type.
   Future<void> fetchEligibleDrivers({
     required String brokerId,
     required String requiredVehicleType,
@@ -19,29 +19,54 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
       if (isClosed) return;
       emit(BrokerAssignDriverLoadingState());
 
-      final snapshot = await _firestore
-          .collection("Broker")
-          .doc(brokerId)
-          .collection("DriverNetwork")
-          .get();
+      final [networkSnap, driversSnap] = await Future.wait([
+        _firestore
+            .collection("Broker")
+            .doc(brokerId)
+            .collection("DriverNetwork")
+            .get(),
+        _firestore
+            .collection("Driver")
+            .where("broker_id", isEqualTo: brokerId)
+            .get(),
+      ]);
+
+      final Map<String, Map<String, dynamic>> mergedDrivers = {};
+      for (final doc in networkSnap.docs) {
+        mergedDrivers[doc.id] = {'id': doc.id, 'driver_id': doc.id, ...doc.data()};
+      }
+      for (final doc in driversSnap.docs) {
+        final existing = mergedDrivers[doc.id] ?? {'id': doc.id, 'driver_id': doc.id};
+        mergedDrivers[doc.id] = {...existing, ...doc.data(), 'id': doc.id};
+      }
 
       final targetVehicleType = requiredVehicleType.trim().toLowerCase();
 
       final List<Map<String, dynamic>> eligible = [];
-      for (var doc in snapshot.docs) {
-        final data = doc.data();
-        final driverVehicleType =
-            (data['vehicle_type'] ?? '').toString().trim().toLowerCase();
+      for (final data in mergedDrivers.values) {
+        final accountStatus = (data['status'] ?? 'active').toString().trim().toLowerCase();
+        if (accountStatus == 'blocked' ||
+            accountStatus == 'suspended' ||
+            accountStatus == 'inactive' ||
+            accountStatus == 'deleted') {
+          continue;
+        }
 
-        // PART 13 & 14: Match Driver.vehicle_type == Order.required_vehicle_type
+        final availStatus = (data['availability_status'] ?? 'online').toString().trim().toLowerCase();
+        final bool isVehicleAvailable = data['vehicle_available'] != false;
+        if (availStatus == 'offline' || availStatus == 'on_ride' || !isVehicleAvailable) {
+          continue;
+        }
+
+        final driverVehicleType =
+            (data['vehicle_type'] ?? data['vehicleType'] ?? '').toString().trim().toLowerCase();
+
         if (targetVehicleType.isEmpty ||
+            targetVehicleType == 'any' ||
             driverVehicleType == targetVehicleType ||
             driverVehicleType.contains(targetVehicleType) ||
             targetVehicleType.contains(driverVehicleType)) {
-          eligible.add({
-            'id': doc.id,
-            ...data,
-          });
+          eligible.add(data);
         }
       }
 
@@ -194,10 +219,11 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
 
       final String driverPhone = (driverData['phone'] ?? driverData['driver_phone'] ?? '').toString();
 
-      // Update Order Status in Broker/IncomingRequests and User/Requests
-      // Preserve customer_fare/brokerOffer - store driver payment in driver_fare / assigned_fare
+      // Update Order Status in Orders, Broker/IncomingRequests, and User/Requests
+      // Strictly preserve customer_fare / accepted_fare — store driver payment separately.
       final updateData = {
         'status': 'driver_offer_sent',
+        'assignment_status': 'Waiting for Driver Acceptance',
         'assigned_driver_id': driverId,
         'assigned_driver_name': driverName,
         'assigned_driver_phone': driverPhone,
@@ -205,25 +231,28 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
         'driver_fare': fareAmount,
         'driverFare': fareAmount,
         'broker_driver_fare': fareAmount,
+        'driver_offer_sent_at': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
       };
+
+      await _firestore.collection("Orders").doc(orderId).set(updateData, SetOptions(merge: true));
 
       await _firestore
           .collection("Broker")
           .doc(brokerId)
           .collection("IncomingRequests")
           .doc(orderId)
-          .update(updateData);
+          .set(updateData, SetOptions(merge: true));
 
-      // Broker Notification for driver assignment
+      // Broker Notification for driver offer sent (official assignment occurs after driver accepts)
       try {
-        final String brokerNotifId = "driver_asgn_${orderId}_$driverId";
+        final String brokerNotifId = "driver_offer_sent_${orderId}_$driverId";
         await NotificationService().sendNotification(
           targetCollection: 'Broker',
           recipientId: brokerId,
           type: NotificationTypes.driverAssigned,
-          title: 'Driver Assigned',
-          body: 'Driver $driverName has been assigned to Order #$orderNo. Driver Payment: PKR ${fareAmount.toStringAsFixed(0)}',
+          title: 'Driver Offer Sent',
+          body: 'Offer of PKR ${fareAmount.toStringAsFixed(0)} sent to $driverName for Order #$orderNo. Waiting for Driver Acceptance.',
           notificationId: brokerNotifId,
           orderId: orderId,
           orderNo: orderNo,
@@ -235,7 +264,7 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
           },
         );
       } catch (e, stack) {
-        AppLogger.error("Failed to send broker driver assignment confirmation notification", e, stack, "BrokerAssignDriverCubit");
+        AppLogger.error("Failed to send broker driver offer notification", e, stack, "BrokerAssignDriverCubit");
       }
 
       if (userUid.isNotEmpty) {
@@ -245,32 +274,9 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
               .doc(userUid)
               .collection("Requests")
               .doc(orderId)
-              .update(updateData);
+              .set(updateData, SetOptions(merge: true));
         } catch (e, stack) {
-          AppLogger.error("Failed to update User Request with assigned driver", e, stack, "BrokerAssignDriverCubit");
-        }
-
-        try {
-          final String notifId = "driver_${orderId}_$driverId";
-          await NotificationService().sendNotification(
-            targetCollection: 'User',
-            recipientId: userUid,
-            type: NotificationTypes.driverAssigned,
-            title: 'Driver Assigned',
-            body: 'A driver has been assigned to your shipment.\n\nDriver: $driverName\nPhone: ${driverPhone.isNotEmpty ? driverPhone : 'N/A'}\nOrder No: #$orderNo',
-            notificationId: notifId,
-            orderId: orderId,
-            orderNo: orderNo,
-            senderId: brokerId,
-            receiverRole: 'User',
-            additionalData: {
-              'driver_id': driverId,
-              'driver_name': driverName,
-              'driver_phone': driverPhone,
-            },
-          );
-        } catch (e, stack) {
-          AppLogger.error("Failed to send user driver assigned notification", e, stack, "BrokerAssignDriverCubit");
+          AppLogger.error("Failed to update User Request with driver offer status", e, stack, "BrokerAssignDriverCubit");
         }
       }
 

@@ -30,26 +30,105 @@ class BrokerStatsService {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  /// Recalculates rates from base counters
+  /// Recalculates rates from base counters, guaranteeing all rates stay within [0.0, 100.0].
   static Map<String, dynamic> computeRates({
     required int total,
     required int accepted,
     required int cancelled,
     required int completed,
   }) {
-    final double acceptanceRate = total > 0 ? double.parse(((accepted / total) * 100.0).toStringAsFixed(1)) : 0.0;
-    final double cancellationRate = total > 0 ? double.parse(((cancelled / total) * 100.0).toStringAsFixed(1)) : 0.0;
-    final double completionRate = accepted > 0 ? double.parse(((completed / accepted) * 100.0).toStringAsFixed(1)) : 0.0;
+    final int safeTotal = total < 0 ? 0 : total;
+    final int safeAccepted = accepted < 0 ? 0 : accepted;
+    final int safeCancelled = cancelled < 0 ? 0 : cancelled;
+    final int safeCompleted = completed < 0 ? 0 : completed;
+
+    final int effectiveTotal = safeTotal < safeAccepted ? safeAccepted : safeTotal;
+    final int boundedAccepted =
+        effectiveTotal > 0 ? safeAccepted.clamp(0, effectiveTotal) : 0;
+    final int boundedCancelled =
+        effectiveTotal > 0 ? safeCancelled.clamp(0, effectiveTotal) : 0;
+    final int effectiveAcceptedForCompletion =
+        boundedAccepted < safeCompleted ? safeCompleted : boundedAccepted;
+
+    final double acceptanceRate = effectiveTotal > 0
+        ? double.parse(((boundedAccepted / effectiveTotal) * 100.0).toStringAsFixed(1))
+            .clamp(0.0, 100.0)
+        : 0.0;
+    final double cancellationRate = effectiveTotal > 0
+        ? double.parse(((boundedCancelled / effectiveTotal) * 100.0).toStringAsFixed(1))
+            .clamp(0.0, 100.0)
+        : 0.0;
+    final double completionRate = effectiveAcceptedForCompletion > 0
+        ? double.parse(((safeCompleted.clamp(0, effectiveAcceptedForCompletion) /
+                    effectiveAcceptedForCompletion) *
+                100.0)
+            .toStringAsFixed(1))
+            .clamp(0.0, 100.0)
+        : 0.0;
 
     return {
-      'total_requests': total,
-      'accepted_requests': accepted,
-      'cancelled_requests': cancelled,
-      'completed_requests': completed,
+      'total_requests': effectiveTotal,
+      'accepted_requests': boundedAccepted,
+      'cancelled_requests': boundedCancelled,
+      'completed_requests': safeCompleted,
       'acceptance_rate': acceptanceRate,
       'cancellation_rate': cancellationRate,
       'completion_rate': completionRate,
     };
+  }
+
+  /// Recomputes and repairs broker counters/rates from unique IncomingRequests documents.
+  Future<Map<String, dynamic>?> recomputeFromIncomingRequests(String brokerId) async {
+    if (brokerId.isEmpty) return null;
+    try {
+      final snap = await _firestore
+          .collection('Broker')
+          .doc(brokerId)
+          .collection('IncomingRequests')
+          .get();
+
+      final int total = snap.docs.length;
+      int accepted = 0;
+      int completed = 0;
+      int cancelled = 0;
+
+      for (final doc in snap.docs) {
+        final d = doc.data();
+        final s = (d['status'] ?? '').toString().trim().toLowerCase();
+        if (s == 'completed' || s == 'delivered') {
+          completed++;
+          accepted++;
+        } else if (s == 'accepted' ||
+            s == 'driver_offer_sent' ||
+            s == 'accepted_by_driver' ||
+            s == 'in_transit' ||
+            s == 'in_progress' ||
+            s == 'arrived_at_pickup' ||
+            s == 'heading_to_drop') {
+          accepted++;
+        } else if (s == 'rejected' || s == 'cancelled') {
+          cancelled++;
+        }
+      }
+
+      final rates = computeRates(
+        total: total,
+        accepted: accepted,
+        cancelled: cancelled,
+        completed: completed,
+      );
+
+      await _firestore.collection('Broker').doc(brokerId).set({
+        ...rates,
+        'broker_id': brokerId,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      return rates;
+    } catch (e) {
+      debugPrint('[BrokerStatsService] recomputeFromIncomingRequests error: $e');
+      return null;
+    }
   }
 
   /// Atomically increments accepted_requests if not already counted for [orderId].

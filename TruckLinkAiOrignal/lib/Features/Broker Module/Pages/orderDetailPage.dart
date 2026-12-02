@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
@@ -82,8 +83,14 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
 
     final String userUid = (data["userUid"] ?? data["userId"] ?? data["user_uid"] ?? data["shipperId"] ?? "").toString();
 
-    final pickup = (data["pickupCity"] ?? data["pickup_city"] ?? "Pickup city not available").toString();
-    final drop = (data["dropCity"] ?? data["drop_city"] ?? "Drop city not available").toString();
+    final pickupCity = (data["pickupCity"] ?? data["pickup_city"] ?? "Pickup city not available").toString();
+    final dropCity = (data["dropCity"] ?? data["drop_city"] ?? "Drop city not available").toString();
+    final pickupComp = (data["pickupComp"] ?? data["pickup_comp"] ?? data["pickupLocation"] ?? pickupCity).toString();
+    final dropComp = (data["dropComp"] ?? data["drop_comp"] ?? data["dropoffLocation"] ?? dropCity).toString();
+    final double? pickupLat = (data["pickupLat"] ?? data["pickup_lat"] ?? data["pickupLatitude"] as num?)?.toDouble();
+    final double? pickupLng = (data["pickupLng"] ?? data["pickup_lng"] ?? data["pickupLongitude"] as num?)?.toDouble();
+    final double? dropLat = (data["dropLat"] ?? data["drop_lat"] ?? data["dropLatitude"] as num?)?.toDouble();
+    final double? dropLng = (data["dropLng"] ?? data["drop_lng"] ?? data["dropLongitude"] as num?)?.toDouble();
 
     final itemType = (data["itemType"] ?? data["item_type"] ?? "Unknown").toString();
     final weight = (data["weight"] ?? "0").toString();
@@ -181,16 +188,19 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                     builder: (context, snapshot) {
                       String customerName = "Loading...";
                       String phone = "Loading...";
+                      String customerEmail = "Loading...";
 
                       if (snapshot.connectionState == ConnectionState.done) {
                         final userDoc = snapshot.data;
                         if (userDoc != null && userDoc.exists) {
                           final userData = userDoc.data() as Map<String, dynamic>? ?? {};
-                          customerName = (userData['name'] ?? userData['user_name'] ?? userData['userName'] ?? data['userName'] ?? data['name'] ?? 'Customer').toString();
-                          phone = (userData['phone'] ?? userData['phone_number'] ?? userData['phoneNumber'] ?? data['phone'] ?? 'Not Available').toString();
+                          customerName = (userData['name'] ?? userData['fullName'] ?? userData['user_name'] ?? userData['userName'] ?? data['userName'] ?? 'Customer').toString();
+                          phone = (userData['phone'] ?? userData['phone_number'] ?? userData['phoneNumber'] ?? data['userPhone'] ?? data['phone'] ?? 'Not Available').toString();
+                          customerEmail = (userData['email'] ?? data['userEmail'] ?? 'Not Available').toString();
                         } else {
-                          customerName = (data['userName'] ?? data['name'] ?? (userUid.isNotEmpty ? 'Customer' : 'Not specified')).toString();
-                          phone = (data['phone'] ?? 'Not Available').toString();
+                          customerName = (data['userName'] ?? data['shipper_name'] ?? (userUid.isNotEmpty ? 'Customer' : 'Not specified')).toString();
+                          phone = (data['userPhone'] ?? data['phone'] ?? 'Not Available').toString();
+                          customerEmail = (data['userEmail'] ?? 'Not Available').toString();
                         }
                       }
 
@@ -233,6 +243,36 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                 color: Colors.grey[800],
                               ),
                             ),
+                            if (customerEmail.isNotEmpty && customerEmail != 'Loading...') ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                "Email Address",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey[600],
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                customerEmail,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey[700],
+                                ),
+                              ),
+                            ],
+                            if (userUid.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                "Customer ID: $userUid",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey[500],
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                            ],
                             if (userUid.isNotEmpty) ...[
                               const SizedBox(height: 12),
                               SizedBox(
@@ -282,19 +322,67 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
 
                   SizedBox(height: isMobile ? 22 : 26),
 
-                  // -------- Route --------
-                  const _SectionLabel("Route"),
+                  // -------- Complete Route Information --------
+                  const _SectionLabel("Route Information"),
                   const SizedBox(height: 10),
                   _InfoCard(
-                    icon: Icons.location_on_outlined,
+                    icon: Icons.route_outlined,
                     iconColor: Appcolors.secondaryPurple,
-                    child: Text(
-                      "$pickup  ➜  $drop",
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "PICKUP LOCATION",
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: Appcolors.tertiaryGreen,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          pickupComp.isNotEmpty ? pickupComp : pickupCity,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black87,
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "City: $pickupCity${(pickupLat != null && pickupLng != null && (pickupLat != 0.0 || pickupLng != 0.0)) ? '  •  GPS: ${pickupLat.toStringAsFixed(5)}, ${pickupLng.toStringAsFixed(5)}' : ''}",
+                          style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                        ),
+                        const SizedBox(height: 12),
+                        Divider(height: 1, color: Colors.grey.withValues(alpha: 0.18)),
+                        const SizedBox(height: 12),
+                        Text(
+                          "DROP-OFF LOCATION",
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: Appcolors.secondaryPurple,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          dropComp.isNotEmpty ? dropComp : dropCity,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black87,
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "City: $dropCity${(dropLat != null && dropLng != null && (dropLat != 0.0 || dropLng != 0.0)) ? '  •  GPS: ${dropLat.toStringAsFixed(5)}, ${dropLng.toStringAsFixed(5)}' : ''}",
+                          style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                        ),
+                      ],
                     ),
                   ),
 
@@ -478,85 +566,108 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                           ],                          // -------- BROKER REQUEST STATUS SECTION --------
                           const _SectionLabel("Broker Request Status"),
                           const SizedBox(height: 10),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: (rawStatus == 'rejected' || rawStatus == 'cancelled')
-                                  ? Colors.red.withValues(alpha: 0.08)
-                                  : isPending
-                                      ? Colors.amber.withValues(alpha: 0.08)
-                                      : Appcolors.secondaryPurple.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: (rawStatus == 'rejected' || rawStatus == 'cancelled')
-                                    ? Colors.red.withValues(alpha: 0.3)
-                                    : isPending
-                                        ? Colors.amber.withValues(alpha: 0.3)
-                                        : Appcolors.secondaryPurple.withValues(alpha: 0.3),
-                                width: 1.2,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: (rawStatus == 'rejected' || rawStatus == 'cancelled')
-                                        ? Colors.red
-                                        : isPending
-                                            ? Colors.amber[700]
-                                            : Appcolors.secondaryPurple,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    (rawStatus == 'rejected' || rawStatus == 'cancelled')
-                                        ? Icons.cancel_rounded
-                                        : isPending
-                                            ? Icons.hourglass_top_rounded
-                                            : Icons.check_circle_rounded,
-                                    color: Colors.white,
-                                    size: 18,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        (rawStatus == 'rejected' || rawStatus == 'cancelled')
-                                            ? "Request Rejected"
-                                            : isPending
-                                                ? "Pending Broker Action"
-                                                : "Accepted by Broker",
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: (rawStatus == 'rejected' || rawStatus == 'cancelled')
-                                              ? Colors.red[800]
-                                              : isPending
-                                                  ? Colors.amber[900]
-                                                  : Appcolors.secondaryPurple,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        (rawStatus == 'rejected' || rawStatus == 'cancelled')
-                                            ? "This request was declined."
-                                            : isPending
-                                                ? "Submit a quote or accept the request to proceed."
-                                                : "Order is confirmed and active under your management.",
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey[700],
-                                        ),
-                                      ),
-                                    ],
+                          Builder(
+                            builder: (_) {
+                              final bool isOfferSent = rawStatus == 'fare_offered' || rawStatus == 'offer_sent_by_broker';
+                              final bool isRejectedOrCancelled = rawStatus == 'rejected' || rawStatus == 'cancelled';
+                              final bool isShipperRejected = isRejectedOrCancelled &&
+                                  (docData['rejection_actor'] == 'shipper' || docData['shipper_decision'] == 'rejected');
+                              final String shipperName = (docData['shipper_name'] ?? docData['userName'] ?? '').toString().trim();
+
+                              final Color statusColor;
+                              final IconData statusIcon;
+                              final String statusTitle;
+                              final String statusSubtitle;
+
+                              if (isRejectedOrCancelled) {
+                                statusColor = Colors.red;
+                                statusIcon = Icons.cancel_rounded;
+                                statusTitle = isShipperRejected
+                                    ? "Rejected by Shipper"
+                                    : (rawStatus == 'cancelled' ? "Order Cancelled" : "Request Rejected");
+                                statusSubtitle = isShipperRejected
+                                    ? "The shipper declined your quote."
+                                    : "This request was declined or cancelled.";
+                              } else if (isPending) {
+                                statusColor = Colors.amber[700]!;
+                                statusIcon = Icons.hourglass_top_rounded;
+                                statusTitle = "Pending Broker Action";
+                                statusSubtitle = "Submit a quote or accept the request to proceed.";
+                              } else if (isOfferSent) {
+                                statusColor = Appcolors.primaryBlue;
+                                statusIcon = Icons.mark_email_read_outlined;
+                                statusTitle = "Offer Sent by Broker";
+                                statusSubtitle = "Waiting for Shipper Response";
+                              } else if (rawStatus == 'accepted') {
+                                statusColor = Appcolors.tertiaryGreen;
+                                statusIcon = Icons.check_circle_rounded;
+                                statusTitle = shipperName.isNotEmpty
+                                    ? "Accepted by Shipper – $shipperName"
+                                    : "Accepted by Shipper";
+                                statusSubtitle = "Shipper accepted your offer. Ready to assign a driver.";
+                              } else if (rawStatus == 'driver_offer_sent') {
+                                statusColor = Appcolors.primaryBlue;
+                                statusIcon = Icons.send_rounded;
+                                statusTitle = shipperName.isNotEmpty
+                                    ? "Accepted by Shipper – $shipperName"
+                                    : "Accepted by Shipper";
+                                statusSubtitle = "Driver offer sent — Waiting for Driver Acceptance.";
+                              } else {
+                                statusColor = Appcolors.secondaryPurple;
+                                statusIcon = Icons.check_circle_rounded;
+                                statusTitle = "Confirmed & Active";
+                                statusSubtitle = "Order is confirmed and progressing under your management.";
+                              }
+
+                              return Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: statusColor.withValues(alpha: 0.3),
+                                    width: 1.2,
                                   ),
                                 ),
-                              ],
-                            ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: statusColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(statusIcon, color: Colors.white, size: 18),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            statusTitle,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                              color: statusColor,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            statusSubtitle,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.grey[700],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
 
                           SizedBox(height: isMobile ? 22 : 26),
@@ -645,14 +756,23 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                             rawStatus: rawStatus,
                             assignedDriverId: assignedDriverId,
                             assignedDriverName: docData["assigned_driver_name"] ?? docData["driverName"] ?? docData["assignedDriverName"],
-                            driverOfferedFare: docData["assigned_fare"] ?? docData["brokerOffer"] ?? docData["fare"],
-                            driverAcceptedFare: docData["driver_accepted_fare"] ?? docData["driver_fare"] ?? docData["assigned_fare"] ?? docData["brokerOffer"],
+                            driverOfferedFare: docData["driver_fare"] ?? docData["assigned_fare"] ?? docData["driverFare"],
+                            driverAcceptedFare: docData["driver_accepted_fare"] ?? docData["driver_fare"] ?? docData["assigned_fare"],
                           ),
 
                           SizedBox(height: isMobile ? 22 : 26),
 
-                          // -------- DRIVER DETAILS CARD (If Driver Assigned) --------
-                          if (assignedDriverId != null && assignedDriverId.toString().isNotEmpty) ...[
+                          // -------- ORDER STATUS TIMELINE --------
+                          const _SectionLabel("Order Status Timeline"),
+                          const SizedBox(height: 10),
+                          _OrderStatusTimeline(docData: docData),
+
+                          SizedBox(height: isMobile ? 22 : 26),
+
+                          // -------- DRIVER DETAILS CARD (Only when Driver Accepted / Assigned) --------
+                          if (assignedDriverId != null &&
+                              assignedDriverId.toString().isNotEmpty &&
+                              rawStatus != 'driver_offer_sent') ...[
                             const _SectionLabel("Assigned Driver Details"),
                             const SizedBox(height: 10),
                             _buildDriverInfoCard(
@@ -843,7 +963,8 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                 ),
                               ),
                             )
-                          else if (rawStatus == "accepted" && (assignedDriverId == null || assignedDriverId.toString().isEmpty))
+                          else if ((rawStatus == "accepted" || rawStatus == "driver_rejected") &&
+                              (assignedDriverId == null || assignedDriverId.toString().isEmpty))
                             SizedBox(
                               width: double.infinity,
                               height: 52,
@@ -1723,6 +1844,301 @@ class _InfoCard extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(child: child),
         ],
+      ),
+    );
+  }
+}
+
+class _TimelineStep {
+  final String title;
+  final String? timeLabel;
+  final Color color;
+  final IconData icon;
+  final bool isCurrent;
+
+  const _TimelineStep({
+    required this.title,
+    this.timeLabel,
+    required this.color,
+    required this.icon,
+    this.isCurrent = false,
+  });
+}
+
+class _OrderStatusTimeline extends StatelessWidget {
+  final Map<String, dynamic> docData;
+  const _OrderStatusTimeline({required this.docData});
+
+  String? _fmtTs(dynamic ts, {String? fallbackText}) {
+    if (ts is Timestamp) {
+      return DateFormat('dd MMM yyyy, hh:mm a').format(ts.toDate());
+    }
+    if (ts is DateTime) {
+      return DateFormat('dd MMM yyyy, hh:mm a').format(ts);
+    }
+    if (fallbackText != null && fallbackText.trim().isNotEmpty) {
+      return fallbackText.trim();
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String status = (docData['status'] ?? 'pending').toString().trim().toLowerCase();
+    final List<_TimelineStep> steps = [];
+
+    // 1. Request Received
+    steps.add(_TimelineStep(
+      title: 'Request Received',
+      timeLabel: _fmtTs(docData['created_at'] ?? docData['createdAt'], fallbackText: docData['date']?.toString()),
+      color: Appcolors.tertiaryGreen,
+      icon: Icons.inbox_rounded,
+      isCurrent: status == 'pending',
+    ));
+
+    // 2. Offer Sent by Broker
+    final bool hasOffer = docData['quote_submitted_at'] != null ||
+        docData['brokerOffer'] != null ||
+        docData['quoteAmount'] != null ||
+        status != 'pending';
+    if (hasOffer && status != 'rejected') {
+      steps.add(_TimelineStep(
+        title: 'Offer Sent by Broker',
+        timeLabel: _fmtTs(docData['quote_submitted_at']),
+        color: Appcolors.primaryBlue,
+        icon: Icons.mark_email_read_outlined,
+      ));
+    }
+
+    // 3. Waiting for Shipper Response
+    if (status == 'fare_offered' || status == 'offer_sent_by_broker') {
+      steps.add(const _TimelineStep(
+        title: 'Waiting for Shipper Response',
+        color: Appcolors.primaryBlue,
+        icon: Icons.hourglass_top_rounded,
+        isCurrent: true,
+      ));
+    }
+
+    // Alternative: Rejected by Shipper / Broker
+    if (status == 'rejected') {
+      final bool byShipper =
+          docData['rejection_actor'] == 'shipper' || docData['shipper_decision'] == 'rejected';
+      steps.add(_TimelineStep(
+        title: byShipper ? 'Rejected by Shipper' : 'Request Rejected',
+        timeLabel: _fmtTs(docData['rejected_at']),
+        color: Colors.red,
+        icon: Icons.cancel_rounded,
+        isCurrent: true,
+      ));
+    }
+
+    // 4. Accepted by Shipper
+    final bool shipperAccepted = docData['accepted_at'] != null ||
+        const [
+          'accepted',
+          'driver_offer_sent',
+          'driver_rejected',
+          'accepted_by_driver',
+          'in_transit',
+          'in_progress',
+          'arrived_at_pickup',
+          'heading_to_drop',
+          'completed',
+          'delivered',
+        ].contains(status);
+    if (shipperAccepted) {
+      steps.add(_TimelineStep(
+        title: 'Accepted by Shipper',
+        timeLabel: _fmtTs(docData['accepted_at']),
+        color: Appcolors.tertiaryGreen,
+        icon: Icons.thumb_up_alt_rounded,
+        isCurrent: status == 'accepted',
+      ));
+    }
+
+    // Alternative: Driver Rejected
+    if (status == 'driver_rejected' || docData['driver_rejected_at'] != null) {
+      steps.add(_TimelineStep(
+        title: 'Rejected by Driver (Ready for Re-assignment)',
+        timeLabel: _fmtTs(docData['driver_rejected_at']),
+        color: Colors.orange[800]!,
+        icon: Icons.person_off_outlined,
+        isCurrent: status == 'driver_rejected',
+      ));
+    }
+
+    // 5 & 6. Driver Offer Sent + Waiting for Driver Acceptance
+    final bool driverOfferSent = docData['driver_offer_sent_at'] != null ||
+        const [
+          'driver_offer_sent',
+          'accepted_by_driver',
+          'in_transit',
+          'in_progress',
+          'arrived_at_pickup',
+          'heading_to_drop',
+          'completed',
+          'delivered',
+        ].contains(status);
+    if (driverOfferSent) {
+      steps.add(_TimelineStep(
+        title: 'Driver Offer Sent',
+        timeLabel: _fmtTs(docData['driver_offer_sent_at']),
+        color: Appcolors.secondaryPurple,
+        icon: Icons.send_rounded,
+      ));
+      if (status == 'driver_offer_sent') {
+        steps.add(const _TimelineStep(
+          title: 'Waiting for Driver Acceptance',
+          color: Appcolors.primaryBlue,
+          icon: Icons.hourglass_bottom_rounded,
+          isCurrent: true,
+        ));
+      }
+    }
+
+    // 7 & 8. Accepted by Driver & Driver Assigned
+    final bool driverAccepted = docData['driver_accepted_at'] != null ||
+        const [
+          'accepted_by_driver',
+          'in_transit',
+          'in_progress',
+          'arrived_at_pickup',
+          'heading_to_drop',
+          'completed',
+          'delivered',
+        ].contains(status);
+    if (driverAccepted) {
+      steps.add(_TimelineStep(
+        title: 'Accepted by Driver',
+        timeLabel: _fmtTs(docData['driver_accepted_at']),
+        color: Appcolors.tertiaryGreen,
+        icon: Icons.verified_user_rounded,
+      ));
+      steps.add(_TimelineStep(
+        title: 'Driver Assigned',
+        timeLabel: _fmtTs(docData['driver_accepted_at']),
+        color: Appcolors.tertiaryGreen,
+        icon: Icons.local_shipping_outlined,
+        isCurrent: status == 'accepted_by_driver',
+      ));
+    }
+
+    // 9. In Transit
+    final bool inTransit = docData['ride_started_at'] != null ||
+        const [
+          'in_transit',
+          'in_progress',
+          'arrived_at_pickup',
+          'heading_to_drop',
+          'completed',
+          'delivered',
+        ].contains(status);
+    if (inTransit) {
+      steps.add(_TimelineStep(
+        title: 'In Transit',
+        timeLabel: _fmtTs(docData['ride_started_at']),
+        color: Appcolors.primaryBlue,
+        icon: Icons.navigation_rounded,
+        isCurrent: const ['in_transit', 'in_progress', 'arrived_at_pickup', 'heading_to_drop'].contains(status),
+      ));
+    }
+
+    // 10. Completed
+    if (status == 'completed' || status == 'delivered') {
+      steps.add(_TimelineStep(
+        title: 'Completed',
+        timeLabel: _fmtTs(docData['completed_at']),
+        color: Appcolors.tertiaryGreen,
+        icon: Icons.task_alt_rounded,
+        isCurrent: true,
+      ));
+    }
+
+    // Alternative: Cancelled
+    if (status == 'cancelled') {
+      steps.add(_TimelineStep(
+        title: 'Order Cancelled',
+        timeLabel: _fmtTs(docData['cancelled_at'] ?? docData['updated_at']),
+        color: Colors.red,
+        icon: Icons.block_rounded,
+        isCurrent: true,
+      ));
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        children: List.generate(steps.length, (i) {
+          final step = steps[i];
+          final bool isLast = i == steps.length - 1;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: step.color.withValues(alpha: step.isCurrent ? 1.0 : 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      step.icon,
+                      size: 15,
+                      color: step.isCurrent ? Colors.white : step.color,
+                    ),
+                  ),
+                  if (!isLast)
+                    Container(
+                      width: 2,
+                      height: 26,
+                      color: step.color.withValues(alpha: 0.25),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: isLast ? 0 : 12, top: 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        step.title,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: step.isCurrent ? FontWeight.w800 : FontWeight.w700,
+                          color: step.isCurrent ? step.color : Colors.black87,
+                        ),
+                      ),
+                      if (step.timeLabel != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          step.timeLabel!,
+                          style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
       ),
     );
   }
