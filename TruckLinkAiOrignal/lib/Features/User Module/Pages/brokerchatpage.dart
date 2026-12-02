@@ -458,7 +458,7 @@ class _ChatViewState extends State<_ChatView> {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: _BrokerAppBar(
         brokerName: widget.brokerName,
         brokerAvatar: widget.brokerAvatar,

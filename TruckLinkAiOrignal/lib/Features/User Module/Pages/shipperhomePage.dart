@@ -4,9 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/offerCard.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerListPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/createorderpage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperOrderDetailPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/userChatInboxPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/ordercontainer.dart';
@@ -25,12 +27,15 @@ class ShipperHomePage extends StatefulWidget {
 class _ShipperHomePageState extends State<ShipperHomePage> {
   bool _dialogShowing = false;
   Stream<QuerySnapshot>? _chatStream;
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _userDocStream;
 
   @override
   void initState() {
     super.initState();
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
+      context.read<ThemeCubit>().loadTheme(uid: uid);
+      _userDocStream = FirebaseFirestore.instance.collection("User").doc(uid).snapshots();
       _chatStream = FirebaseFirestore.instance
           .collection("chats")
           .where("participants", arrayContains: uid)
@@ -47,8 +52,11 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: BlocListener<UserCubit, UserState>(
         listener: (context, state) async {
           if (state is BrokerOfferState && !_dialogShowing) {
@@ -117,18 +125,38 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                     
                     Row(
                       children: [
-                        Container(
-                          width: 46,
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color: Appcolors.primaryBlue,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(
-                            Icons.person_outline_sharp,
-                            color: Colors.white,
-                            size: 22,
-                          ),
+                        StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                          stream: _userDocStream ?? const Stream.empty(),
+                          builder: (context, userSnap) {
+                            final uData = userSnap.data?.data();
+                            final String avatarUrl = (uData?['profile_image_url'] ??
+                                    uData?['profileImage'] ??
+                                    uData?['photoUrl'] ??
+                                    '')
+                                .toString()
+                                .trim();
+                            return Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: Appcolors.primaryBlue,
+                                borderRadius: BorderRadius.circular(14),
+                                image: avatarUrl.isNotEmpty
+                                    ? DecorationImage(
+                                        image: NetworkImage(avatarUrl),
+                                        fit: BoxFit.cover,
+                                      )
+                                    : null,
+                              ),
+                              child: avatarUrl.isEmpty
+                                  ? const Icon(
+                                      Icons.person_outline_sharp,
+                                      color: Colors.white,
+                                      size: 22,
+                                    )
+                                  : null,
+                            );
+                          },
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -140,10 +168,10 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                   return Text(
                                     state is UserLoadedState
                                         ? "Hello, ${state.userName} !"
-                                        : "Hello, Unknown !",
+                                        : "Hello, Shipper !",
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.black87,
+                                    style: TextStyle(
+                                      color: onSurface,
                                       fontSize: 16,
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -154,7 +182,7 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                               Text(
                                 "User Dashboard",
                                 style: TextStyle(
-                                  color: Colors.grey[600],
+                                  color: muted,
                                   fontSize: 12.5,
                                 ),
                               ),
@@ -191,7 +219,7 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                 width: 42,
                                 height: 42,
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: theme.cardColor,
                                   borderRadius: BorderRadius.circular(14),
                                   boxShadow: [
                                     BoxShadow(
@@ -204,9 +232,9 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                 child: Stack(
                                   alignment: Alignment.center,
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.chat_bubble_outline_rounded,
-                                      color: Colors.black87,
+                                      color: onSurface,
                                       size: 20,
                                     ),
                                     if (totalUnread > 0)
@@ -242,10 +270,10 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                     SizedBox(height: isMobile ? 26 : 34),
 
                    
-                    const Text(
+                    Text(
                       "Book Your Shipment\nwith ease",
                       style: TextStyle(
-                        color: Colors.black87,
+                        color: onSurface,
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
                         height: 1.25,
@@ -254,45 +282,30 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
 
                     const SizedBox(height: 18),
 
-                    
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _HeroActionCard(
-                            title1: "Create",
-                            title2: "Shipment",
-                            icon: Icons.add_circle_outline,
-                            filled: true,
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => CreateOrderPage(),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: _HeroActionCard(
-                            title1: "Track",
-                            title2: "Order",
-                            icon: Icons.track_changes_outlined,
-                            filled: false,
-                            onTap: null,
-                          ),
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: _HeroActionCard(
+                        title1: "Create",
+                        title2: "Shipment",
+                        icon: Icons.add_circle_outline,
+                        filled: true,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const CreateOrderPage(),
+                            ),
+                          );
+                        },
+                      ),
                     ),
 
                     SizedBox(height: isMobile ? 28 : 34),
 
-                 
-                    const Text(
+                    Text(
                       "Quick Actions",
                       style: TextStyle(
-                        color: Colors.black87,
+                        color: onSurface,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
@@ -312,14 +325,19 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                             },
                             label: "All Brokers",
                             icon: Icons.people_alt_rounded,
-                            color: Colors.grey[700]!,
+                            color: theme.colorScheme.secondary,
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: _QuickActionCard(
                             onTap: () {
-                              // Navigate to Saved Address page
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const SavedAddressesPage(),
+                                ),
+                              );
                             },
                             label: "Saved Address",
                             icon: Icons.bookmark_outline_rounded,
@@ -331,11 +349,10 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
 
                     SizedBox(height: isMobile ? 28 : 34),
 
-                    
-                    const Text(
+                    Text(
                       "Recent Orders",
                       style: TextStyle(
-                        color: Colors.black87,
+                        color: onSurface,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
@@ -509,12 +526,13 @@ class _QuickActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
@@ -539,10 +557,10 @@ class _QuickActionCard extends StatelessWidget {
             Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
-                color: Colors.black87,
+                color: theme.colorScheme.onSurface,
               ),
             ),
           ],

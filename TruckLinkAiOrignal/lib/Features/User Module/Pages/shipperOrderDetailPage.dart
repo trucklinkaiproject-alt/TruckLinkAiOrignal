@@ -117,7 +117,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
     final String userUid = (widget.orderDetails['userUid'] ?? widget.orderDetails['user_uid'] ?? FirebaseAuth.instance.currentUser?.uid ?? '').toString();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: StreamBuilder<DocumentSnapshot>(
           stream: (userUid.isNotEmpty && orderId.isNotEmpty)

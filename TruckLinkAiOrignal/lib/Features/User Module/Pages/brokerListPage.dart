@@ -13,7 +13,6 @@ class BrokerListPage extends StatefulWidget {
 
 class _BrokerListPageState extends State<BrokerListPage> {
   final TextEditingController _searchController = TextEditingController();
-  int _selectedSort = 0; // 0=Top Rated, 1=Nearest, 2=Fastest
   late final Stream<QuerySnapshot> _brokersStream;
 
   @override
@@ -22,37 +21,25 @@ class _BrokerListPageState extends State<BrokerListPage> {
     _brokersStream = FirebaseFirestore.instance.collection("Broker").snapshots();
   }
 
-  List<Map<String, dynamic>> _filterAndSortBrokers(List<Map<String, dynamic>> rawBrokers) {
+  List<Map<String, dynamic>> _filterBrokers(List<Map<String, dynamic>> rawBrokers) {
     final query = _searchController.text.trim().toLowerCase();
 
     final list = rawBrokers.where((b) {
+      final status = (b['status'] ?? 'active').toString().toLowerCase();
+      if (status == 'blocked' || status == 'suspended' || status == 'deleted') {
+        return false;
+      }
       final name = (b['name'] ?? b['broker_name'] ?? '').toString().toLowerCase();
       final location = (b['location'] ?? b['address'] ?? b['city'] ?? '').toString().toLowerCase();
       return query.isEmpty || name.contains(query) || location.contains(query);
     }).toList();
 
-    switch (_selectedSort) {
-      case 1: // Location/Nearest
-        list.sort((a, b) {
-          final locA = (a['location'] ?? a['address'] ?? '').toString();
-          final locB = (b['location'] ?? b['address'] ?? '').toString();
-          return locA.compareTo(locB);
-        });
-        break;
-      case 2: // Fastest / Active
-        list.sort((a, b) {
-          final timeA = (a['estimatedTime'] ?? '0').toString();
-          final timeB = (b['estimatedTime'] ?? '0').toString();
-          return timeA.compareTo(timeB);
-        });
-        break;
-      default: // Top Rated
-        list.sort((a, b) {
-          final ratingA = (a['rating'] as num?)?.toDouble() ?? 0.0;
-          final ratingB = (b['rating'] as num?)?.toDouble() ?? 0.0;
-          return ratingB.compareTo(ratingA);
-        });
-    }
+    // Sort verified & higher-rated genuine brokers naturally
+    list.sort((a, b) {
+      final ratingA = (a['rating'] as num?)?.toDouble() ?? 0.0;
+      final ratingB = (b['rating'] as num?)?.toDouble() ?? 0.0;
+      return ratingB.compareTo(ratingA);
+    });
 
     return list;
   }
@@ -65,8 +52,11 @@ class _BrokerListPageState extends State<BrokerListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: StreamBuilder<QuerySnapshot>(
           stream: _brokersStream,
@@ -85,7 +75,7 @@ class _BrokerListPageState extends State<BrokerListPage> {
               };
             }).toList();
 
-            final filteredBrokers = _filterAndSortBrokers(rawBrokers);
+            final filteredBrokers = _filterBrokers(rawBrokers);
 
             return LayoutBuilder(
               builder: (context, constraints) {
@@ -110,13 +100,13 @@ class _BrokerListPageState extends State<BrokerListPage> {
                             children: [
                               _BackButton(onTap: () => Navigator.pop(context)),
                               const SizedBox(width: 14),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
-                                  "Find a Broker",
+                                  "All Brokers",
                                   style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: onSurface,
                                   ),
                                 ),
                               ),
@@ -124,10 +114,10 @@ class _BrokerListPageState extends State<BrokerListPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            "${filteredBrokers.length} real-time brokers available",
+                            "${filteredBrokers.length} verified & available brokers",
                             style: TextStyle(
                               fontSize: 13,
-                              color: Colors.grey[600],
+                              color: muted,
                             ),
                           ),
                         ],
@@ -145,42 +135,7 @@ class _BrokerListPageState extends State<BrokerListPage> {
                       ),
                     ),
 
-                    const SizedBox(height: 14),
-
-                    // -------- Sort chips --------
-                    SizedBox(
-                      height: 38,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: horizontalPadding,
-                        ),
-                        children: [
-                          _FilterChip(
-                            label: "Top Rated",
-                            icon: Icons.star_rounded,
-                            selected: _selectedSort == 0,
-                            onTap: () => setState(() => _selectedSort = 0),
-                          ),
-                          const SizedBox(width: 8),
-                          _FilterChip(
-                            label: "Nearest",
-                            icon: Icons.near_me_rounded,
-                            selected: _selectedSort == 1,
-                            onTap: () => setState(() => _selectedSort = 1),
-                          ),
-                          const SizedBox(width: 8),
-                          _FilterChip(
-                            label: "Fastest",
-                            icon: Icons.bolt_rounded,
-                            selected: _selectedSort == 2,
-                            onTap: () => setState(() => _selectedSort = 2),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
                     // -------- Real-Time Broker list --------
                     Expanded(
@@ -228,6 +183,7 @@ class _BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
@@ -235,7 +191,7 @@ class _BackButton extends StatelessWidget {
         width: 42,
         height: 42,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
@@ -245,7 +201,7 @@ class _BackButton extends StatelessWidget {
             ),
           ],
         ),
-        child: const Icon(Icons.arrow_back, color: Colors.black87, size: 20),
+        child: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface, size: 20),
       ),
     );
   }
@@ -259,25 +215,26 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return TextField(
       controller: controller,
       onChanged: onChanged,
-      style: const TextStyle(fontSize: 14.5),
+      style: TextStyle(fontSize: 14.5, color: theme.colorScheme.onSurface),
       decoration: InputDecoration(
         hintText: "Search by broker name or location",
-        hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
-        prefixIcon: Icon(Icons.search, color: Colors.grey[500], size: 22),
+        hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 14),
+        prefixIcon: Icon(Icons.search, color: theme.colorScheme.onSurfaceVariant, size: 22),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
-                icon: Icon(Icons.close, color: Colors.grey[400], size: 18),
+                icon: Icon(Icons.close, color: theme.colorScheme.onSurfaceVariant, size: 18),
                 onPressed: () {
                   controller.clear();
                   onChanged("");
                 },
               ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: theme.cardColor,
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
@@ -285,64 +242,11 @@ class _SearchField extends StatelessWidget {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
+          borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: Appcolors.primaryBlue, width: 1.6),
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterChip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? Appcolors.primaryBlue.withValues(alpha: 0.12) : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? Appcolors.primaryBlue : Colors.grey.withValues(alpha: 0.2),
-            width: 1.2,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 15,
-              color: selected ? Appcolors.primaryBlue : Colors.grey[500],
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: selected ? Appcolors.primaryBlue : Colors.grey[600],
-              ),
-            ),
-          ],
+          borderSide: const BorderSide(color: Appcolors.primaryBlue, width: 1.6),
         ),
       ),
     );
@@ -357,13 +261,24 @@ class _BrokerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final String name = (brokerData['name'] ?? brokerData['broker_name'] ?? 'Broker').toString();
     final String location = (brokerData['location'] ?? brokerData['address'] ?? brokerData['city'] ?? 'Location not specified').toString();
     final String brokerId = (brokerData['brokerId'] ?? brokerData['id'] ?? '').toString();
-    final double rating = (brokerData['rating'] as num?)?.toDouble() ?? 4.8;
-    final int reviews = (brokerData['reviews'] as num?)?.toInt() ?? 120;
-    final bool isVerified = brokerData['isVerified'] ?? true;
-    final String estimatedTime = (brokerData['estimatedTime'] ?? 'Available now').toString();
+    final double rating = (brokerData['rating'] as num?)?.toDouble() ?? 0.0;
+    final int completedOrders = (brokerData['completed_requests'] as num?)?.toInt() ??
+        (brokerData['completed_orders'] as num?)?.toInt() ??
+        (brokerData['completedOrders'] as num?)?.toInt() ??
+        0;
+    final bool isVerified = brokerData['isVerified'] == true || brokerData['is_verified'] == true;
+    final String photoUrl = (brokerData['profile_image_url'] ??
+            brokerData['profileImage'] ??
+            brokerData['photoUrl'] ??
+            '')
+        .toString()
+        .trim();
 
     final initials = name
         .trim()
@@ -380,7 +295,7 @@ class _BrokerCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
@@ -399,16 +314,21 @@ class _BrokerCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Appcolors.primaryBlue.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
+                image: photoUrl.isNotEmpty
+                    ? DecorationImage(image: NetworkImage(photoUrl), fit: BoxFit.cover)
+                    : null,
               ),
               alignment: Alignment.center,
-              child: Text(
-                initials,
-                style: const TextStyle(
-                  color: Appcolors.primaryBlue,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-              ),
+              child: photoUrl.isEmpty
+                  ? Text(
+                      initials.isNotEmpty ? initials : "B",
+                      style: const TextStyle(
+                        color: Appcolors.primaryBlue,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    )
+                  : null,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -422,19 +342,36 @@ class _BrokerCard extends StatelessWidget {
                           name,
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: onSurface,
                           ),
                         ),
                       ),
                       if (isVerified) ...[
                         const SizedBox(width: 6),
-                        const Icon(
-                          Icons.verified_rounded,
-                          size: 16,
-                          color: Appcolors.primaryBlue,
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Appcolors.primaryBlue.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.verified_rounded, size: 13, color: Appcolors.primaryBlue),
+                              SizedBox(width: 3),
+                              Text(
+                                'Verified',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Appcolors.primaryBlue,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ],
@@ -444,7 +381,7 @@ class _BrokerCard extends StatelessWidget {
                     "Broker ID: $brokerId",
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: Colors.grey[600],
+                      color: muted,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -454,7 +391,7 @@ class _BrokerCard extends StatelessWidget {
                       Icon(
                         Icons.location_on_outlined,
                         size: 13,
-                        color: Colors.grey[500],
+                        color: muted,
                       ),
                       const SizedBox(width: 3),
                       Expanded(
@@ -464,7 +401,7 @@ class _BrokerCard extends StatelessWidget {
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: Colors.grey[600],
+                            color: muted,
                           ),
                         ),
                       ),
@@ -480,33 +417,26 @@ class _BrokerCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        rating.toStringAsFixed(1),
-                        style: const TextStyle(
+                        rating > 0 ? rating.toStringAsFixed(1) : 'New',
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: Colors.black87,
+                          color: onSurface,
                         ),
                       ),
-                      const SizedBox(width: 3),
-                      Text(
-                        "($reviews)",
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: Colors.grey[500],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 14),
                       Icon(
-                        Icons.schedule_outlined,
-                        size: 13,
-                        color: Colors.grey[500],
+                        Icons.check_circle_outline_rounded,
+                        size: 14,
+                        color: Appcolors.tertiaryGreen,
                       ),
-                      const SizedBox(width: 3),
+                      const SizedBox(width: 4),
                       Text(
-                        estimatedTime,
+                        "$completedOrders completed orders",
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey[600],
+                          fontWeight: FontWeight.w600,
+                          color: muted,
                         ),
                       ),
                     ],
@@ -514,7 +444,7 @@ class _BrokerCard extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: Colors.grey[400]),
+            Icon(Icons.chevron_right, color: muted),
           ],
         ),
       ),
@@ -527,6 +457,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -547,12 +478,12 @@ class _EmptyState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               "No brokers found",
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: Colors.black87,
+                color: theme.colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),
@@ -561,7 +492,7 @@ class _EmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13.5,
-                color: Colors.grey[600],
+                color: theme.colorScheme.onSurfaceVariant,
                 height: 1.4,
               ),
             ),

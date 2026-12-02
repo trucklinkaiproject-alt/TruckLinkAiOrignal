@@ -116,8 +116,9 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: Appcolors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: BlocListener<GetBrokerCubit, GetBrokerState>(
           listener: (context, brokerState) {
@@ -130,7 +131,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
             physics: const BouncingScrollPhysics(),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              color: Appcolors.background,
+              color: theme.scaffoldBackgroundColor,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.start,
                 crossAxisAlignment: CrossAxisAlignment.start,

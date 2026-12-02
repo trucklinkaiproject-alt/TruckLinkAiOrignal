@@ -29,11 +29,9 @@ class AppBarContainer extends StatelessWidget {
 
             Center(
               child: Text(
-                
                 title,
-                
                 style: TextStyle(
-                  color: Colors.black,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
                 ),

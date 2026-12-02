@@ -4,6 +4,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/noscrollbehaviour.dart';
+import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerQuoteBloc/brokerQuoteCubit.dart';
@@ -53,25 +55,28 @@ void main() async {
     }
   }
 
-  runApp(MultiBlocProvider(
-        providers: [
-          BlocProvider(create: (context) => AuthCubit()),
-          BlocProvider(create: (context) => UserCubit()),
-          BlocProvider(create: (context) => CreateReqCubit()),
-          BlocProvider(create: (context) => BrokerCubit()),
-          BlocProvider(create: (context) => GetBrokerCubit()),
-          BlocProvider(create: (context) => OrderDetailCubit()),
-          BlocProvider(create: (context) => BrokerQuoteCubit()),
-          BlocProvider(create: (context) => DriverCubit()),
-          BlocProvider(create: (context) => FindBrokerCubit()),
-          BlocProvider(create: (context) => BrokerDriverRequestsCubit()),
-          BlocProvider(create: (context) => BrokerDriverNetworkCubit()),
-          BlocProvider(create: (context) => BrokerAssignDriverCubit()),
-          BlocProvider(create: (context) => DriverOffersCubit()),
-          BlocProvider(create: (context) => BrokerRecommendationCubit()),
-        ],
-        child: const TruckLinkApp(),
-      ),);
+  runApp(
+    MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (context) => AuthCubit()),
+        BlocProvider(create: (context) => UserCubit()),
+        BlocProvider(create: (context) => CreateReqCubit()),
+        BlocProvider(create: (context) => BrokerCubit()),
+        BlocProvider(create: (context) => GetBrokerCubit()),
+        BlocProvider(create: (context) => OrderDetailCubit()),
+        BlocProvider(create: (context) => BrokerQuoteCubit()),
+        BlocProvider(create: (context) => DriverCubit()),
+        BlocProvider(create: (context) => FindBrokerCubit()),
+        BlocProvider(create: (context) => BrokerDriverRequestsCubit()),
+        BlocProvider(create: (context) => BrokerDriverNetworkCubit()),
+        BlocProvider(create: (context) => BrokerAssignDriverCubit()),
+        BlocProvider(create: (context) => DriverOffersCubit()),
+        BlocProvider(create: (context) => BrokerRecommendationCubit()),
+        BlocProvider(create: (context) => ThemeCubit()),
+      ],
+      child: const TruckLinkApp(),
+    ),
+  );
 }
 
 class TruckLinkApp extends StatelessWidget {
@@ -79,14 +84,18 @@ class TruckLinkApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      routerConfig: router,
-      scrollBehavior: NoScrollbarBehavior(),
-      title: "TruckLink AI",
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        fontFamily: 'Poppins',
-      ),
+    return BlocBuilder<ThemeCubit, ThemeMode>(
+      builder: (context, themeMode) {
+        return MaterialApp.router(
+          routerConfig: router,
+          scrollBehavior: NoScrollbarBehavior(),
+          title: "TruckLink AI",
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: themeMode,
+        );
+      },
     );
   }
 }

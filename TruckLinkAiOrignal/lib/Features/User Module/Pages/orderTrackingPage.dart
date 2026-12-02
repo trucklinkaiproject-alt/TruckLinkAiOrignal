@@ -29,7 +29,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     final String orderNo = (initialData["orderNo"] ?? orderId).toString();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: StreamBuilder<DocumentSnapshot>(
           // Listen in real-time to Order updates

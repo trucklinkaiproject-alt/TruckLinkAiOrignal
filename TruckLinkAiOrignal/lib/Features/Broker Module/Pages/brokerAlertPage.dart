@@ -275,53 +275,57 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
                               ),
                             ),
                           ),
-                          if (hasUnread) ...[
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                overlayColor: Colors.transparent,
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(0, 0),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: () => _markAllAsRead(docs),
-                              child: const Text(
-                                "Mark read",
-                                style: TextStyle(
-                                  color: Appcolors.secondaryPurple,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                          ],
-                          if (docs.isNotEmpty)
-                            _isClearing
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.redAccent,
-                                    ),
-                                  )
-                                : TextButton(
-                                    style: TextButton.styleFrom(
-                                      overlayColor: Colors.transparent,
-                                      padding: EdgeInsets.zero,
-                                      minimumSize: const Size(0, 0),
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                    onPressed: () => _clearAllNotifications(docs),
-                                    child: const Text(
-                                      "Clear All",
-                                      style: TextStyle(
-                                        color: Colors.redAccent,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                      ),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (hasUnread)
+                                FilledButton.tonalIcon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                                    foregroundColor: Appcolors.secondaryPurple,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    minimumSize: const Size(0, 36),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                   ),
+                                  onPressed: () => _markAllAsRead(docs),
+                                  icon: const Icon(Icons.done_all_rounded, size: 16),
+                                  label: const Text(
+                                    "Mark Read",
+                                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                  ),
+                                ),
+                              if (docs.isNotEmpty)
+                                _isClearing
+                                    ? const SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.redAccent,
+                                        ),
+                                      )
+                                    : FilledButton.tonalIcon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.redAccent.withValues(alpha: 0.12),
+                                          foregroundColor: Colors.redAccent,
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                          minimumSize: const Size(0, 36),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                        ),
+                                        onPressed: () => _clearAllNotifications(docs),
+                                        icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                                        label: const Text(
+                                          "Clear All",
+                                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                        ),
+                                      ),
+                            ],
+                          ),
                         ],
                       ),
                     ),

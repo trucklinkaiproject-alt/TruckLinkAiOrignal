@@ -96,11 +96,12 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final navTheme = theme.bottomNavigationBarTheme;
     return Scaffold(
-      
       body: _pages[_currentIndex],
       bottomNavigationBar: Theme(
-        data: Theme.of(context).copyWith(
+        data: theme.copyWith(
           splashColor: Colors.transparent,    // removes ripple color
           highlightColor: Colors.transparent, // removes tap highlight
         ),
@@ -113,37 +114,40 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
                 _currentIndex = index;
               });
             },
-            items:  [
-              BottomNavigationBarItem(
+            items: [
+              const BottomNavigationBarItem(
                   icon: Icon(Icons.home_outlined), label: "Home"),
-              BottomNavigationBarItem(
+              const BottomNavigationBarItem(
                   icon: Icon(Icons.list), label: "Orders"),
               BottomNavigationBarItem(
                  icon: Container(
                   height: 40,
                   width: 40,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: Appcolors.primaryBlue,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.add, size: 30, color: Colors.white),
+                  child: const Icon(Icons.add, size: 30, color: Colors.white),
                  ), label: "",),
-              BottomNavigationBarItem(
+              const BottomNavigationBarItem(
                   icon: Icon(Icons.notifications_none_outlined), label: "Alerts"),
-              BottomNavigationBarItem(
+              const BottomNavigationBarItem(
                   icon: Icon(Icons.person_outline), label: "Profile"),
             ],
             iconSize: 25,
             selectedItemColor: Appcolors.primaryBlue,
-            unselectedItemColor: Colors.black,
-            selectedLabelStyle: TextStyle(
+            unselectedItemColor: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
+            selectedLabelStyle: const TextStyle(
                 color: Appcolors.primaryBlue,
                 fontWeight: FontWeight.bold,
                 fontSize: 10),
-            unselectedLabelStyle: TextStyle(color: Colors.black,fontSize: 10),
+            unselectedLabelStyle: TextStyle(
+              color: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
+              fontSize: 10,
+            ),
             showUnselectedLabels: true,
-            backgroundColor: Colors.white,
-            elevation: 0,
+            backgroundColor: navTheme.backgroundColor ?? theme.cardColor,
+            elevation: 4,
             type: BottomNavigationBarType.fixed,
             enableFeedback: false,
           ),

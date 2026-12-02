@@ -70,6 +70,15 @@ class OrderContainer extends StatelessWidget {
         ? 14
         : 16;
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final String cleanPickup = pickupLocation.contains(',')
+        ? pickupLocation.split(',').last.trim()
+        : pickupLocation.trim();
+    final String cleanDrop = dropLocation.contains(',')
+        ? dropLocation.split(',').last.trim()
+        : dropLocation.trim();
+
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -78,11 +87,11 @@ class OrderContainer extends StatelessWidget {
         width: double.infinity,
         height: containerHeight,
         decoration: BoxDecoration(
-        color: const Color.fromARGB(255, 252, 253, 255),
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withValues(alpha: 0.25),
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.08),
             spreadRadius: 1,
             blurRadius: 4,
             offset: const Offset(0, 2),
@@ -96,7 +105,7 @@ class OrderContainer extends StatelessWidget {
           Text(
             "Order #$orderNumber",
             style: TextStyle(
-              color: Colors.black,
+              color: theme.colorScheme.onSurface,
               fontSize: titleSize,
               fontWeight: FontWeight.bold,
             ),
@@ -106,11 +115,12 @@ class OrderContainer extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  "$pickupLocation → $dropLocation",
+                  "${cleanPickup.isNotEmpty ? cleanPickup : 'Origin'} → ${cleanDrop.isNotEmpty ? cleanDrop : 'Destination'}",
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: const Color.fromARGB(255, 123, 123, 123),
+                    color: theme.colorScheme.onSurfaceVariant,
                     fontSize: textSize,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -124,7 +134,7 @@ class OrderContainer extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(6),
-                  color: clr.withValues(alpha: 0.1),
+                  color: clr.withValues(alpha: 0.14),
                 ),
                 child: Text(
                   status,
@@ -141,7 +151,7 @@ class OrderContainer extends StatelessWidget {
           Text(
             date,
             style: TextStyle(
-              color: const Color.fromARGB(255, 123, 123, 123),
+              color: theme.colorScheme.onSurfaceVariant,
               fontSize: textSize,
             ),
           ),

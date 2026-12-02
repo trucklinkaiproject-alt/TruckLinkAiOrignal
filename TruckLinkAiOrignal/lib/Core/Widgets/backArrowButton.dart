@@ -6,6 +6,7 @@ class BackArrowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
@@ -13,7 +14,7 @@ class BackArrowButton extends StatelessWidget {
         width: 42,
         height: 42,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
@@ -23,7 +24,7 @@ class BackArrowButton extends StatelessWidget {
             ),
           ],
         ),
-        child: const Icon(Icons.arrow_back, color: Colors.black87, size: 20),
+        child: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface, size: 20),
       ),
     );
   }

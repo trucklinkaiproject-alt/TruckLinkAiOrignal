@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Models/savedAddressModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerselectionpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/mapscreenpage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Services/savedAddressService.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqcubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqstate.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
@@ -85,10 +88,218 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
     });
   }
 
+  Future<void> _selectLocation({required bool isPickup}) async {
+    final theme = Theme.of(context);
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: theme.cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isPickup ? 'Select Pickup Location' : 'Select Drop-off Location',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Choose a saved location or pick a new one on the map.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.6)),
+                  ),
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Appcolors.primaryBlue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.bookmark_outline_rounded, color: Appcolors.primaryBlue),
+                  ),
+                  title: const Text('Saved Address', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Choose from your saved Home, Office, or Warehouse locations'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(sheetCtx, 'saved'),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.6)),
+                  ),
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.add_location_alt_outlined, color: Appcolors.secondaryPurple),
+                  ),
+                  title: const Text('New Address', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Search or pin a new location on the map'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(sheetCtx, 'new'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (!mounted || choice == null) return;
+
+    if (choice == 'saved') {
+      final picked = await Navigator.push<SavedAddressModel>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SavedAddressesPage(
+            isPickerMode: true,
+            pickerTitle: isPickup ? 'Saved Pickup Addresses' : 'Saved Drop-off Addresses',
+          ),
+        ),
+      );
+      if (picked != null && mounted) {
+        final loc = picked.toLocationModel();
+        setState(() {
+          if (isPickup) {
+            pickupCity = loc.city;
+            pickupComp = loc.address;
+            pickupLat = loc.latitude;
+            pickupLng = loc.longitude;
+          } else {
+            dropCity = loc.city;
+            dropComp = loc.address;
+            dropLat = loc.latitude;
+            dropLng = loc.longitude;
+          }
+        });
+      }
+      return;
+    }
+
+    // OPTION 2: New Address -> open MapPickerScreen
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const MapPickerScreen(),
+      ),
+    );
+
+    if (result is LocationModel && mounted) {
+      setState(() {
+        if (isPickup) {
+          pickupCity = result.city;
+          pickupComp = result.address;
+          pickupLat = result.latitude;
+          pickupLng = result.longitude;
+        } else {
+          dropCity = result.city;
+          dropComp = result.address;
+          dropLat = result.latitude;
+          dropLng = result.longitude;
+        }
+      });
+
+      // Optional save prompt (user is free to skip and use without saving)
+      if (uid.isNotEmpty) {
+        await _promptOptionalSave(result);
+      }
+    }
+  }
+
+  Future<void> _promptOptionalSave(LocationModel loc) async {
+    final titleCtrl = TextEditingController(text: 'Warehouse');
+    final shouldSave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save This Address?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${loc.city} — ${loc.address}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Title (optional, e.g. Home, Office)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Use Without Saving'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Appcolors.primaryBlue,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save Address'),
+          ),
+        ],
+      ),
+    );
+
+    final title = titleCtrl.text.trim().isEmpty ? 'Saved Location' : titleCtrl.text.trim();
+    titleCtrl.dispose();
+
+    if (shouldSave == true && uid.isNotEmpty) {
+      try {
+        await SavedAddressService().saveAddress(
+          uid: uid,
+          title: title,
+          address: loc.address,
+          city: loc.city,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Saved "$title" to Saved Addresses.'),
+              backgroundColor: Appcolors.tertiaryGreen,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -105,75 +316,43 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // -------- Header (no back arrow, same as before) --------
-                  const Text(
+                  Text(
                     "Create Order",
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: Colors.black87,
+                      color: onSurface,
                     ),
                   ),
 
                   SizedBox(height: isMobile ? 24 : 30),
 
-                  // -------- Pickup Location (same onTap logic) --------
+                  // -------- Pickup Location --------
                   const _SectionLabel("Pickup Location"),
                   const SizedBox(height: 10),
                   _LocationCard(
                     icon: Icons.trip_origin,
                     color: Appcolors.primaryBlue,
                     city: pickupCity.isEmpty ? "Select Pickup City" : pickupCity,
-                    address: pickupComp.isEmpty ? "Tap to search or pick exact map location" : pickupComp,
+                    address: pickupComp.isEmpty ? "Tap to choose Saved Address or Map" : pickupComp,
                     latitude: pickupLat != 0.0 ? pickupLat : null,
                     longitude: pickupLng != 0.0 ? pickupLng : null,
-                    onTap: () async {
-                      final result = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const MapPickerScreen(),
-                        ),
-                      );
-
-                      if (result is LocationModel) {
-                        setState(() {
-                          pickupCity = result.city;
-                          pickupComp = result.address;
-                          pickupLat = result.latitude;
-                          pickupLng = result.longitude;
-                        });
-                      }
-                    },
+                    onTap: () => _selectLocation(isPickup: true),
                   ),
 
                   SizedBox(height: isMobile ? 24 : 30),
 
-                  // -------- Drop Location (same onTap logic) --------
+                  // -------- Drop Location --------
                   const _SectionLabel("Drop Location"),
                   const SizedBox(height: 10),
                   _LocationCard(
                     icon: Icons.location_on,
                     color: Appcolors.secondaryPurple,
                     city: dropCity.isEmpty ? "Select Drop City" : dropCity,
-                    address: dropComp.isEmpty ? "Tap to search or pick exact map location" : dropComp,
+                    address: dropComp.isEmpty ? "Tap to choose Saved Address or Map" : dropComp,
                     latitude: dropLat != 0.0 ? dropLat : null,
                     longitude: dropLng != 0.0 ? dropLng : null,
-                    onTap: () async {
-                      final result = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const MapPickerScreen(),
-                        ),
-                      );
-
-                      if (result is LocationModel) {
-                        setState(() {
-                          dropCity = result.city;
-                          dropComp = result.address;
-                          dropLat = result.latitude;
-                          dropLng = result.longitude;
-                        });
-                      }
-                    },
+                    onTap: () => _selectLocation(isPickup: false),
                   ),
 
 
@@ -190,7 +369,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                       hintText: "Select Item Type",
                       prefixIcon: const Icon(Icons.inventory_2_outlined),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: theme.cardColor,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 16,
@@ -202,7 +381,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide(
-                          color: Colors.grey.withValues(alpha: 0.2),
+                          color: theme.dividerColor.withValues(alpha: 0.4),
                         ),
                       ),
                       focusedBorder: OutlineInputBorder(
@@ -215,7 +394,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                     ),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded),
                     borderRadius: BorderRadius.circular(16),
-                    dropdownColor: Colors.white,
+                    dropdownColor: theme.cardColor,
                     isExpanded: true,
                     items: itemTypes.map((type) {
                       return DropdownMenuItem<String>(
@@ -272,7 +451,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                       hintText: "Select Vehicle Type",
                       prefixIcon: const Icon(Icons.fire_truck_sharp),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: theme.cardColor,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 16,
@@ -284,7 +463,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide(
-                          color: Colors.grey.withValues(alpha: 0.2),
+                          color: theme.dividerColor.withValues(alpha: 0.4),
                         ),
                       ),
                       focusedBorder: OutlineInputBorder(
@@ -297,7 +476,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                     ),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded),
                     borderRadius: BorderRadius.circular(16),
-                    dropdownColor: Colors.white,
+                    dropdownColor: theme.cardColor,
                     isExpanded: true,
                     items: vehicleTypes.map((type) {
                       return DropdownMenuItem<String>(
@@ -327,7 +506,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                     width: double.infinity,
                     height: 110,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: theme.cardColor,
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
@@ -341,16 +520,19 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                       controller: additionalDetailsController,
                       maxLines: null,
                       expands: true,
-                      style: const TextStyle(fontSize: 13.5),
+                      style: TextStyle(fontSize: 13.5, color: onSurface),
                       decoration: InputDecoration(
+                        filled: false,
                         hintText:
                             "Any specific instructions or details about the shipment",
                         hintStyle: TextStyle(
-                          color: Colors.grey[400],
+                          color: theme.colorScheme.onSurfaceVariant,
                           fontSize: 12.5,
                         ),
                         contentPadding: const EdgeInsets.all(14),
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
                     ),
                   ),
@@ -504,10 +686,10 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w800,
-        color: Colors.black87,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }
@@ -534,6 +716,7 @@ class _LocationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final bool hasCoordinates = latitude != null &&
         longitude != null &&
         latitude != 0.0 &&
@@ -546,7 +729,7 @@ class _LocationCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
@@ -576,10 +759,10 @@ class _LocationCard extends StatelessWidget {
                     city,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
-                      color: Colors.black87,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -587,7 +770,7 @@ class _LocationCard extends StatelessWidget {
                     address,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 2,
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                   ),
                   if (hasCoordinates) ...[
                     const SizedBox(height: 4),
@@ -611,7 +794,7 @@ class _LocationCard extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: Colors.grey[400]),
+            Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
           ],
         ),
       ),
@@ -634,11 +817,12 @@ class _InlineField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -652,13 +836,16 @@ class _InlineField extends StatelessWidget {
         controller: controller,
         keyboardType: keyboardType,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface),
         decoration: InputDecoration(
+          filled: false,
           labelText: label,
-          labelStyle: TextStyle(color: Colors.grey[500], fontSize: 12.5),
+          labelStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5),
           hintText: hintText,
-          hintStyle: TextStyle(color: Colors.grey[400], fontSize: 12.5),
+          hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
           contentPadding: const EdgeInsets.only(top: 8),
         ),
       ),

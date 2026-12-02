@@ -489,7 +489,7 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
     final String currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: StreamBuilder<DocumentSnapshot>(
           stream: brokerId.isNotEmpty

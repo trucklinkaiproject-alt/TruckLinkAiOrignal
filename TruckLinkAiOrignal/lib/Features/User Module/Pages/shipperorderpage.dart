@@ -64,11 +64,11 @@ class _ShipperOrderPageState extends State<ShipperOrderPage>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return BlocProvider.value(
       value: _orderDetailCubit,
-      
       child: Scaffold(
-        backgroundColor: const Color(0xFFF5F6FA),
+        backgroundColor: theme.scaffoldBackgroundColor,
         appBar: _buildAppBar(context),
         body: Column(
           children: [
@@ -90,40 +90,32 @@ class _ShipperOrderPageState extends State<ShipperOrderPage>
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context) {
+    final theme = Theme.of(context);
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.appBarTheme.backgroundColor ?? theme.cardColor,
       automaticallyImplyLeading: false,
       elevation: 0.5,
       shadowColor: Colors.black.withValues(alpha: 0.05),
-      surfaceTintColor: Colors.white,
-      
-      title: const Text(
+      surfaceTintColor: theme.appBarTheme.backgroundColor ?? theme.cardColor,
+      title: Text(
         "Order History",
         style: TextStyle(
-          color: Colors.black87,
+          color: theme.colorScheme.onSurface,
           fontWeight: FontWeight.w700,
           fontSize: 18,
         ),
       ),
       centerTitle: false,
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.search, color: Colors.black87),
-          onPressed: () {
-            // TODO: implement search
-          },
-        ),
-        const SizedBox(width: 4),
-      ],
     );
   }
 
   Widget _buildTabBar() {
+    final theme = Theme.of(context);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10),
       padding: const EdgeInsets.all(1),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
@@ -148,7 +140,7 @@ class _ShipperOrderPageState extends State<ShipperOrderPage>
         ),
         indicatorSize: TabBarIndicatorSize.tab,
         labelColor: Colors.white,
-        unselectedLabelColor: Colors.black54,
+        unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
         labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
         unselectedLabelStyle: const TextStyle(
           fontWeight: FontWeight.w500,
@@ -283,10 +275,10 @@ class _ShipperOrderPageState extends State<ShipperOrderPage>
                     currentLabel == "All"
                         ? "No orders yet"
                         : "No $currentLabel orders",
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),

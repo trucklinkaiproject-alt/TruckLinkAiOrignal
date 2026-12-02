@@ -182,19 +182,20 @@ class _ShipperAlertPageState extends State<ShipperAlertPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final String? userUid = _auth.currentUser?.uid;
 
     if (userUid == null || userUid.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF5F6FA),
-        body: SafeArea(
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: const SafeArea(
           child: _EmptyState(message: "Please log in to view notifications."),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: StreamBuilder<QuerySnapshot>(
           stream: _notificationStream ?? const Stream.empty(),
@@ -237,64 +238,69 @@ class _ShipperAlertPageState extends State<ShipperAlertPage> {
                         10,
                       ),
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               "Notifications",
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.black87,
+                                color: theme.colorScheme.onSurface,
                               ),
                             ),
                           ),
-                          if (hasUnread) ...[
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                overlayColor: Colors.transparent,
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(0, 0),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: () => _markAllAsRead(docs),
-                              child: const Text(
-                                "Mark read",
-                                style: TextStyle(
-                                  color: Appcolors.primaryBlue,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                          ],
-                          if (docs.isNotEmpty)
-                            _isClearing
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.redAccent,
-                                    ),
-                                  )
-                                : TextButton(
-                                    style: TextButton.styleFrom(
-                                      overlayColor: Colors.transparent,
-                                      padding: EdgeInsets.zero,
-                                      minimumSize: const Size(0, 0),
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                    onPressed: () => _clearAllNotifications(docs),
-                                    child: const Text(
-                                      "Clear All",
-                                      style: TextStyle(
-                                        color: Colors.redAccent,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                      ),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (hasUnread)
+                                FilledButton.tonalIcon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Appcolors.primaryBlue.withValues(alpha: 0.12),
+                                    foregroundColor: Appcolors.primaryBlue,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    minimumSize: const Size(0, 36),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                   ),
+                                  onPressed: () => _markAllAsRead(docs),
+                                  icon: const Icon(Icons.done_all_rounded, size: 16),
+                                  label: const Text(
+                                    "Mark Read",
+                                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                  ),
+                                ),
+                              if (docs.isNotEmpty)
+                                _isClearing
+                                    ? const SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.redAccent,
+                                        ),
+                                      )
+                                    : FilledButton.tonalIcon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.redAccent.withValues(alpha: 0.12),
+                                          foregroundColor: Colors.redAccent,
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                          minimumSize: const Size(0, 36),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                        ),
+                                        onPressed: () => _clearAllNotifications(docs),
+                                        icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                                        label: const Text(
+                                          "Clear All",
+                                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                        ),
+                                      ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -366,6 +372,9 @@ class _NotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = _style;
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -374,7 +383,7 @@ class _NotificationCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.cardColor,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
@@ -409,7 +418,7 @@ class _NotificationCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: item.isRead ? FontWeight.w600 : FontWeight.w800,
-                            color: Colors.black87,
+                            color: onSurface,
                           ),
                         ),
                       ),
@@ -430,7 +439,7 @@ class _NotificationCard extends StatelessWidget {
                     item.subtitle,
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: Colors.grey[600],
+                      color: muted,
                       height: 1.35,
                     ),
                   ),
@@ -439,7 +448,7 @@ class _NotificationCard extends StatelessWidget {
                     item.time,
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: Colors.grey[400],
+                      color: muted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -485,12 +494,12 @@ class _EmptyState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               "You're all caught up",
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),
@@ -499,7 +508,7 @@ class _EmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13.5,
-                color: Colors.grey[600],
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 height: 1.4,
               ),
             ),
