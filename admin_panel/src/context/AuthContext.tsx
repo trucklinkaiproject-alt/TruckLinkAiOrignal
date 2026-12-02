@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   User as FirebaseUser,
   onAuthStateChanged,
@@ -14,6 +14,7 @@ interface AuthContextType {
   adminProfile: AdminUser | null;
   isAdmin: boolean;
   loading: boolean;
+  authError: string | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -25,61 +26,80 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [adminProfile, setAdminProfile] = useState<AdminUser | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const verifyAdminUser = useCallback(async (user: FirebaseUser | null) => {
+    if (!user) {
+      setCurrentUser(null);
+      setAdminProfile(null);
+      setIsAdmin(false);
+      setAuthError(null);
+      return false;
+    }
+
+    try {
+      // Force-refresh token to pick up latest custom claims
+      const idTokenResult = await user.getIdTokenResult(true);
+      const hasAdminClaim = idTokenResult.claims['admin'] === true;
+
+      if (!hasAdminClaim) {
+        setCurrentUser(user);
+        setAdminProfile(null);
+        setIsAdmin(false);
+        setAuthError('Account does not have the admin custom claim on Firebase Auth.');
+        return false;
+      }
+
+      const adminDocRef = doc(db, 'Admins', user.uid);
+      const adminSnap = await getDoc(adminDocRef);
+
+      if (!adminSnap.exists()) {
+        setCurrentUser(user);
+        setAdminProfile(null);
+        setIsAdmin(false);
+        setAuthError(`No document found at Admins/${user.uid}.`);
+        return false;
+      }
+
+      const data = adminSnap.data() as AdminUser;
+      if (data.status === 'suspended') {
+        setCurrentUser(user);
+        setAdminProfile(null);
+        setIsAdmin(false);
+        setAuthError('Administrator account is suspended.');
+        return false;
+      }
+
+      setCurrentUser(user);
+      setAdminProfile({ ...data, uid: user.uid });
+      setIsAdmin(true);
+      setAuthError(null);
+      return true;
+    } catch (error: any) {
+      console.error('Error verifying admin permissions:', error);
+      setCurrentUser(user);
+      setAdminProfile(null);
+      setIsAdmin(false);
+      setAuthError(error?.message || 'Failed to verify admin permissions.');
+      return false;
+    }
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      if (user) {
-        try {
-          // Force-refresh the token to get the latest custom claims
-          const idTokenResult = await user.getIdTokenResult(/* forceRefresh */ true);
-          const hasAdminClaim = idTokenResult.claims['admin'] === true;
-
-          if (!hasAdminClaim) {
-            // Not an admin — do NOT auto-promote based on email
-            setAdminProfile(null);
-            setIsAdmin(false);
-            setLoading(false);
-            return;
-          }
-
-          // Verify admin doc exists and is not suspended
-          const adminDocRef = doc(db, 'Admins', user.uid);
-          const adminSnap = await getDoc(adminDocRef);
-
-          if (adminSnap.exists()) {
-            const data = adminSnap.data() as AdminUser;
-            if (data.status !== 'suspended') {
-              setAdminProfile({ ...data, uid: user.uid });
-              setIsAdmin(true);
-            } else {
-              setAdminProfile(null);
-              setIsAdmin(false);
-            }
-          } else {
-            // Has admin claim but no Admins doc — treat as unauthorized
-            setAdminProfile(null);
-            setIsAdmin(false);
-          }
-        } catch (error) {
-          console.error('Error verifying admin permissions:', error);
-          setAdminProfile(null);
-          setIsAdmin(false);
-        }
-      } else {
-        setAdminProfile(null);
-        setIsAdmin(false);
-      }
+      setLoading(true);
+      await verifyAdminUser(user);
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [verifyAdminUser]);
 
   const login = async (email: string, password: string) => {
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      await verifyAdminUser(cred.user);
     } finally {
       setLoading(false);
     }
@@ -87,8 +107,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     await firebaseSignOut(auth);
+    setCurrentUser(null);
     setAdminProfile(null);
     setIsAdmin(false);
+    setAuthError(null);
   };
 
   return (
@@ -98,6 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         adminProfile,
         isAdmin,
         loading,
+        authError,
         login,
         logout,
       }}
