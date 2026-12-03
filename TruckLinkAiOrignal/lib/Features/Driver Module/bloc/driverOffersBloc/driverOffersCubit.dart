@@ -99,6 +99,7 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
       final updateData = {
         'status': 'accepted_by_driver',
         'assignment_status': 'Accepted by Driver',
+        'accepted_offer_id': offerId,
         'assigned_driver_id': driverId,
         'assigned_driver_name': driverName,
         'assigned_driver_phone': driverPhone,
@@ -110,9 +111,13 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
       // Atomic Firestore Transaction prevents simultaneous acceptance by multiple drivers
       final orderDocRef = _firestore.collection("Orders").doc(orderId);
       final offerRef = orderDocRef.collection("DriverOffers").doc(offerId);
+      final networkRef = brokerId.isNotEmpty
+          ? _firestore.collection("Broker").doc(brokerId).collection("DriverNetwork").doc(driverId)
+          : null;
 
       await _firestore.runTransaction((txn) async {
         final orderSnap = await txn.get(orderDocRef);
+        final networkSnap = networkRef != null ? await txn.get(networkRef) : null;
         final orderData = orderSnap.data() ?? {};
         final currentOrderStatus = (orderData['status'] ?? '').toString().toLowerCase();
         final currentAssigned = (orderData['assigned_driver_id'] ?? '').toString();
@@ -162,17 +167,12 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
-        if (brokerId.isNotEmpty) {
-          final networkRef = _firestore
-              .collection("Broker")
-              .doc(brokerId)
-              .collection("DriverNetwork")
-              .doc(driverId);
-          txn.set(networkRef, {
+        if (networkRef != null && networkSnap != null && networkSnap.exists) {
+          txn.update(networkRef, {
             'availability_status': 'on_ride',
             'vehicle_available': false,
             'updated_at': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+          });
         }
       });
 

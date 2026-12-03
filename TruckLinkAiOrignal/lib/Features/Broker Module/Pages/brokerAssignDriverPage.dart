@@ -70,9 +70,9 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
             final double margin = shipperAgreedFare - enteredOffer;
 
             return Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              decoration: BoxDecoration(
+                color: Theme.of(sheetContext).cardColor,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               padding: EdgeInsets.fromLTRB(
                 22,
@@ -97,12 +97,12 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    const Text(
+                    Text(
                       "Assign Driver Offer",
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: Colors.black87,
+                        color: Theme.of(sheetContext).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -117,7 +117,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF5F6FA),
+                        color: Theme.of(sheetContext).scaffoldBackgroundColor,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Row(
@@ -141,10 +141,10 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               children: [
                                 Text(
                                   driverName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(sheetContext).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -222,12 +222,12 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                     const SizedBox(height: 16),
 
                     // Fare Input Field
-                    const Text(
+                    Text(
                       "Driver Offered Amount (PKR)",
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Colors.black87,
+                        color: Theme.of(sheetContext).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -251,7 +251,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                         hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
                         prefixIcon: const Icon(Icons.payments_outlined, color: Appcolors.tertiaryGreen),
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: Theme.of(sheetContext).scaffoldBackgroundColor,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -322,7 +322,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
     final String orderNo = (widget.orderData['orderNo'] ?? '').toString();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -580,7 +580,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
             width: double.infinity,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(18),
               boxShadow: [
                 BoxShadow(
@@ -617,10 +617,10 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               Expanded(
                                 child: Text(
                                   name,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                               ),

@@ -101,7 +101,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
     final String brokerId = (data["brokerId"] ?? FirebaseAuth.instance.currentUser?.uid ?? "").toString();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -123,12 +123,12 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                     children: [
                       BackArrowButton(onTap: () => Navigator.pop(context)),
                       const Spacer(),
-                      const Text(
+                      Text(
                         "Request Details",
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: Colors.black87,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const Spacer(),
@@ -139,7 +139,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: Theme.of(context).cardColor,
                             borderRadius: BorderRadius.circular(14),
                             boxShadow: [
                               BoxShadow(
@@ -149,9 +149,9 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                               ),
                             ],
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.notifications_none_rounded,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                             size: 20,
                           ),
                         ),
@@ -164,10 +164,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                   // -------- Order # + time --------
                   Text(
                     requestId,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 21,
                       fontWeight: FontWeight.w800,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -343,10 +343,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                         const SizedBox(height: 3),
                         Text(
                           pickupComp.isNotEmpty ? pickupComp : pickupCity,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                             height: 1.35,
                           ),
                         ),
@@ -370,10 +370,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                         const SizedBox(height: 3),
                         Text(
                           dropComp.isNotEmpty ? dropComp : dropCity,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                             height: 1.35,
                           ),
                         ),
@@ -399,10 +399,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                       children: [
                         Text(
                           itemType,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -410,7 +410,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                           "Weight: $weight kg",
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey[700],
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         Text(
@@ -695,13 +695,13 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Row(
+                                      Row(
                                         children: [
-                                          Icon(Icons.person_outline_rounded, size: 18, color: Appcolors.secondaryPurple),
-                                          SizedBox(width: 8),
+                                          const Icon(Icons.person_outline_rounded, size: 18, color: Appcolors.secondaryPurple),
+                                          const SizedBox(width: 8),
                                           Text(
                                             "Customer Agreed Fare",
-                                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.black87),
+                                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
                                           ),
                                         ],
                                       ),
@@ -722,13 +722,13 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Row(
+                                        Row(
                                           children: [
-                                            Icon(Icons.badge_outlined, size: 18, color: Appcolors.tertiaryGreen),
-                                            SizedBox(width: 8),
+                                            const Icon(Icons.badge_outlined, size: 18, color: Appcolors.tertiaryGreen),
+                                            const SizedBox(width: 8),
                                             Text(
                                               "Driver Payment / Fare",
-                                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.black87),
+                                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
                                             ),
                                           ],
                                         ),
@@ -1793,10 +1793,10 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w800,
-        color: Colors.black87,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }
@@ -1819,7 +1819,7 @@ class _InfoCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -2070,7 +2070,7 @@ class _OrderStatusTimeline extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -2122,7 +2122,7 @@ class _OrderStatusTimeline extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: step.isCurrent ? FontWeight.w800 : FontWeight.w700,
-                          color: step.isCurrent ? step.color : Colors.black87,
+                          color: step.isCurrent ? step.color : Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       if (step.timeLabel != null) ...[

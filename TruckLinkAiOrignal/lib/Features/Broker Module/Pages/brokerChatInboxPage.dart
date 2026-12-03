@@ -148,9 +148,9 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
     final String currentBrokerId = _auth.currentUser?.uid ?? '';
 
     if (currentBrokerId.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF5F6FA),
-        body: SafeArea(
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: const SafeArea(
           child: Center(
             child: Text(
               "Please sign in to view your chats.",
@@ -162,7 +162,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -184,13 +184,13 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                     children: [
                       BackArrowButton(onTap: () => Navigator.pop(context)),
                       const SizedBox(width: 14),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           "Messages & Inquiries",
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -246,7 +246,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                       Container(
                         height: 46,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: Theme.of(context).cardColor,
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
@@ -568,10 +568,10 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? Appcolors.secondaryPurple : Colors.white,
+          color: isSelected ? Appcolors.secondaryPurple : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? Appcolors.secondaryPurple : Colors.grey.withValues(alpha: 0.2),
+            color: isSelected ? Appcolors.secondaryPurple : Theme.of(context).dividerColor,
           ),
           boxShadow: isSelected
               ? [
@@ -588,7 +588,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? Colors.white : Colors.grey[700],
+            color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -645,12 +645,12 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isUnread
                   ? Appcolors.secondaryPurple.withValues(alpha: 0.35)
-                  : Colors.grey.withValues(alpha: 0.12),
+                  : Theme.of(context).dividerColor,
               width: isUnread ? 1.4 : 1.0,
             ),
             boxShadow: [
@@ -748,7 +748,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: isUnread ? FontWeight.w800 : FontWeight.w700,
-                              color: Colors.black87,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -835,7 +835,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
-                              color: isUnread ? Colors.black87 : Colors.grey[600],
+                              color: isUnread ? Theme.of(context).colorScheme.onSurface : Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

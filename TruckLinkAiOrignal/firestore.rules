@@ -44,6 +44,14 @@ service cloud.firestore {
       );
     }
 
+    function isAssignedDriverOnOffer(orderId, offerId) {
+      return isAuthenticated()
+        && offerId is string
+        && offerId.size() > 0
+        && exists(/databases/$(database)/documents/Orders/$(orderId)/DriverOffers/$(offerId))
+        && get(/databases/$(database)/documents/Orders/$(orderId)/DriverOffers/$(offerId)).data.driver_id == request.auth.uid;
+    }
+
     // ─── AppData ────────────────────────────────────────────────────────
     match /AppData/{docId} {
       // Authenticated users can read app variables (e.g. order-no counter)
@@ -168,7 +176,8 @@ service cloud.firestore {
         allow create, delete: if isOwner(brokerId) || isAdmin();
         allow update: if isOwner(brokerId) || isAdmin()
           || (isOwner(driverId)
-              && get(/databases/$(database)/documents/Driver/$(driverId)).data.broker_id == brokerId);
+              && (get(/databases/$(database)/documents/Driver/$(driverId)).data.broker_id == brokerId
+                  || get(/databases/$(database)/documents/Driver/$(driverId)).data.brokerId == brokerId));
       }
 
       // DriverRequests – join requests sent by drivers (Phase 2.12)
@@ -259,14 +268,21 @@ service cloud.firestore {
     match /Orders/{orderId} {
       allow read:   if isOrderParticipant(orderId) || isAdmin();
       allow create: if isAuthenticated();
-      allow update: if isOrderParticipant(orderId) || isAdmin();
+      allow update: if isOrderParticipant(orderId)
+        || isAssignedDriverOnOffer(orderId, request.resource.data.accepted_offer_id)
+        || isAssignedDriverOnOffer(orderId, request.resource.data.rejected_offer_id)
+        || isAdmin();
       allow delete: if isAdmin();
 
       // DriverOffers subcollection
       match /DriverOffers/{offerId} {
-        allow read:   if isOrderParticipant(orderId) || isAdmin();
+        allow read:   if isOrderParticipant(orderId)
+          || (isAuthenticated() && resource.data.driver_id == request.auth.uid)
+          || isAdmin();
         allow create: if isAuthenticated(); // Broker creates offer
-        allow update: if isOrderParticipant(orderId) || isAdmin();
+        allow update: if isOrderParticipant(orderId)
+          || (isAuthenticated() && resource.data.driver_id == request.auth.uid)
+          || isAdmin();
         allow delete: if isAdmin();
       }
     }

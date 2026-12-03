@@ -204,16 +204,16 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
     final String? brokerId = _auth.currentUser?.uid;
 
     if (brokerId == null || brokerId.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF5F6FA),
-        body: SafeArea(
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: const SafeArea(
           child: _BrokerEmptyAlertState(message: "Please log in to view broker notifications."),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: StreamBuilder<QuerySnapshot>(
           stream: _notificationStream ?? const Stream.empty(),
@@ -252,7 +252,7 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
                               width: 38,
                               height: 38,
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: Theme.of(context).cardColor,
                                 borderRadius: BorderRadius.circular(12),
                                 boxShadow: [
                                   BoxShadow(
@@ -261,17 +261,21 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
                                   ),
                                 ],
                               ),
-                              child: const Icon(Icons.arrow_back_ios_new_rounded, size: 16),
+                              child: Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                size: 16,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 14),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               "Broker Alerts",
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.black87,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                           ),
@@ -371,7 +375,7 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
                                     width: double.infinity,
                                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
+                                      color: Theme.of(context).cardColor,
                                       borderRadius: BorderRadius.circular(18),
                                       boxShadow: [
                                         BoxShadow(
@@ -406,7 +410,7 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
                                                       style: TextStyle(
                                                         fontSize: 15,
                                                         fontWeight: isRead ? FontWeight.w600 : FontWeight.w800,
-                                                        color: Colors.black87,
+                                                        color: Theme.of(context).colorScheme.onSurface,
                                                       ),
                                                     ),
                                                   ),

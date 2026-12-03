@@ -65,7 +65,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
         FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       floatingActionButton: StreamBuilder<QuerySnapshot>(
         stream: _chatStream ?? const Stream.empty(),
         builder: (context, chatSnap) {
@@ -467,10 +467,10 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                           // -------- Incoming Requests Feed --------
                           Row(
                             children: [
-                              const Text(
+                              Text(
                                 "New Requests",
                                 style: TextStyle(
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -534,10 +534,10 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                               padding:
                                   const EdgeInsets.symmetric(vertical: 36),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: Theme.of(context).cardColor,
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
-                                  color: Colors.grey.withValues(alpha: 0.15),
+                                  color: Theme.of(context).dividerColor,
                                 ),
                               ),
                               child: Column(
@@ -557,10 +557,10 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                     ),
                                   ),
                                   const SizedBox(height: 12),
-                                  const Text(
+                                  Text(
                                     "No Pending Requests",
                                     style: TextStyle(
-                                      color: Colors.black87,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -569,7 +569,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                   Text(
                                     "Incoming requests from shippers will appear here in real time",
                                     style: TextStyle(
-                                      color: Colors.grey[500],
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -681,7 +681,7 @@ class _StatCard extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 100),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -716,10 +716,10 @@ class _StatCard extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 19,
-                  color: Colors.black87,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ),
@@ -732,7 +732,7 @@ class _StatCard extends StatelessWidget {
             style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 10.5,
-              color: Colors.grey[600],
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ],

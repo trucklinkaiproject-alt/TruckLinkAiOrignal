@@ -148,3 +148,24 @@
 | Module 9 | Firestore Data Consistency & Security Rules | `COMPLETED` | Preserved separate `customer_fare`/`accepted_fare` vs `driver_fare`/`assigned_fare`; existing `firestore.rules` enforces owner/participant checks |
 | Module 10 | Real-time Synchronization across Broker, Driver, Shipper & Admin Panel | `COMPLETED` | Batched/transactional writes across `Orders`, `Broker/IncomingRequests`, `User/Requests`, `DriverOffers`, `Driver/ReceivedOffers` |
 | Module 11 | Testing (Tests 1–16 + `flutter analyze` + `flutter test` + Firestore stats verification) | `NEEDS TESTING` | Automated `flutter analyze`, `flutter test` (`28/28`), and Firestore stats repair passed; interactive UI E2E tests (Tests 1–12) require live mobile/Chrome session |
+
+---
+
+## DRIVER AND BROKER MODULE – CURRENT PRIORITY FIXES
+
+**Updated:** 2026-12-04
+**Current Stage:** Stage 8 – Priorities 1–8 Implemented & Automated Checks Passing (`32/32` tests, `0` analyze issues); Interactive Multi-Role Device Tests (`NEEDS TESTING`)
+
+| Task | Status | Root Cause / Details |
+| :--- | :--- | :--- |
+| 1. Driver GPS refresh architecture (isolated, no full-page reload) | `COMPLETED` | Created isolated `DriverLocationCubit`; removed `_idleHeartbeatTimer` and location-only rebuilds from `DriverCubit` via `_hasNonLocationProfileChanged` |
+| 2. Five-minute (300s) GPS fetch interval | `COMPLETED` | Both `DriverLocationCubit.updateInterval` and `DriverLocationService.minFirebaseUpdateInterval` set to `Duration(seconds: 300)` (5 minutes) |
+| 3. Isolated location UI updates | `COMPLETED` | `TransporterHomePage` scopes GPS UI strictly to `BlocBuilder<DriverLocationCubit, DriverLocationState>` and pauses/resumes/stops tracking cleanly on lifecycle & logout |
+| 4. Firestore driver acceptance permission fix | `COMPLETED` | Root cause: `Orders/1796237150784` lacked `assigned_driver_id` and `DriverNetwork` doc check. Added `isAssignedDriverOnOffer` in `firestore.rules` (deployed to `trucklink-ai-orignal`), updated `DriverOffersCubit.acceptOffer` transaction (`accepted_offer_id` + `networkSnap.exists` guard), and backfilled `Orders/1796237150784` |
+| 5. Driver offer rejection verification | `COMPLETED` | Added `rejected_offer_id` in `OrderService.handleDriverOfferRejected` + `firestore.rules` authorization for assigned driver |
+| 6. Driver Personal Information editing (Name, Phone; Email/UID read-only) | `COMPLETED` | Created `driverPersonalInfoPage.dart` (edits Full Name & Phone Number in `Driver/{uid}` + `DriverNetwork`) and wired to `driverSettingsPage.dart` |
+| 7. Driver Help & Support (`kmr.khan4@gmail.com`, subject `TruckLink AI – Driver Support`) | `COMPLETED` | Created `driverSupportPage.dart` with `mailto:` launch + clipboard copy fallback and wired to `driverSettingsPage.dart` |
+| 8. Broker Personal Information editing (Name, Phone; Email/UID/Broker ID read-only) | `COMPLETED` | Created `brokerPersonalInfoPage.dart` (edits Full Name & Phone Number in `Broker/{uid}`) and wired to `brokerProfilePage.dart` |
+| 9. Broker Help & Support (`trucklinkaiproject@gmail.com`, display `TruckLink AI Project`, subject `TruckLink AI – Broker Support`) | `COMPLETED` | Created `brokerSupportPage.dart` reusing `ShipperSupportPage.supportEmail` with `mailto:` launch + clipboard copy fallback and wired to `brokerProfilePage.dart` |
+| 10. Broker Dark Mode (entire Broker UI, persisted via `ThemeCubit`) | `COMPLETED` | Created `brokerSettingsPage.dart` wired to `ThemeCubit` per-user persistence; updated `brokernavbar.dart`, `brokerProfilePage.dart`, `brokerHomePage.dart`, `brokerOrderPage.dart`, `brokerDriverNetworkPage.dart`, `brokerDriverDetailsPage.dart`, `brokerAssignDriverPage.dart`, `brokerAlertPage.dart`, `brokerChatInboxPage.dart`, `brokerFleetLiveMapPage.dart`, `orderDetailPage.dart`, `brokerincomingreqcontainer.dart`, and `brokerDriverRequestsWidget.dart` to use `Theme.of(context)` |
+| 11. Cross-module regression testing & verification | `NEEDS TESTING` | Automated `flutter analyze` (`No issues found!`), `flutter test` (`32/32` passed including `test/driverBrokerModule_test.dart`), and `firebase deploy --only firestore:rules` passed; interactive multi-role UI tests (Tests 1–25) require live mobile/Chrome session |

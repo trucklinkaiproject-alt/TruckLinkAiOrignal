@@ -11,6 +11,7 @@ import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNe
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverRequestsBloc/brokerDriverRequestsCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Services/driverLocationService.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverCubit.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverOffersBloc/driverOffersCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
@@ -287,6 +288,7 @@ Future<void> cancelSignUp({
       // 1. Capture cubit references synchronously before any async gap
       final userCubit = context.read<UserCubit>();
       final driverCubit = context.read<DriverCubit>();
+      final driverLocationCubit = context.read<DriverLocationCubit>();
       final brokerCubit = context.read<BrokerCubit>();
       final driverOffersCubit = context.read<DriverOffersCubit>();
       final getBrokerCubit = context.read<GetBrokerCubit>();
@@ -302,6 +304,7 @@ Future<void> cancelSignUp({
 
       try {
         driverCubit.stopListening();
+        await driverLocationCubit.stopTracking();
       } catch (e) {
         AppLogger.warn("Failed to stop DriverCubit: $e", "AuthCubit");
       }

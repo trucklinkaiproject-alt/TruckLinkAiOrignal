@@ -76,7 +76,7 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
     final String currentBrokerId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: currentBrokerId.isEmpty
             ? const Center(child: Text('Please log in as a Broker to view live tracking.'))
@@ -144,19 +144,19 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
+                                  Text(
                                     'Live Fleet GPS Tracking',
                                     style: TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.w800,
-                                      color: Colors.black87,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                   ),
                                   Text(
                                     '${mappableDrivers.length} of ${drivers.length} fleet drivers sharing live GPS',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: Colors.grey[600],
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -272,7 +272,7 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                                 child: Container(
                                   padding: const EdgeInsets.all(14),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: Theme.of(context).cardColor,
                                     borderRadius: BorderRadius.circular(14),
                                     boxShadow: [
                                       BoxShadow(
@@ -285,10 +285,10 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                                     drivers.isEmpty
                                         ? 'No drivers assigned to your broker network yet.'
                                         : 'Waiting for your drivers to share their GPS signal.',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: Colors.black87,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                   ),
                                 ),
@@ -355,7 +355,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
         boxShadow: [
           BoxShadow(
@@ -379,10 +379,10 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                       children: [
                         Text(
                           name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -431,7 +431,11 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                       : (lat != null && lng != null
                           ? '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'
                           : 'GPS awaiting fix'),
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.black87),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],

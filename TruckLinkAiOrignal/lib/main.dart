@@ -10,6 +10,7 @@ import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerQuoteBloc/brokerQuoteCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverCubit.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverOffersBloc/driverOffersCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/findBrokerBloc/findBrokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqcubit.dart';
@@ -66,6 +67,7 @@ void main() async {
         BlocProvider(create: (context) => OrderDetailCubit()),
         BlocProvider(create: (context) => BrokerQuoteCubit()),
         BlocProvider(create: (context) => DriverCubit()),
+        BlocProvider(create: (context) => DriverLocationCubit()),
         BlocProvider(create: (context) => FindBrokerCubit()),
         BlocProvider(create: (context) => BrokerDriverRequestsCubit()),
         BlocProvider(create: (context) => BrokerDriverNetworkCubit()),

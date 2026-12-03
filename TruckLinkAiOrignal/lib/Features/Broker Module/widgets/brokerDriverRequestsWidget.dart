@@ -61,7 +61,7 @@ class BrokerDriverRequestsWidget extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -108,12 +108,12 @@ class BrokerDriverRequestsWidget extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Text(
+                Text(
                   "Pending Join Requests",
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -160,7 +160,7 @@ class BrokerDriverRequestsWidget extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: Theme.of(context).cardColor,
                     borderRadius: BorderRadius.circular(18),
                     boxShadow: [
                       BoxShadow(
@@ -198,10 +198,10 @@ class BrokerDriverRequestsWidget extends StatelessWidget {
                               children: [
                                 Text(
                                   driverName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -260,10 +260,10 @@ class BrokerDriverRequestsWidget extends StatelessWidget {
                           const SizedBox(width: 4),
                           Text(
                             "$vehicleType • $vehicleNumber",
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: Colors.black87,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                         ],

@@ -53,7 +53,7 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -115,13 +115,13 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
                           children: [
                             Row(
                               children: [
-                                const Expanded(
+                                Expanded(
                                   child: Text(
                                     "My Drivers",
                                     style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w800,
-                                      color: Colors.black87,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                   ),
                                 ),
@@ -340,7 +340,7 @@ class _SearchField extends StatelessWidget {
         hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
         prefixIcon: Icon(Icons.search, color: Colors.grey[500], size: 22),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: Theme.of(context).cardColor,
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
@@ -381,10 +381,10 @@ class _FilterChip extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.12) : Colors.white,
+          color: selected ? color.withValues(alpha: 0.12) : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? color : Colors.grey.withValues(alpha: 0.2),
+            color: selected ? color : Theme.of(context).dividerColor,
             width: 1.2,
           ),
         ),
@@ -393,7 +393,7 @@ class _FilterChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: selected ? color : Colors.grey[600],
+            color: selected ? color : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -489,7 +489,7 @@ class _NetworkDriverCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(18),
               boxShadow: [
                 BoxShadow(
@@ -532,10 +532,10 @@ class _NetworkDriverCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.black87,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                           ),
@@ -873,9 +873,9 @@ class _AddDriverSheetState extends State<_AddDriverSheet> {
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
         child: SingleChildScrollView(
@@ -894,12 +894,12 @@ class _AddDriverSheetState extends State<_AddDriverSheet> {
                 ),
               ),
               const SizedBox(height: 18),
-              const Text(
+              Text(
                 "Add New Driver",
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: Colors.black87,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1018,10 +1018,10 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: Colors.black87,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }
@@ -1055,7 +1055,7 @@ class _SheetTextField extends StatelessWidget {
         hintStyle: TextStyle(color: Colors.grey[400], fontSize: 13.5),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: const Color(0xFFF5F6FA),
+        fillColor: Theme.of(context).scaffoldBackgroundColor,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 13,

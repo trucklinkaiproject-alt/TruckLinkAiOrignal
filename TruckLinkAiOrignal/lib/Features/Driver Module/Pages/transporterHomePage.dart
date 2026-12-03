@@ -10,6 +10,8 @@ import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/findBrokerPag
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Services/driverLocationService.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverState.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationCubit.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationState.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverOffersBloc/driverOffersCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverOffersBloc/driverOffersState.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
@@ -52,15 +54,13 @@ class _TransporterHomePageState extends State<TransporterHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final driverCubit = context.read<DriverCubit>();
+    final locationCubit = context.read<DriverLocationCubit>();
     if (state == AppLifecycleState.resumed) {
-      driverCubit.resumeAutoTracking();
+      locationCubit.resumeTracking();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      // Background active-ride tracking stays running in DriverLocationService;
-      // pause only the idle foreground timer when OS backgrounds the app.
       if (!DriverLocationService().isTracking) {
-        driverCubit.pauseAutoTracking();
+        locationCubit.pauseTracking();
       }
     }
   }
@@ -147,6 +147,15 @@ class _TransporterHomePageState extends State<TransporterHomePage>
         listener: (context, state) {
           if (state is DriverLoadedState) {
             final driver = state.driver;
+            context.read<DriverLocationCubit>().seedFromDriver(
+                  uid: driver.driverId,
+                  brokerId: driver.brokerId,
+                  isOnline: !driver.isOffline,
+                  latitude: driver.driverLatitude,
+                  longitude: driver.driverLongitude,
+                  currentAddress: driver.currentAddress,
+                  lastUpdated: driver.lastLocationUpdate,
+                );
             if (!driver.isTruckDetailsComplete) {
               Navigator.pushReplacement(
                 context,
@@ -1326,11 +1335,17 @@ class _DriverProfileCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _detailItem("Driver ID", driver.driverId),
-              _detailItem(
-                "GPS Location",
-                driver.driverLatitude != null && driver.driverLongitude != null
-                    ? "${driver.driverLatitude!.toStringAsFixed(4)}, ${driver.driverLongitude!.toStringAsFixed(4)}"
-                    : (locationStatus ?? "Awaiting GPS"),
+              BlocBuilder<DriverLocationCubit, DriverLocationState>(
+                builder: (context, locState) {
+                  final lat = locState.latitude ?? driver.driverLatitude;
+                  final lng = locState.longitude ?? driver.driverLongitude;
+                  return _detailItem(
+                    "GPS Location",
+                    lat != null && lng != null
+                        ? "${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}"
+                        : locState.statusMessage,
+                  );
+                },
               ),
             ],
           ),
@@ -1342,96 +1357,109 @@ class _DriverProfileCard extends StatelessWidget {
               _detailItem("Vehicle Type", driver.vehicleType ?? "Not specified"),
             ],
           ),
-          if (driver.currentAddress != null && driver.currentAddress!.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF5F6FA),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
+          BlocBuilder<DriverLocationCubit, DriverLocationState>(
+            builder: (context, locState) {
+              final address = (locState.currentAddress ?? driver.currentAddress ?? '').trim();
+              final lat = locState.latitude ?? driver.driverLatitude;
+              final lng = locState.longitude ?? driver.driverLongitude;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.place_outlined, size: 15, color: Appcolors.primaryBlue),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      driver.currentAddress!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
+                  if (address.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5F6FA),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.place_outlined, size: 15, color: Appcolors.primaryBlue),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              address,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.sync_rounded,
+                        size: 13,
+                        color: driver.isOffline ? Colors.grey : Appcolors.tertiaryGreen,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          driver.isOffline
+                              ? "Tracking paused while offline"
+                              : "${locState.statusMessage} · Auto-updates every 5 min",
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: driver.isOffline ? Colors.grey[600] : Appcolors.tertiaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Appcolors.tertiaryGreen,
+                        side: BorderSide(
+                          color: Appcolors.tertiaryGreen.withValues(alpha: 0.45),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      onPressed: locState.isUpdating
+                          ? null
+                          : () async {
+                              final ok = await context
+                                  .read<DriverLocationCubit>()
+                                  .refreshNow(forceAddressLookup: true);
+                              if (context.mounted) {
+                                final msg = context.read<DriverLocationCubit>().state.statusMessage;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok ? "Live GPS location & address refreshed." : msg,
+                                    ),
+                                    backgroundColor: ok ? Appcolors.tertiaryGreen : Colors.orange.shade800,
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
+                              }
+                            },
+                      icon: const Icon(Icons.my_location_rounded, size: 17),
+                      label: Text(
+                        lat != null && lng != null
+                            ? "Refresh Live GPS Location"
+                            : "Share Live GPS Location",
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),
                 ],
-              ),
-            ),
-          ],
-          if (locationStatus != null && locationStatus!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  Icons.sync_rounded,
-                  size: 13,
-                  color: driver.isOffline ? Colors.grey : Appcolors.tertiaryGreen,
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    driver.isOffline
-                        ? locationStatus!
-                        : "$locationStatus · Auto-updates every 5s",
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: driver.isOffline ? Colors.grey[600] : Appcolors.tertiaryGreen,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Appcolors.tertiaryGreen,
-                side: BorderSide(
-                  color: Appcolors.tertiaryGreen.withValues(alpha: 0.45),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-              onPressed: () async {
-                final bool ok = await context.read<DriverCubit>().updateDriverLocation(forceAddressLookup: true);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok
-                            ? "Live GPS location & address refreshed."
-                            : (locationStatus ?? "Unable to get GPS fix. Please enable location permissions."),
-                      ),
-                      backgroundColor: ok ? Appcolors.tertiaryGreen : Colors.orange.shade800,
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                }
-              },
-              icon: const Icon(Icons.my_location_rounded, size: 17),
-              label: Text(
-                driver.driverLatitude != null && driver.driverLongitude != null
-                    ? "Refresh Live GPS Location"
-                    : "Share Live GPS Location",
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
-            ),
+              );
+            },
           ),
           if (!isComplete) ...[
             const SizedBox(height: 12),

@@ -4,6 +4,8 @@ import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/roleSelectionPage.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/myReviewsPage.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverPersonalInfoPage.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverSupportPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverTruckDetailsPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/findBrokerPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverCubit.dart';
@@ -139,9 +141,27 @@ class DriverSettingsPage extends StatelessWidget {
                   // Section 1: Personal & Contact Information
                   buildSection([
                     buildProfileOption(
+                      icon: Icons.edit_outlined,
+                      title: 'Personal Information',
+                      subtitle: 'Edit Full Name & Phone Number',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const DriverPersonalInfoPage()),
+                        );
+                      },
+                    ),
+                    Divider(height: 1, color: Colors.grey.shade300),
+                    buildProfileOption(
                       icon: Icons.person_outline,
                       title: 'Name',
                       subtitle: driver.name.isNotEmpty ? driver.name : 'Not set',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const DriverPersonalInfoPage()),
+                        );
+                      },
                     ),
                     Divider(height: 1, color: Colors.grey.shade300),
                     buildProfileOption(
@@ -154,6 +174,12 @@ class DriverSettingsPage extends StatelessWidget {
                       icon: Icons.phone_outlined,
                       title: 'Phone Number',
                       subtitle: driver.phone.isNotEmpty ? driver.phone : 'Not set',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const DriverPersonalInfoPage()),
+                        );
+                      },
                     ),
                     Divider(height: 1, color: Colors.grey.shade300),
                     buildProfileOption(
@@ -250,6 +276,13 @@ class DriverSettingsPage extends StatelessWidget {
                     buildProfileOption(
                       icon: Icons.help_outline,
                       title: 'Help & Support',
+                      subtitle: 'Contact TruckLink AI Driver Support',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const DriverSupportPage()),
+                        );
+                      },
                     ),
                   ]),
 

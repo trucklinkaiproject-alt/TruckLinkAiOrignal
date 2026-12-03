@@ -168,6 +168,7 @@ class OrderService {
       final resetPayload = {
         'status': 'accepted',
         'assignment_status': 'Rejected by Driver',
+        'rejected_offer_id': offerId,
         'driver_rejected': true,
         'driver_rejected_at': FieldValue.serverTimestamp(),
         'last_rejected_driver_id': driverId,

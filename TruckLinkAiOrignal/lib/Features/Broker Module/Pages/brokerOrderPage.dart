@@ -69,7 +69,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
     return BlocProvider.value(
       value: _getBrokerOrderDetailCubit,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF5F6FA),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: _buildAppBar(context),
         body: Column(
           children: [
@@ -91,16 +91,18 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final appBarTheme = Theme.of(context).appBarTheme;
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: appBarTheme.backgroundColor ?? Theme.of(context).cardColor,
       automaticallyImplyLeading: false,
       elevation: 0.5,
       shadowColor: Colors.black.withValues(alpha: 0.05),
-      surfaceTintColor: Colors.white,
-      title: const Text(
+      surfaceTintColor: appBarTheme.surfaceTintColor ?? Theme.of(context).cardColor,
+      title: Text(
         "Order History",
         style: TextStyle(
-          color: Colors.black87,
+          color: colorScheme.onSurface,
           fontWeight: FontWeight.w700,
           fontSize: 18,
         ),
@@ -108,7 +110,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
       centerTitle: false,
       actions: [
         IconButton(
-          icon: const Icon(Icons.search, color: Colors.black87),
+          icon: Icon(Icons.search, color: colorScheme.onSurface),
           onPressed: () {
             // TODO: implement search
           },
@@ -119,11 +121,12 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
   }
 
   Widget _buildTabBar() {
+    final theme = Theme.of(context);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10),
       padding: const EdgeInsets.all(1),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
@@ -148,7 +151,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
         ),
         indicatorSize: TabBarIndicatorSize.tab,
         labelColor: Colors.white,
-        unselectedLabelColor: Colors.black54,
+        unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
         labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
         unselectedLabelStyle: const TextStyle(
           fontWeight: FontWeight.w500,
@@ -216,19 +219,19 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
               color: Colors.red.shade300,
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               "Couldn't load your orders",
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 15,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               error,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
@@ -283,16 +286,16 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
                     currentLabel == "All"
                         ? "No orders yet"
                         : "No $currentLabel orders",
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     "Your orders will show up here",
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),

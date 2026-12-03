@@ -502,7 +502,7 @@ class BrokerIcomingReqContainer extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
@@ -523,8 +523,8 @@ class BrokerIcomingReqContainer extends StatelessWidget {
                     "Order #$orderNumber",
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: const TextStyle(
-                      color: Colors.black87,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 14.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -599,9 +599,9 @@ class BrokerIcomingReqContainer extends StatelessWidget {
                 const SizedBox(width: 4),
                 Text(
                   "$weight kg",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 11.5,
                   ),
                 ),
@@ -617,8 +617,8 @@ class BrokerIcomingReqContainer extends StatelessWidget {
                     itemType,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: const TextStyle(
-                      color: Colors.black87,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),
