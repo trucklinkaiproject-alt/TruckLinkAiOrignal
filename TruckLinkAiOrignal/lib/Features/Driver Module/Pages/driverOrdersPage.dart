@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
@@ -33,13 +34,19 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
     _tabController = TabController(length: _tabLabels.length, vsync: this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final driverState = context.read<DriverCubit>().state;
-      if (driverState is DriverLoadedState) {
-        context.read<DriverOffersCubit>().listenToOffers(
-          driverId: driverState.driver.driverId,
-        );
-      }
+      _loadDriverOffers();
     });
+  }
+
+  void _loadDriverOffers() {
+    final authUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final driverState = context.read<DriverCubit>().state;
+    final stateUid =
+        driverState is DriverLoadedState ? driverState.driver.driverId : '';
+    final effectiveUid = authUid.isNotEmpty ? authUid : stateUid;
+    if (effectiveUid.isNotEmpty) {
+      context.read<DriverOffersCubit>().listenToOffers(driverId: effectiveUid);
+    }
   }
 
   @override
@@ -52,21 +59,31 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
     List<Map<String, dynamic>> allOffers,
     String category,
   ) {
+    // Deduplicate by order_id / id so no order appears twice
+    final seen = <String>{};
+    final uniqueOffers = <Map<String, dynamic>>[];
+    for (final offer in allOffers) {
+      final key = (offer['order_id'] ?? offer['orderId'] ?? offer['id'] ?? '').toString();
+      if (key.isEmpty || seen.add(key)) {
+        uniqueOffers.add(offer);
+      }
+    }
+
     switch (category) {
       case 'Pending':
-        return allOffers.where((offer) {
+        return uniqueOffers.where((offer) {
           final status = (offer['status'] ?? 'pending').toString().toLowerCase();
           return status == 'pending' ||
               status == 'driver_offer_sent' ||
               status == 'incoming';
         }).toList();
       case 'Accepted':
-        return allOffers.where((offer) {
+        return uniqueOffers.where((offer) {
           final status = (offer['status'] ?? '').toString().toLowerCase();
           return status == 'accepted_by_driver' || status == 'accepted';
         }).toList();
       case 'In Transit':
-        return allOffers.where((offer) {
+        return uniqueOffers.where((offer) {
           final status = (offer['status'] ?? '').toString().toLowerCase();
           return status == 'in_transit' ||
               status == 'in_progress' ||
@@ -74,70 +91,77 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
               status == 'heading_to_drop';
         }).toList();
       case 'Completed':
-        return allOffers.where((offer) {
+        return uniqueOffers.where((offer) {
           final status = (offer['status'] ?? '').toString().toLowerCase();
           return status == 'completed' || status == 'delivered';
         }).toList();
       case 'Cancelled':
-        return allOffers.where((offer) {
+        return uniqueOffers.where((offer) {
           final status = (offer['status'] ?? '').toString().toLowerCase();
           return status == 'rejected_by_driver' ||
               status == 'cancelled' ||
               status == 'rejected';
         }).toList();
       default:
-        return allOffers;
+        return uniqueOffers;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: _buildAppBar(context),
-      body: Column(
-        children: [
-          const SizedBox(height: 12),
-          _buildTabBar(),
-          const SizedBox(height: 12),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: _tabLabels.map((label) => _buildOrdersTab(label)).toList(),
-            ),
-          ),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final bool isMobile = width < 600;
+          final double horizontalPadding = isMobile ? 16 : width * 0.10;
+
+          return Column(
+            children: [
+              const SizedBox(height: 14),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                child: _buildTabBar(),
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: _tabLabels
+                      .map((label) => _buildOrdersTab(label, horizontalPadding))
+                      .toList(),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context) {
+    final theme = Theme.of(context);
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.appBarTheme.backgroundColor ?? theme.cardColor,
       automaticallyImplyLeading: false,
       elevation: 0.5,
       shadowColor: Colors.black.withValues(alpha: 0.05),
-      surfaceTintColor: Colors.white,
-      title: const Text(
-        "Driver Orders",
+      surfaceTintColor: theme.appBarTheme.surfaceTintColor ?? theme.cardColor,
+      title: Text(
+        "My Orders",
         style: TextStyle(
-          color: Colors.black87,
-          fontWeight: FontWeight.w700,
-          fontSize: 18,
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.w800,
+          fontSize: 19,
         ),
       ),
-      centerTitle: false,
+      centerTitle: true,
       actions: [
         IconButton(
-          icon: const Icon(Icons.refresh_rounded, color: Colors.black87),
-          onPressed: () {
-            final driverState = context.read<DriverCubit>().state;
-            if (driverState is DriverLoadedState) {
-              context.read<DriverOffersCubit>().listenToOffers(
-                driverId: driverState.driver.driverId,
-              );
-            }
-          },
+          icon: Icon(Icons.refresh_rounded, color: theme.colorScheme.onSurface),
+          onPressed: _loadDriverOffers,
         ),
         const SizedBox(width: 4),
       ],
@@ -145,11 +169,11 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
   }
 
   Widget _buildTabBar() {
+    final theme = Theme.of(context);
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 10),
-      padding: const EdgeInsets.all(1),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
@@ -161,8 +185,8 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
       ),
       child: TabBar(
         controller: _tabController,
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
+        isScrollable: false,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
         indicator: BoxDecoration(
           color: Appcolors.tertiaryGreen,
           borderRadius: BorderRadius.circular(30),
@@ -176,20 +200,29 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
         ),
         indicatorSize: TabBarIndicatorSize.tab,
         labelColor: Colors.white,
-        unselectedLabelColor: Colors.black54,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+        unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5),
         unselectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
           fontSize: 11,
         ),
         dividerColor: Colors.transparent,
         splashBorderRadius: BorderRadius.circular(30),
-        tabs: _tabLabels.map((label) => Tab(text: label)).toList(),
+        tabs: _tabLabels
+            .map(
+              (label) => Tab(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, textAlign: TextAlign.center, maxLines: 1),
+                ),
+              ),
+            )
+            .toList(),
       ),
     );
   }
 
-  Widget _buildOrdersTab(String category) {
+  Widget _buildOrdersTab(String category, double horizontalPadding) {
     return BlocBuilder<DriverOffersCubit, DriverOffersState>(
       builder: (context, state) {
         if (state is DriverOffersLoadingState) {
@@ -205,37 +238,33 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
           return _buildErrorState(state.errorMessage);
         }
 
-        if (state is DriverOffersLoadedState) {
-          final filtered = _filterOffers(state.offers, category);
+        final offers = state is DriverOffersLoadedState
+            ? state.offers
+            : context.read<DriverOffersCubit>().currentOffers;
 
-          if (filtered.isEmpty) {
-            return _buildEmptyState(category);
-          }
+        final filtered = _filterOffers(offers, category);
 
-          return RefreshIndicator(
-            color: Appcolors.tertiaryGreen,
-            onRefresh: () async {
-              final driverState = context.read<DriverCubit>().state;
-              if (driverState is DriverLoadedState) {
-                context.read<DriverOffersCubit>().listenToOffers(
-                  driverId: driverState.driver.driverId,
-                );
-              }
-            },
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              itemCount: filtered.length,
-              itemBuilder: (context, index) {
-                final reversedIndex = filtered.length - 1 - index;
-                final offer = filtered[reversedIndex];
-                return _buildOrderCard(offer);
-              },
-            ),
-          );
+        if (filtered.isEmpty) {
+          return _buildEmptyState(category);
         }
 
-        return const SizedBox.shrink();
+        return RefreshIndicator(
+          color: Appcolors.tertiaryGreen,
+          onRefresh: () async => _loadDriverOffers(),
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: 4,
+            ),
+            itemCount: filtered.length,
+            itemBuilder: (context, index) {
+              final reversedIndex = filtered.length - 1 - index;
+              final offer = filtered[reversedIndex];
+              return _buildOrderCard(offer);
+            },
+          ),
+        );
       },
     );
   }

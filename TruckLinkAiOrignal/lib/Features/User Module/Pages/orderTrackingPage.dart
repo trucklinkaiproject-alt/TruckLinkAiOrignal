@@ -1,9 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationCubit.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationState.dart';
 
 class OrderTrackingPage extends StatefulWidget {
   final Map<String, dynamic> orderStatusDetail;
@@ -25,8 +28,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
   @override
   Widget build(BuildContext context) {
     final initialData = widget.orderStatusDetail;
-    final String orderId = (initialData["orderId"] ?? initialData["id"] ?? initialData["orderNo"] ?? "").toString();
-    final String orderNo = (initialData["orderNo"] ?? orderId).toString();
+    final String orderId = (initialData["order_id"] ?? initialData["orderId"] ?? initialData["id"] ?? initialData["orderNo"] ?? "").toString();
+    final String orderNo = (initialData["order_no"] ?? initialData["orderNo"] ?? orderId).toString();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -190,95 +193,113 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                   source: Text('© OpenStreetMap contributors'),
                                 ),
 
-                                PolylineLayer(
-                                  polylines: [
-                                    Polyline(
-                                      points: hasDriverGps
-                                          ? [pickupLocation, driverLocation, dropLocation]
-                                          : [pickupLocation, dropLocation],
-                                      strokeWidth: 3.0,
-                                      color: Appcolors.primaryBlue.withValues(alpha: 0.65),
-                                      pattern: const StrokePattern.dotted(),
-                                    ),
-                                  ],
-                                ),
-                                MarkerLayer(
-                                  markers: [
-                                    // Pickup Marker
-                                    Marker(
-                                      point: pickupLocation,
-                                      width: 44,
-                                      height: 44,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          color: Appcolors.tertiaryGreen,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 2.5),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black.withValues(alpha: 0.2),
-                                              blurRadius: 6,
+                                BlocBuilder<DriverLocationCubit, DriverLocationState>(
+                                  builder: (context, locState) {
+                                    final double? effectiveLat = driverLat ?? locState.latitude;
+                                    final double? effectiveLng = driverLng ?? locState.longitude;
+                                    final bool showDriverMarker = effectiveLat != null &&
+                                        effectiveLng != null &&
+                                        (effectiveLat != 0.0 || effectiveLng != 0.0) &&
+                                        !isCompleted;
+                                    final LatLng effectiveDriverLocation = showDriverMarker
+                                        ? LatLng(effectiveLat, effectiveLng)
+                                        : driverLocation;
+
+                                    return Stack(
+                                      children: [
+                                        PolylineLayer(
+                                          polylines: [
+                                            Polyline(
+                                              points: showDriverMarker
+                                                  ? [pickupLocation, effectiveDriverLocation, dropLocation]
+                                                  : [pickupLocation, dropLocation],
+                                              strokeWidth: 3.0,
+                                              color: Appcolors.primaryBlue.withValues(alpha: 0.65),
+                                              pattern: const StrokePattern.dotted(),
                                             ),
                                           ],
                                         ),
-                                        child: const Icon(
-                                          Icons.store_rounded,
-                                          color: Colors.white,
-                                          size: 22,
-                                        ),
-                                      ),
-                                    ),
-                                    // Drop Marker
-                                    Marker(
-                                      point: dropLocation,
-                                      width: 44,
-                                      height: 44,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          color: Colors.redAccent,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 2.5),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black.withValues(alpha: 0.2),
-                                              blurRadius: 6,
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Icon(
-                                          Icons.location_on,
-                                          color: Colors.white,
-                                          size: 24,
-                                        ),
-                                      ),
-                                    ),
-                                    // Driver Live GPS Marker
-                                    if (hasDriverGps && !isCompleted)
-                                      Marker(
-                                        point: driverLocation,
-                                        width: 50,
-                                        height: 50,
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: Appcolors.primaryBlue,
-                                            shape: BoxShape.circle,
-                                            border: Border.all(color: Colors.white, width: 3),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Appcolors.primaryBlue.withValues(alpha: 0.4),
-                                                blurRadius: 10,
-                                                spreadRadius: 2,
+                                        MarkerLayer(
+                                          markers: [
+                                            // Pickup Marker
+                                            Marker(
+                                              point: pickupLocation,
+                                              width: 44,
+                                              height: 44,
+                                              child: Container(
+                                                decoration: BoxDecoration(
+                                                  color: Appcolors.tertiaryGreen,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(color: Colors.white, width: 2.5),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: Colors.black.withValues(alpha: 0.2),
+                                                      blurRadius: 6,
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: const Icon(
+                                                  Icons.store_rounded,
+                                                  color: Colors.white,
+                                                  size: 22,
+                                                ),
                                               ),
-                                            ],
-                                          ),
-                                          child: const Icon(
-                                            Icons.local_shipping,
-                                            color: Colors.white,
-                                            size: 26,
-                                          ),
+                                            ),
+                                            // Drop Marker
+                                            Marker(
+                                              point: dropLocation,
+                                              width: 44,
+                                              height: 44,
+                                              child: Container(
+                                                decoration: BoxDecoration(
+                                                  color: Colors.redAccent,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(color: Colors.white, width: 2.5),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: Colors.black.withValues(alpha: 0.2),
+                                                      blurRadius: 6,
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: const Icon(
+                                                  Icons.location_on,
+                                                  color: Colors.white,
+                                                  size: 24,
+                                                ),
+                                              ),
+                                            ),
+                                            // Driver Live GPS Marker
+                                            if (showDriverMarker)
+                                              Marker(
+                                                point: effectiveDriverLocation,
+                                                width: 50,
+                                                height: 50,
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    color: Appcolors.primaryBlue,
+                                                    shape: BoxShape.circle,
+                                                    border: Border.all(color: Colors.white, width: 3),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: Appcolors.primaryBlue.withValues(alpha: 0.4),
+                                                        blurRadius: 10,
+                                                        spreadRadius: 2,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.local_shipping,
+                                                    color: Colors.white,
+                                                    size: 26,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
                                         ),
-                                      ),
-                                  ],
+                                      ],
+                                    );
+                                  },
                                 ),
                               ],
                             ),

@@ -169,3 +169,20 @@
 | 9. Broker Help & Support (`trucklinkaiproject@gmail.com`, display `TruckLink AI Project`, subject `TruckLink AI – Broker Support`) | `COMPLETED` | Created `brokerSupportPage.dart` reusing `ShipperSupportPage.supportEmail` with `mailto:` launch + clipboard copy fallback and wired to `brokerProfilePage.dart` |
 | 10. Broker Dark Mode (entire Broker UI, persisted via `ThemeCubit`) | `COMPLETED` | Created `brokerSettingsPage.dart` wired to `ThemeCubit` per-user persistence; updated `brokernavbar.dart`, `brokerProfilePage.dart`, `brokerHomePage.dart`, `brokerOrderPage.dart`, `brokerDriverNetworkPage.dart`, `brokerDriverDetailsPage.dart`, `brokerAssignDriverPage.dart`, `brokerAlertPage.dart`, `brokerChatInboxPage.dart`, `brokerFleetLiveMapPage.dart`, `orderDetailPage.dart`, `brokerincomingreqcontainer.dart`, and `brokerDriverRequestsWidget.dart` to use `Theme.of(context)` |
 | 11. Cross-module regression testing & verification | `NEEDS TESTING` | Automated `flutter analyze` (`No issues found!`), `flutter test` (`32/32` passed including `test/driverBrokerModule_test.dart`), and `firebase deploy --only firestore:rules` passed; interactive multi-role UI tests (Tests 1–25) require live mobile/Chrome session |
+
+
+---
+
+## DRIVER ORDERS, GLOBAL STATUS COLORS AND DRIVER LIVE MAP
+
+**Updated:** 2026-12-04
+**Current Stage:** Stage 9 – Inspecting Driver Profile, Driver Orders Retrieval & UI, Global `OrderStatusColors`, and Driver Live Map (`IN PROGRESS`)
+
+| Task | Status | Files Inspected | Notes |
+| :--- | :--- | :--- | :--- |
+| 1. Driver Profile Name & Phone Editing + Vehicle Type verification | `Completed` | `driverSettingsPage.dart`, `driverPersonalInfoPage.dart` | `driverPersonalInfoPage.dart` edits Full Name & Phone Number in `Driver/{uid}` + `DriverNetwork`; Email, UID & Driver ID remain read-only; Vehicle Type editing preserved |
+| 2. Driver Orders – Root cause & Firestore retrieval fix (5 tabs, real-time, no duplicates) | `Completed` | `driverOrdersPage.dart`, `driverOffersCubit.dart` | Root cause: `DriverOrdersPage` only called `listenToOffers` if `DriverCubit` was already `DriverLoadedState`, and rendered `SizedBox.shrink()` on `DriverOffersActionSuccessState`. Fixed by using `FirebaseAuth.instance.currentUser?.uid` fallback, rendering `currentOffers` across state transitions, and deduplicating by `order_id` |
+| 3. Driver Orders Page – Responsive UI & equal-width 5 tabs | `Completed` | `driverOrdersPage.dart` | Centered `"My Orders"` AppBar title, `isScrollable: false` equal-width 5 tabs with `FittedBox`, responsive padding, and Dark Mode support |
+| 4. Global Status Colors (`OrderStatusColors`) across Shipper, Broker & Driver | `Completed` | `orderStatusColors.dart`, `ordercontainer.dart` | Created `OrderStatusColors` (Completed=Green, Pending/Waiting=Amber, Accepted/Offer Sent=Blue, In Transit=Purple, Cancelled/Rejected=Red) for Light & Dark Mode; wired into shared `OrderContainer` |
+| 5. Driver Live Map – Show Driver's own live GPS marker | `Completed` | `orderTrackingPage.dart`, `driverOfferDetailPage.dart` | Added `order_id` snake_case lookup and scoped `BlocBuilder<DriverLocationCubit, DriverLocationState>` around `PolylineLayer` & `MarkerLayer` so Driver's distinct blue truck marker renders & updates without full-page rebuilds |
+| 6. Testing & Verification | `Completed` | `driverBrokerModule_test.dart` | `flutter analyze` (`No issues found!`), `flutter test` (`33/33` passed); interactive multi-role device tests (`NEEDS TESTING`) |

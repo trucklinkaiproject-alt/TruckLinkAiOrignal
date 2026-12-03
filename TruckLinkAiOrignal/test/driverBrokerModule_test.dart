@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trucklinkai_orignal/Core/Theme/orderStatusColors.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerSupportPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverSupportPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Services/driverLocationService.dart';
@@ -58,6 +60,35 @@ void main() {
       expect(BrokerSupportPage.supportEmail, ShipperSupportPage.supportEmail);
       expect(BrokerSupportPage.supportDisplayName, 'TruckLink AI Project');
       expect(BrokerSupportPage.supportSubject, 'TruckLink AI – Broker Support');
+    });
+  });
+
+  group('OrderStatusColors', () {
+    test('maps all required statuses consistently in Light and Dark Mode', () {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        final completed = OrderStatusColors.foreground('Completed', brightness: brightness);
+        final delivered = OrderStatusColors.foreground('Delivered', brightness: brightness);
+        final pending = OrderStatusColors.foreground('Pending', brightness: brightness);
+        final waitingDriver = OrderStatusColors.foreground('Waiting for Driver Acceptance', brightness: brightness);
+        final waitingShipper = OrderStatusColors.foreground('Waiting for Shipper Response', brightness: brightness);
+        final accepted = OrderStatusColors.foreground('Accepted', brightness: brightness);
+        final offerSent = OrderStatusColors.foreground('Offer Sent by Broker', brightness: brightness);
+        final inTransit = OrderStatusColors.foreground('In Transit', brightness: brightness);
+        final cancelled = OrderStatusColors.foreground('Cancelled', brightness: brightness);
+        final rejected = OrderStatusColors.foreground('Rejected', brightness: brightness);
+
+        expect(completed, delivered);
+        expect(pending, waitingDriver);
+        expect(pending, waitingShipper);
+        expect(accepted, offerSent);
+        expect(cancelled, rejected);
+
+        // Distinct semantic categories
+        expect(completed, isNot(pending));
+        expect(completed, isNot(accepted));
+        expect(inTransit, isNot(accepted));
+        expect(cancelled, isNot(pending));
+      }
     });
   });
 }

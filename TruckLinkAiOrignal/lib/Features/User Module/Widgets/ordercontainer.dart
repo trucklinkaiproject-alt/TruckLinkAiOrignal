@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Theme/orderStatusColors.dart';
 
 
 class OrderContainer extends StatelessWidget {
@@ -23,30 +24,7 @@ class OrderContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color clr;
-
-    switch (status.toLowerCase()) {
-      case "pending":
-        clr = Colors.amber;
-        break;
-      case "in transit":
-        clr = Colors.blue;
-        break;
-      case "cancelled":
-        clr = Colors.red;
-        break;
-      case "rejected":
-        clr = Colors.red;
-        break;
-      case "delivered":
-        clr = Colors.green;
-        break;
-      case "accepted":
-        clr = Colors.green;
-        break;
-      default:
-        clr = Colors.grey;
-    }
+    final Color clr = OrderStatusColors.of(context, status);
     final width = MediaQuery.of(context).size.width;
 
     final bool isMobile = width < 600;
