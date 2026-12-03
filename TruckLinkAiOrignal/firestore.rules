@@ -95,7 +95,7 @@ service cloud.firestore {
 
     // ─── User collection ────────────────────────────────────────────────
     match /User/{userId} {
-      allow read:   if isOwner(userId) || isAdmin();
+      allow read:   if isAuthenticated();
       // Brokers need to read user docs to display shipper info (participation-gated below)
       // Drivers need to read user docs for order context
       // We expose a minimal read for authenticated users on User docs
@@ -196,7 +196,11 @@ service cloud.firestore {
           && request.resource.data.rating is number
           && request.resource.data.rating >= 1
           && request.resource.data.rating <= 5;
-        allow update, delete: if isAdmin();
+        allow update: if (isAuthenticated()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'is_read']))
+          || isAdmin();
+        allow delete: if isAdmin();
       }
 
       // Notifications
@@ -248,7 +252,11 @@ service cloud.firestore {
           && request.resource.data.rating is number
           && request.resource.data.rating >= 1
           && request.resource.data.rating <= 5;
-        allow update, delete: if isAdmin();
+        allow update: if (isAuthenticated()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'is_read']))
+          || isAdmin();
+        allow delete: if isAdmin();
       }
 
       // Notifications
@@ -304,7 +312,11 @@ service cloud.firestore {
         allow create: if isAuthenticated()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
           && request.resource.data.senderId == request.auth.uid;
-        allow update, delete: if isAdmin();
+        allow update: if (isAuthenticated()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'is_read']))
+          || isAdmin();
+        allow delete: if isAdmin();
       }
     }
 
