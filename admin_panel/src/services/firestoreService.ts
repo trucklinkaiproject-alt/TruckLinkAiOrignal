@@ -15,6 +15,7 @@ import {
   limit,
   serverTimestamp,
   getCountFromServer,
+  runTransaction,
   QueryConstraint
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -1234,3 +1235,175 @@ export const subscribeNotifications = (callback: (notifs: SystemNotification[]) 
     callback(list);
   });
 };
+
+
+export interface AdminCreateRequestInput {
+  shipperUid: string;
+  shipperName: string;
+  shipperEmail: string;
+  shipperPhone: string;
+  brokerId: string;
+  brokerName: string;
+  pickupCity: string;
+  pickupAddress: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  dropCity: string;
+  dropAddress: string;
+  dropLat?: number;
+  dropLng?: number;
+  itemType: string;
+  vehicleType: string;
+  weight: number;
+  quantity: number;
+  additionalInfo?: string;
+  adminUid: string;
+  adminEmail: string;
+}
+
+export async function createAdminShipperRequest(
+  input: AdminCreateRequestInput
+): Promise<{ orderId: string; orderNo: string }> {
+  const orderId = Date.now().toString();
+  let orderNo = (Date.now() % 1000000).toString().padStart(6, '0');
+
+  try {
+    const appVarsRef = doc(db, 'AppData', 'appVariables');
+    orderNo = await runTransaction(db, async (txn) => {
+      const snap = await txn.get(appVarsRef);
+      let current = 1;
+      if (snap.exists()) {
+        const raw = snap.data()?.orderNo;
+        if (typeof raw === 'number') current = raw;
+        else if (typeof raw === 'string') current = parseInt(raw, 10) || 1;
+      }
+      txn.set(appVarsRef, { orderNo: current + 1 }, { merge: true });
+      return current.toString();
+    });
+  } catch (err) {
+    console.warn('OrderNo counter transaction fallback:', err);
+  }
+
+  const nowDate = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  const payload = {
+    order_id: orderId,
+    orderId,
+    order_no: orderNo,
+    orderNo,
+    user_uid: input.shipperUid,
+    userUid: input.shipperUid,
+    customer_id: input.shipperUid,
+    customerId: input.shipperUid,
+    customer_name: input.shipperName,
+    customerName: input.shipperName,
+    customer_phone: input.shipperPhone,
+    customerPhone: input.shipperPhone,
+    customer_email: input.shipperEmail,
+    customerEmail: input.shipperEmail,
+    broker_id: input.brokerId,
+    brokerId: input.brokerId,
+    broker_name: input.brokerName,
+    brokerName: input.brokerName,
+    pickup_city: input.pickupCity,
+    pickupCity: input.pickupCity,
+    drop_city: input.dropCity,
+    dropCity: input.dropCity,
+    pickup_comp: input.pickupAddress,
+    pickupComp: input.pickupAddress,
+    pickup_address: input.pickupAddress,
+    pickupAddress: input.pickupAddress,
+    drop_comp: input.dropAddress,
+    dropComp: input.dropAddress,
+    drop_address: input.dropAddress,
+    dropAddress: input.dropAddress,
+    pickup_lat: input.pickupLat ?? 0,
+    pickupLat: input.pickupLat ?? 0,
+    pickup_lng: input.pickupLng ?? 0,
+    pickupLng: input.pickupLng ?? 0,
+    drop_lat: input.dropLat ?? 0,
+    dropLat: input.dropLat ?? 0,
+    drop_lng: input.dropLng ?? 0,
+    dropLng: input.dropLng ?? 0,
+    item_type: input.itemType,
+    itemType: input.itemType,
+    vehicle_type: input.vehicleType,
+    vehicleType: input.vehicleType,
+    weight: Number(input.weight),
+    quantity: Number(input.quantity),
+    additional_info: input.additionalInfo || '',
+    additionalInfo: input.additionalInfo || '',
+    status: 'pending',
+    date: nowDate,
+    created_by: input.adminUid,
+    created_by_role: 'admin',
+    created_via: 'admin_panel',
+    admin_created: true,
+    created_at: serverTimestamp(),
+    createdAt: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'User', input.shipperUid, 'Requests', orderId), payload);
+  batch.set(doc(db, 'Orders', orderId), payload);
+  batch.set(doc(db, 'Broker', input.brokerId, 'IncomingRequests', orderId), payload);
+
+  const notifId = `admin_req_${orderId}`;
+  batch.set(doc(db, 'Broker', input.brokerId, 'Notifications', notifId), {
+    id: notifId,
+    title: `New Request #${orderNo}`,
+    body: `${input.pickupCity} -> ${input.dropCity} (${input.vehicleType}, ${input.weight} kg)`,
+    subtitle: `From ${input.shipperName}`,
+    type: 'new_request',
+    order_id: orderId,
+    order_no: orderNo,
+    sender_id: input.shipperUid,
+    sender_name: input.shipperName,
+    recipient_id: input.brokerId,
+    recipient_role: 'Broker',
+    is_read: false,
+    timestamp: serverTimestamp(),
+    created_at: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'User', input.shipperUid, 'Notifications', notifId), {
+    id: notifId,
+    title: `Request #${orderNo} Created`,
+    body: `Sent to ${input.brokerName}: ${input.pickupCity} -> ${input.dropCity}`,
+    subtitle: `${input.vehicleType} • ${input.weight} kg`,
+    type: 'request_created',
+    order_id: orderId,
+    order_no: orderNo,
+    sender_id: input.adminUid,
+    sender_name: 'TruckLink AI Admin',
+    recipient_id: input.shipperUid,
+    recipient_role: 'User',
+    is_read: false,
+    timestamp: serverTimestamp(),
+    created_at: serverTimestamp(),
+  });
+
+  await batch.commit();
+  await addDoc(collection(db, 'AuditLogs'), {
+    adminId: input.adminUid,
+    adminEmail: input.adminEmail,
+    action: 'ADMIN_CREATE_REQUEST',
+    targetCollection: 'Orders',
+    targetId: orderId,
+    timestamp: serverTimestamp(),
+    details: {
+      orderNo,
+      shipperUid: input.shipperUid,
+      brokerId: input.brokerId,
+      pickupCity: input.pickupCity,
+      dropCity: input.dropCity,
+    },
+  });
+
+  return { orderId, orderNo };
+}

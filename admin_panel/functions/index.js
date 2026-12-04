@@ -274,3 +274,79 @@ exports.sendBroadcastNotification = onCall({ enforceAppCheck: false }, async (re
 
   return { success: true, notificationId: notifDocRef.id, totalSent };
 });
+
+
+/**
+ * createShipperAccount
+ * Securely creates a Firebase Auth Shipper/User account (emailVerified: true)
+ * and its corresponding Firestore User/{uid} document without signing out the Admin.
+ */
+exports.createShipperAccount = onCall({ enforceAppCheck: false }, async (request) => {
+  const callerUid = await requireAdmin(request.auth);
+  const callerEmail = request.auth.token.email || '';
+
+  const { name, email, phone, password, generatePassword } = request.data || {};
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+  const trimmedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const trimmedPhone = typeof phone === 'string' ? phone.trim() : '';
+
+  if (!trimmedName || !trimmedEmail || !trimmedPhone) {
+    throw new HttpsError('invalid-argument', 'Full name, email, and phone number are required.');
+  }
+
+  let effectivePassword = typeof password === 'string' ? password : '';
+  let temporaryPassword = null;
+  if (generatePassword || !effectivePassword) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+    effectivePassword = Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    temporaryPassword = effectivePassword;
+  } else if (effectivePassword.length < 8) {
+    throw new HttpsError('invalid-argument', 'Password must be at least 8 characters long.');
+  }
+
+  let userRecord;
+  try {
+    userRecord = await auth.createUser({
+      email: trimmedEmail,
+      password: effectivePassword,
+      displayName: trimmedName,
+      emailVerified: true,
+    });
+  } catch (err) {
+    if (err && err.code === 'auth/email-already-exists') {
+      throw new HttpsError('already-exists', 'An account with this email address already exists.');
+    }
+    throw new HttpsError('internal', err?.message || 'Failed to create Firebase Auth user.');
+  }
+
+  await db.collection('User').doc(userRecord.uid).set({
+    uid: userRecord.uid,
+    user_id: userRecord.uid,
+    name: trimmedName,
+    email: trimmedEmail,
+    phone: trimmedPhone,
+    role: 'User',
+    status: 'active',
+    email_verified: true,
+    admin_created: true,
+    created_by: callerUid,
+    created_at: admin.firestore.FieldValue.serverTimestamp(),
+    updated_at: admin.firestore.FieldValue.serverTimestamp(),
+  }, { merge: true });
+
+  await writeAuditLog(callerUid, callerEmail, 'CREATE_SHIPPER', 'User', userRecord.uid, {
+    name: trimmedName,
+    email: trimmedEmail,
+    admin_created: true,
+  });
+
+  return {
+    success: true,
+    uid: userRecord.uid,
+    role: 'User',
+    email: trimmedEmail,
+    email_verified: true,
+    temporary_password: temporaryPassword,
+    message: `Shipper account created for ${trimmedName} (${trimmedEmail}).`,
+  };
+});

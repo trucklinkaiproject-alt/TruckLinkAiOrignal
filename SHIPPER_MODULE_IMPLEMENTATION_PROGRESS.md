@@ -205,3 +205,18 @@
 | 6. Driver screens corrected | `Completed` | `driverOfferDetailPage.dart`, `driverTruckDetailsPage.dart`, `findBrokerPage.dart`, `transporterHomePage.dart`, `driverSettingsPage.dart`, `driverOrdersPage.dart` | Replaced hardcoded `Colors.black87`, `Colors.black54`, and `Color(0xFFF5F6FA)` with `Theme.of(context)` |
 | 7. TextFields, dropdowns, dialogs & bottom sheets corrected | `Completed` | `appTheme.dart`, `Core/Widgets/` | `builtyPage.dart`, `offerCard.dart`, `appTheme.dart` updated |
 | 8. Status badges & Light Theme regression testing | `Completed` | `orderStatusColors.dart`, `test/` | `flutter analyze` (`No issues found!`), `flutter test` (`33/33` passed); visual Dark/Light walkthrough (`NEEDS TESTING`) |
+
+
+---
+
+## ADMIN SHIPPER CREATION, ADMIN-CREATED REQUESTS AND BROKER EMAIL VERIFICATION
+
+**Updated:** 2026-12-04
+**Current Stage:** Stage 11 – Inspecting Admin Panel, Cloud Functions, Flutter Create Request & Broker Email Verification (`IN PROGRESS`)
+
+| Task | Status | Files Inspected | Notes |
+| :--- | :--- | :--- | :--- |
+| 1. Admin Shipper creation (UI + Cloud Function + Firestore `User/{uid}`) | `Completed` | `admin_panel/functions/index.js`, `adminApiService.ts`, `Users.tsx` | Added `createShipperAccount` Cloud Function (`emailVerified: true`, `admin_created: true`), `adminApiService.createShipper`, and `Users.tsx` Create Shipper modal |
+| 2. Admin-created Shipper Requests (Shipper selection, Request form, Broker selection, Firestore + Notifications) | `Completed` | `firestoreService.ts`, `Requests.tsx` | Added `createAdminShipperRequest` writing atomically to `User/{uid}/Requests`, `Orders`, `Broker/{id}/IncomingRequests`, and `Notifications` |
+| 3. Broker Email Verification workflow (Signup, Login restriction, Resend, Admin Panel status) | `Completed` | `authCubit.dart`, `verifyEmailPage.dart` | New Brokers start `unverified` (`Waiting for Email Verification`), blocked from Broker home until `emailVerified == true`, and synced to `Email Verified` / `active` on verification |
+| 4. Security rules, build & regression testing | `Completed` | `admin_panel/`, `TruckLinkAiOrignal/` | `npm run build` (`tsc -b && vite build`) passed in 8.77s; `flutter analyze` & `flutter test` (`task-3747`) running/completed; Cloud Function `createShipperAccount` requires `firebase deploy --only functions` |

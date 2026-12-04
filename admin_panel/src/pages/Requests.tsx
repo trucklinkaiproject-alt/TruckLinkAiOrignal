@@ -7,7 +7,10 @@ import {
   subscribeBrokers,
   subscribeDrivers,
   subscribeOrderDriverOffers,
+  createAdminShipperRequest,
 } from '../services/firestoreService';
+import { CANONICAL_VEHICLE_TYPES } from '../services/adminApiService';
+import { useAuth } from '../context/AuthContext';
 import {
   UserRequest,
   UserProfile,
@@ -40,6 +43,7 @@ import {
   Radio,
   MapPin,
   FileCheck,
+  Plus,
 } from 'lucide-react';
 
 export const Requests: React.FC = () => {
@@ -56,6 +60,125 @@ export const Requests: React.FC = () => {
   const [selectedDriverFilter, setSelectedDriverFilter] = useState<string>('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   const [selectedCargoFilter, setSelectedCargoFilter] = useState<string>('all');
+
+  const { currentUser, adminProfile } = useAuth();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [shipperSearch, setShipperSearch] = useState('');
+  const [selectedShipperId, setSelectedShipperId] = useState('');
+  const [brokerSearch, setBrokerSearch] = useState('');
+  const [selectedBrokerId, setSelectedBrokerId] = useState('');
+  const [pickupCity, setPickupCity] = useState('');
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [pickupLat, setPickupLat] = useState('');
+  const [pickupLng, setPickupLng] = useState('');
+  const [dropCity, setDropCity] = useState('');
+  const [dropAddress, setDropAddress] = useState('');
+  const [dropLat, setDropLat] = useState('');
+  const [dropLng, setDropLng] = useState('');
+  const [itemType, setItemType] = useState('General Cargo');
+  const [vehicleType, setVehicleType] = useState<string>(CANONICAL_VEHICLE_TYPES[0]);
+  const [weight, setWeight] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [additionalInfo, setAdditionalInfo] = useState('');
+  const [createLoading, setCreateLoading] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdOrderBanner, setCreatedOrderBanner] = useState<string | null>(null);
+
+  const filteredShippers = useMemo(() => {
+    const q = shipperSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if ((u.status || '').toLowerCase() === 'blocked') return false;
+      if (!q) return true;
+      return (
+        (u.name || u.fullName || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.phone || u.phoneNumber || '').toLowerCase().includes(q) ||
+        u.id.toLowerCase().includes(q)
+      );
+    });
+  }, [users, shipperSearch]);
+
+  const eligibleBrokers = useMemo(() => {
+    const q = brokerSearch.trim().toLowerCase();
+    return brokers.filter((b) => {
+      const st = (b.status || '').toLowerCase();
+      if (st === 'blocked' || st === 'suspended' || st === 'unverified') return false;
+      if ((b as any).email_verified === false) return false;
+      if (!q) return true;
+      return (
+        (b.name || b.broker_name || '').toLowerCase().includes(q) ||
+        (b.company_name || '').toLowerCase().includes(q) ||
+        (b.city || '').toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q)
+      );
+    });
+  }, [brokers, brokerSearch]);
+
+  const handleCreateAdminRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateError(null);
+    const shipper = users.find((u) => u.id === selectedShipperId);
+    const broker = brokers.find((b) => b.id === selectedBrokerId);
+    if (!shipper) {
+      setCreateError('Please select a Shipper.');
+      return;
+    }
+    if (!broker) {
+      setCreateError('Please select an eligible Broker.');
+      return;
+    }
+    if (!pickupCity.trim() || !pickupAddress.trim() || !dropCity.trim() || !dropAddress.trim()) {
+      setCreateError('Pickup and Drop-off city and complete address are required.');
+      return;
+    }
+    const numWeight = Number(weight);
+    const numQty = Number(quantity);
+    if (!numWeight || numWeight <= 0 || !numQty || numQty <= 0) {
+      setCreateError('Weight and quantity must both be greater than 0.');
+      return;
+    }
+    if (!window.confirm(`Create request for ${shipper.name || shipper.email} and send to ${broker.name || broker.broker_name}?`)) {
+      return;
+    }
+    setCreateLoading(true);
+    try {
+      const res = await createAdminShipperRequest({
+        shipperUid: shipper.id,
+        shipperName: shipper.name || shipper.fullName || 'Shipper',
+        shipperEmail: shipper.email || '',
+        shipperPhone: shipper.phone || shipper.phoneNumber || '',
+        brokerId: broker.id,
+        brokerName: broker.name || broker.broker_name || 'Broker',
+        pickupCity: pickupCity.trim(),
+        pickupAddress: pickupAddress.trim(),
+        pickupLat: parseFloat(pickupLat) || 0,
+        pickupLng: parseFloat(pickupLng) || 0,
+        dropCity: dropCity.trim(),
+        dropAddress: dropAddress.trim(),
+        dropLat: parseFloat(dropLat) || 0,
+        dropLng: parseFloat(dropLng) || 0,
+        itemType: itemType.trim() || 'General Cargo',
+        vehicleType,
+        weight: numWeight,
+        quantity: numQty,
+        additionalInfo: additionalInfo.trim(),
+        adminUid: currentUser?.uid || adminProfile?.uid || 'admin',
+        adminEmail: currentUser?.email || adminProfile?.email || 'admin@trucklink.ai',
+      });
+      setCreatedOrderBanner(`Order #${res.orderNo} (${res.orderId}) created for ${shipper.name || shipper.email} and sent to ${broker.name || broker.broker_name}.`);
+      setIsCreateOpen(false);
+      setPickupCity('');
+      setPickupAddress('');
+      setDropCity('');
+      setDropAddress('');
+      setWeight('');
+      setAdditionalInfo('');
+    } catch (err: any) {
+      setCreateError(err?.message || 'Failed to create request.');
+    } finally {
+      setCreateLoading(false);
+    }
+  };
 
   // Sorting & Pagination
   const [sortField, setSortField] = useState<string>('numericOrderNo');
@@ -509,6 +632,16 @@ export const Requests: React.FC = () => {
               Total Live Records: <strong className="text-white font-mono">{requests.length}</strong>
             </span>
           </div>
+          <button
+            onClick={() => {
+              setCreateError(null);
+              setIsCreateOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-xl transition-colors shadow-lg shadow-sky-900/30"
+          >
+            <Plus className="w-4 h-4" />
+            Create Request
+          </button>
           {isAnyFilterActive && (
             <button
               onClick={handleClearFilters}
@@ -1772,6 +1905,216 @@ export const Requests: React.FC = () => {
             </div>
           );
         })()}
+      </Modal>
+
+      {/* Admin Create Shipper Request Modal */}
+      <Modal
+        isOpen={isCreateOpen}
+        onClose={() => !createLoading && setIsCreateOpen(false)}
+        title="Create Shipper Request (Admin)"
+        maxWidth="2xl"
+      >
+        <form onSubmit={handleCreateAdminRequest} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+          {createError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+              {createError}
+            </div>
+          )}
+
+          {/* Step 1: Select Shipper */}
+          <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400">1. Select Shipper</h4>
+            <input
+              type="text"
+              value={shipperSearch}
+              onChange={(e) => setShipperSearch(e.target.value)}
+              placeholder="Search shipper by name, email, phone, or UID..."
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
+            />
+            <select
+              value={selectedShipperId}
+              onChange={(e) => setSelectedShipperId(e.target.value)}
+              className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
+              required
+            >
+              <option value="">-- Select Shipper ({filteredShippers.length} available) --</option>
+              {filteredShippers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name || u.fullName || 'Shipper'} • {u.email} • {u.phone || u.phoneNumber || 'No Phone'} ({u.id.slice(0, 8)}...)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Step 2: Pickup & Drop-off */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400">2A. Pickup Information</h4>
+              <input
+                type="text"
+                value={pickupCity}
+                onChange={(e) => setPickupCity(e.target.value)}
+                placeholder="Pickup City *"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                required
+              />
+              <input
+                type="text"
+                value={pickupAddress}
+                onChange={(e) => setPickupAddress(e.target.value)}
+                placeholder="Complete Pickup Address *"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                required
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  step="any"
+                  value={pickupLat}
+                  onChange={(e) => setPickupLat(e.target.value)}
+                  placeholder="Lat (optional)"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                />
+                <input
+                  type="number"
+                  step="any"
+                  value={pickupLng}
+                  onChange={(e) => setPickupLng(e.target.value)}
+                  placeholder="Lng (optional)"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-rose-400">2B. Drop-off Information</h4>
+              <input
+                type="text"
+                value={dropCity}
+                onChange={(e) => setDropCity(e.target.value)}
+                placeholder="Drop-off City *"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                required
+              />
+              <input
+                type="text"
+                value={dropAddress}
+                onChange={(e) => setDropAddress(e.target.value)}
+                placeholder="Complete Drop-off Address *"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                required
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  step="any"
+                  value={dropLat}
+                  onChange={(e) => setDropLat(e.target.value)}
+                  placeholder="Lat (optional)"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                />
+                <input
+                  type="number"
+                  step="any"
+                  value={dropLng}
+                  onChange={(e) => setDropLng(e.target.value)}
+                  placeholder="Lng (optional)"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Step 2C: Cargo */}
+          <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">2C. Cargo & Vehicle</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                value={itemType}
+                onChange={(e) => setItemType(e.target.value)}
+                placeholder="Item / Cargo Type *"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                required
+              />
+              <select
+                value={vehicleType}
+                onChange={(e) => setVehicleType(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+              >
+                {CANONICAL_VEHICLE_TYPES.map((vt) => (
+                  <option key={vt} value={vt}>{vt}</option>
+                ))}
+              </select>
+              <input
+                type="number"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+                placeholder="Weight (kg) *"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                required
+              />
+              <input
+                type="number"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="Quantity *"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+                required
+              />
+            </div>
+            <textarea
+              value={additionalInfo}
+              onChange={(e) => setAdditionalInfo(e.target.value)}
+              placeholder="Additional instructions (optional)"
+              rows={2}
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+            />
+          </div>
+
+          {/* Step 3: Select Eligible Broker */}
+          <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-purple-400">3. Select Eligible Broker</h4>
+            <input
+              type="text"
+              value={brokerSearch}
+              onChange={(e) => setBrokerSearch(e.target.value)}
+              placeholder="Search eligible broker by name, company, or city..."
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+            />
+            <select
+              value={selectedBrokerId}
+              onChange={(e) => setSelectedBrokerId(e.target.value)}
+              className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
+              required
+            >
+              <option value="">-- Select Eligible Broker ({eligibleBrokers.length} available) --</option>
+              {eligibleBrokers.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name || b.broker_name || 'Broker'} • {b.company_name || 'Independent'} • {b.city || 'N/A'} ({b.status || 'active'})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(false)}
+              disabled={createLoading}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createLoading}
+              className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-colors"
+            >
+              {createLoading ? 'Creating Request...' : 'Create & Send Request'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

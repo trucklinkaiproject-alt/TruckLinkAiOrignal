@@ -1,4 +1,5 @@
-import { auth } from './firebase';
+import { httpsCallable } from 'firebase/functions';
+import { auth, functions } from './firebase';
 
 const DEFAULT_ADMIN_API_URL = 'https://trucklink-ai-recommendations.onrender.com';
 
@@ -78,10 +79,18 @@ export interface ResetPasswordPayload {
   generate_reset_link?: boolean;
 }
 
+export interface CreateShipperPayload {
+  name: string;
+  email: string;
+  phone: string;
+  password?: string;
+  generate_password: boolean;
+}
+
 export interface AdminAccountCreatedResult {
   success: boolean;
   uid: string;
-  role: 'Broker' | 'Driver';
+  role: 'Broker' | 'Driver' | 'User';
   email: string;
   email_verified: boolean;
   temporary_password?: string | null;
@@ -214,4 +223,25 @@ export const adminApiService = {
     adminFetch<AdminActionResult>(`/admin/users/${encodeURIComponent(uid)}/auth-status`, {
       method: 'GET',
     }),
+
+  createShipper: async (payload: CreateShipperPayload): Promise<AdminAccountCreatedResult> => {
+    const fn = httpsCallable<
+      {
+        name: string;
+        email: string;
+        phone: string;
+        password?: string;
+        generatePassword: boolean;
+      },
+      AdminAccountCreatedResult
+    >(functions, 'createShipperAccount');
+    const res = await fn({
+      name: payload.name,
+      email: payload.email,
+      phone: payload.phone,
+      password: payload.password,
+      generatePassword: payload.generate_password,
+    });
+    return res.data;
+  },
 };

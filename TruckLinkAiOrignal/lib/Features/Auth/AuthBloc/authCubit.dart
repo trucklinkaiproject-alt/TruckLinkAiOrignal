@@ -110,6 +110,9 @@ class AuthCubit extends Cubit<AuthState> {
         // These are maintained automatically by the system — never manually edited.
         userData.addAll({
           'broker_id': userCredential.user!.uid,
+          'email_verified': false,
+          'verification_status': 'Waiting for Email Verification',
+          'status': 'unverified',
           'broker_rating': 0.0,
           'acceptance_rate': 0.0,
           'completion_rate': 0.0,
@@ -165,7 +168,13 @@ class AuthCubit extends Cubit<AuthState> {
       await user.reload();
       final refreshedUser = _auth.currentUser;
       if (refreshedUser != null && !refreshedUser.emailVerified) {
-        await _auth.signOut();
+        if (role == 'Broker') {
+          emit(AuthFailure(
+            "Your email is not verified yet. Please verify your email to access your Broker account.",
+          ));
+        } else {
+          await _auth.signOut();
+        }
         emit(AuthEmailNotVerified(email));
         return;
       }
@@ -185,10 +194,33 @@ class AuthCubit extends Cubit<AuthState> {
       // 1.6: Check blocked status
       final roleData = roleDoc.data() ?? {};
       final status = (roleData['status'] ?? '').toString().toLowerCase();
-      if (status == 'blocked') {
+      if (status == 'blocked' || status == 'suspended') {
         await _auth.signOut();
         emit(AuthFailure("Your account has been suspended. Please contact support."));
         return;
+      }
+
+      // Sync genuine Firebase Auth emailVerified status to Broker profile
+      if (role == 'Broker' && refreshedUser != null && refreshedUser.emailVerified) {
+        final bool needsSync = roleData['email_verified'] != true ||
+            status == 'unverified' ||
+            status == 'waiting_for_email_verification' ||
+            status.isEmpty;
+        if (needsSync) {
+          final Map<String, dynamic> syncData = {
+            'email_verified': true,
+            'verification_status': 'Email Verified',
+          };
+          if (status == 'unverified' ||
+              status == 'waiting_for_email_verification' ||
+              status.isEmpty) {
+            syncData['status'] = 'active';
+          }
+          await firebaseFirestore
+              .collection('Broker')
+              .doc(user.uid)
+              .set(syncData, SetOptions(merge: true));
+        }
       }
 
       selectedRole = role;
