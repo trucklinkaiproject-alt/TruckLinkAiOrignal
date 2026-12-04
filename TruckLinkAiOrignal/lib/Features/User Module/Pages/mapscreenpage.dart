@@ -560,10 +560,10 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                               Expanded(
                                 child: TextField(
                                   controller: searchController,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w600,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                   decoration: InputDecoration(
                                     hintText: "Search college, hospital, road, POI...",
@@ -656,10 +656,10 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                                 item.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               subtitle: Text(
@@ -815,10 +815,10 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                                 addressTitle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               const SizedBox(height: 3),
@@ -966,7 +966,7 @@ class _RoundIconButton extends StatelessWidget {
             ),
           ],
         ),
-        child: Icon(icon, color: Colors.black87, size: 21),
+        child: Icon(icon, color: Theme.of(context).colorScheme.onSurface, size: 21),
       ),
     );
   }

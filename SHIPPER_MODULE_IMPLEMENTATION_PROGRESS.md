@@ -186,3 +186,22 @@
 | 4. Global Status Colors (`OrderStatusColors`) across Shipper, Broker & Driver | `Completed` | `orderStatusColors.dart`, `ordercontainer.dart` | Created `OrderStatusColors` (Completed=Green, Pending/Waiting=Amber, Accepted/Offer Sent=Blue, In Transit=Purple, Cancelled/Rejected=Red) for Light & Dark Mode; wired into shared `OrderContainer` |
 | 5. Driver Live Map – Show Driver's own live GPS marker | `Completed` | `orderTrackingPage.dart`, `driverOfferDetailPage.dart` | Added `order_id` snake_case lookup and scoped `BlocBuilder<DriverLocationCubit, DriverLocationState>` around `PolylineLayer` & `MarkerLayer` so Driver's distinct blue truck marker renders & updates without full-page rebuilds |
 | 6. Testing & Verification | `Completed` | `driverBrokerModule_test.dart` | `flutter analyze` (`No issues found!`), `flutter test` (`33/33` passed); interactive multi-role device tests (`NEEDS TESTING`) |
+
+
+---
+
+## GLOBAL DARK THEME TEXT VISIBILITY AND COLOR CONTRAST FIX
+
+**Updated:** 2026-12-04
+**Current Stage:** Stage 10 – Auditing & Fixing Dark Theme Text Visibility & Contrast Across Shipper, Broker, and Driver Modules (`IN PROGRESS`)
+
+| Task | Status | Files Inspected | Notes |
+| :--- | :--- | :--- | :--- |
+| 1. Theme architecture inspected (`appTheme.dart`, `themeCubit.dart`) | `Completed` | `appTheme.dart`, `themeCubit.dart` | Inspected `ThemeData`, `ColorScheme`, `InputDecorationTheme`, `ThemeCubit` |
+| 2. Hardcoded dark text/surface colors identified | `Completed` | `lib/` | Scanned `User Module`, `Broker Module`, `Driver Module`, `Core/Widgets` |
+| 3. Centralized theme colors updated | `Completed` | `appTheme.dart` | Added `textTheme` (`#F1F5F9`), `iconTheme`, `listTileTheme`, and `popupMenuTheme` to `AppTheme.darkTheme` |
+| 4. Shipper screens corrected | `Completed` | `shipperOrderDetailPage.dart`, `brokerDetailpage.dart`, `orderTrackingPage.dart`, `brokerselectionpage.dart`, `userChatInboxPage.dart`, `shipperalertpage.dart`, `shipperhomePage.dart`, `shipperorderpage.dart`, `createorderpage.dart`, `mapscreenpage.dart`, `brokerListPage.dart`, `brokerchatpage.dart`, `aiRecommendationCard.dart` | Replaced hardcoded `Colors.black87`, `Colors.black54`, and `Color(0xFFF5F6FA)` with `Theme.of(context)` |
+| 5. Broker screens corrected | `Completed` | `Broker Module` | Already updated in Stage 7–8 |
+| 6. Driver screens corrected | `Completed` | `driverOfferDetailPage.dart`, `driverTruckDetailsPage.dart`, `findBrokerPage.dart`, `transporterHomePage.dart`, `driverSettingsPage.dart`, `driverOrdersPage.dart` | Replaced hardcoded `Colors.black87`, `Colors.black54`, and `Color(0xFFF5F6FA)` with `Theme.of(context)` |
+| 7. TextFields, dropdowns, dialogs & bottom sheets corrected | `Completed` | `appTheme.dart`, `Core/Widgets/` | `builtyPage.dart`, `offerCard.dart`, `appTheme.dart` updated |
+| 8. Status badges & Light Theme regression testing | `Completed` | `orderStatusColors.dart`, `test/` | `flutter analyze` (`No issues found!`), `flutter test` (`33/33` passed); visual Dark/Light walkthrough (`NEEDS TESTING`) |

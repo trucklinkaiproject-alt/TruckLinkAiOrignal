@@ -21,7 +21,7 @@ class DriverOfferDetailPage extends StatelessWidget {
     final String currentDriverUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: StreamBuilder<DocumentSnapshot>(
           stream: (currentDriverUid.isNotEmpty && orderId.isNotEmpty)
@@ -109,10 +109,10 @@ class DriverOfferDetailPage extends StatelessWidget {
                                   children: [
                                     Text(
                                       "Order #$orderNo",
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w800,
-                                        color: Colors.black87,
+                                        color: Theme.of(context).colorScheme.onSurface,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
@@ -226,10 +226,10 @@ class DriverOfferDetailPage extends StatelessWidget {
                               children: [
                                 Text(
                                   brokerName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -299,10 +299,10 @@ class DriverOfferDetailPage extends StatelessWidget {
                                     Expanded(
                                       child: Text(
                                         "Pickup: $pickupCity ${pickupComp.isNotEmpty ? '($pickupComp)' : ''}",
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
-                                          color: Colors.black87,
+                                          color: Theme.of(context).colorScheme.onSurface,
                                         ),
                                       ),
                                     ),
@@ -322,10 +322,10 @@ class DriverOfferDetailPage extends StatelessWidget {
                                     Expanded(
                                       child: Text(
                                         "Drop: $dropCity ${dropComp.isNotEmpty ? '($dropComp)' : ''}",
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
-                                          color: Colors.black87,
+                                          color: Theme.of(context).colorScheme.onSurface,
                                         ),
                                       ),
                                     ),
@@ -594,18 +594,20 @@ class DriverOfferDetailPage extends StatelessWidget {
   }
 
   Widget _infoRow(String label, String value) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-        ),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.black87),
-        ),
-      ],
+    return Builder(
+      builder: (context) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+          ),
+          Text(
+            value,
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface),
+          ),
+        ],
+      ),
     );
   }
 
@@ -652,10 +654,10 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w800,
-        color: Colors.black87,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }

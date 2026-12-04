@@ -163,7 +163,7 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
           icon: Icon(Icons.refresh_rounded, color: theme.colorScheme.onSurface),
           onPressed: _loadDriverOffers,
         ),
-        const SizedBox(width: 4),
+        SizedBox(width: 4),
       ],
     );
   }
@@ -316,13 +316,13 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
               size: 48,
               color: Colors.red.shade300,
             ),
-            const SizedBox(height: 12),
-            const Text(
+            SizedBox(height: 12),
+            Text(
               "Couldn't load driver orders",
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 15,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),
@@ -385,13 +385,13 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
                       color: Appcolors.tertiaryGreen,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   Text(
                     "No $category orders",
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),

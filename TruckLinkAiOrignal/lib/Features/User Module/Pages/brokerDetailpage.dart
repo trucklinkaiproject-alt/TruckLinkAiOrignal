@@ -571,14 +571,14 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                         Row(
                           children: [
                             BackArrowButton(onTap: () => Navigator.pop(context)),
-                            const SizedBox(width: 14),
+                            SizedBox(width: 14),
                             Expanded(
                               child: Text(
                                 brokerName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 19,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -692,15 +692,15 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                     size: 20,
                                   ),
                                 ),
-                                const SizedBox(width: 14),
+                                SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
+                                      Text(
                                         "Chat with Broker",
                                         style: TextStyle(
-                                          color: Colors.black87,
+                                          color: Theme.of(context).colorScheme.onSurface,
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w700,
                                         ),
@@ -899,10 +899,10 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w800,
-        color: Colors.black87,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }
@@ -950,13 +950,13 @@ class _DetailRow extends StatelessWidget {
                     color: Colors.grey[500],
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
                   "$value",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ],
@@ -1002,8 +1002,8 @@ class _ReviewCard extends StatelessWidget {
             children: [
               Text(
                 name,
-                style: const TextStyle(
-                  color: Colors.black87,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),

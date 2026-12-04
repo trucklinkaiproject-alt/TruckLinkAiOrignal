@@ -174,12 +174,12 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   "Filtering Online Brokers with:",
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
-                                    color: Colors.black54,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                                 Text(
@@ -255,20 +255,20 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       "AI Recommender Running...",
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
-                                        color: Colors.black87,
+                                        color: Theme.of(context).colorScheme.onSurface,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
+                                    SizedBox(height: 2),
                                     Text(
                                       aiState.message,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11,
-                                        color: Colors.black54,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                   ],
@@ -298,13 +298,13 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                     size: 16,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                const Text(
+                                SizedBox(width: 8),
+                                Text(
                                   "Top AI Broker Matches",
                                   style: TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const Spacer(),
@@ -365,12 +365,12 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       "No suitable broker available for the selected vehicle type.",
                                       style: TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w800,
-                                        color: Colors.black87,
+                                        color: Theme.of(context).colorScheme.onSurface,
                                       ),
                                     ),
                                     const SizedBox(height: 4),
@@ -401,12 +401,12 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.info_outline, color: Colors.orange, size: 18),
-                              const SizedBox(width: 10),
+                              Icon(Icons.info_outline, color: Colors.orange, size: 18),
+                              SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   aiState.error,
-                                  style: const TextStyle(fontSize: 11.5, color: Colors.black87),
+                                  style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface),
                                 ),
                               ),
                               if (aiState.canRetry) ...[
@@ -436,14 +436,14 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                         );
                       }
 
-                      return const SizedBox.shrink();
+                      return SizedBox.shrink();
                     },
                   ),
 
-                  const Text(
+                  Text(
                     "All Eligible Online Brokers",
                     style: TextStyle(
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
                     ),
@@ -509,14 +509,14 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                   size: 32,
                                 ),
                               ),
-                              const SizedBox(height: 16),
-                              const Text(
+                              SizedBox(height: 16),
+                              Text(
                                 "No suitable broker available for the selected vehicle type.",
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               const SizedBox(height: 8),

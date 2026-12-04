@@ -108,13 +108,13 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
-                const Text(
+                SizedBox(height: 18),
+                Text(
                   "Broker Details & Reputation",
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -152,17 +152,17 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   brokerName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -182,21 +182,21 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                       const Divider(height: 1),
                       const SizedBox(height: 12),
                       _sheetInfoRow(Icons.email_outlined, "Email", brokerEmail),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       _sheetInfoRow(Icons.phone_outlined, "Phone", brokerPhone),
                     ],
                   ),
                 ),
 
-                const SizedBox(height: 16),
+                SizedBox(height: 16),
 
                 // Dynamic Broker Reputation Section
-                const Text(
+                Text(
                   "Reputation & Feedback",
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -216,13 +216,13 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                             Row(
                               children: [
                                 Icon(Icons.star_rounded, size: 28, color: Colors.amber[700]),
-                                const SizedBox(width: 6),
+                                SizedBox(width: 6),
                                 Text(
                                   overallRating.toStringAsFixed(1),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -373,7 +373,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
     return Row(
       children: [
         Icon(icon, size: 16, color: Colors.grey[600]),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         Text(
           "$label: ",
           style: TextStyle(
@@ -385,9 +385,9 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: Colors.black87,
+              color: Theme.of(context).colorScheme.onSurface,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -405,7 +405,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -447,8 +447,8 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                       child: Row(
                         children: [
                           BackArrowButton(onTap: () => Navigator.pop(context)),
-                          const SizedBox(width: 14),
-                          const Expanded(
+                          SizedBox(width: 14),
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -457,7 +457,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                                   style: TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 SizedBox(height: 2),
@@ -652,17 +652,17 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             brokerName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w800,
-                              color: Colors.black87,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                           if (brokerEmail.isNotEmpty) ...[

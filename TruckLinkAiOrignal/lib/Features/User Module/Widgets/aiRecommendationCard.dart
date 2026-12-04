@@ -157,10 +157,10 @@ class AiRecommendationCard extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   recommendation.brokerName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -187,10 +187,10 @@ class AiRecommendationCard extends StatelessWidget {
                               const SizedBox(width: 3),
                               Text(
                                 recommendation.brokerRating.toStringAsFixed(1),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               if (recommendation.totalReviews > 0) ...[
@@ -246,10 +246,10 @@ class AiRecommendationCard extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 "${recommendation.nearestDriverDistanceKm.toStringAsFixed(1)} km to driver",
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -277,10 +277,10 @@ class AiRecommendationCard extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 "${recommendation.activeDriversCount} ${recommendation.requiredVehicleType} active",
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

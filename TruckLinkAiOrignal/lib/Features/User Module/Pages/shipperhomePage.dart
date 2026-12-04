@@ -491,7 +491,7 @@ class _HeroActionCard extends StatelessWidget {
             Text(
               title1,
               style: TextStyle(
-                color: filled ? Colors.white : Colors.black87,
+                color: filled ? Colors.white : Theme.of(context).colorScheme.onSurface,
                 fontSize: 15.5,
                 fontWeight: FontWeight.w800,
               ),

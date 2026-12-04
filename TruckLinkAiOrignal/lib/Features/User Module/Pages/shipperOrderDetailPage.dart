@@ -180,12 +180,12 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         children: [
                           BackArrowButton(onTap: () => Navigator.pop(context)),
                           const Spacer(),
-                          const Text(
+                          Text(
                             "Request Details",
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
-                              color: Colors.black87,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                           const Spacer(),
@@ -206,9 +206,9 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                   ),
                                 ],
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.notifications_none_rounded,
-                                color: Colors.black87,
+                                color: Theme.of(context).colorScheme.onSurface,
                                 size: 20,
                               ),
                             ),
@@ -227,10 +227,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               children: [
                                 Text(
                                   requestId,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 21,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -407,10 +407,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                             children: [
                                               Text(
                                                 brokerRealName,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 16,
                                                   fontWeight: FontWeight.w800,
-                                                  color: Colors.black87,
+                                                  color: Theme.of(context).colorScheme.onSurface,
                                                 ),
                                               ),
                                               const SizedBox(height: 2),
@@ -525,10 +525,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                         children: [
                                           Text(
                                             userName,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 15.5,
                                               fontWeight: FontWeight.w800,
-                                              color: Colors.black87,
+                                              color: Theme.of(context).colorScheme.onSurface,
                                             ),
                                           ),
                                           const SizedBox(height: 2),
@@ -579,10 +579,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                           children: [
                                             Text(
                                               driverName.isNotEmpty ? driverName : 'Driver',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 15.5,
                                                 fontWeight: FontWeight.w800,
-                                                color: Colors.black87,
+                                                color: Theme.of(context).colorScheme.onSurface,
                                               ),
                                             ),
                                             const SizedBox(height: 2),
@@ -618,10 +618,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         iconColor: Appcolors.primaryBlue,
                         child: Text(
                           "$pickup  ➜  $drop",
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -638,10 +638,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                           children: [
                             Text(
                               itemType,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.black87,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -777,10 +777,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                   children: [
                                     Text(
                                       "Builty No. $builtyNumber",
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14.5,
                                         fontWeight: FontWeight.w800,
-                                        color: Colors.black87,
+                                        color: Theme.of(context).colorScheme.onSurface,
                                       ),
                                     ),
                                     const SizedBox(height: 3),
@@ -917,15 +917,15 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        const SizedBox(height: 2),
+                                        SizedBox(height: 2),
                                         Text(
                                           orderDetails["delivery_duration_seconds"] != null
                                               ? _formatDuration((orderDetails["delivery_duration_seconds"] as num).toInt())
                                               : "Delivered successfully",
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w800,
-                                            color: Colors.black87,
+                                            color: Theme.of(context).colorScheme.onSurface,
                                           ),
                                         ),
                                       ],
@@ -1096,13 +1096,13 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
+                  SizedBox(height: 16),
+                  Text(
                     "Rate & Review Your Experience",
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -1323,10 +1323,10 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w800,
-        color: Colors.black87,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }
@@ -1380,15 +1380,17 @@ class _InfoCard extends StatelessWidget {
 }
 
 Widget _miniDetail(String label, String value) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-      const SizedBox(height: 2),
-      Text(
-        value,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.black87),
-      ),
-    ],
+  return Builder(
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[500])),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface),
+        ),
+      ],
+    ),
   );
 }

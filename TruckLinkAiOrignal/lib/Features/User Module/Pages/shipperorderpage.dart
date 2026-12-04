@@ -207,13 +207,13 @@ class _ShipperOrderPageState extends State<ShipperOrderPage>
               size: 48,
               color: Colors.red.shade300,
             ),
-            const SizedBox(height: 12),
-            const Text(
+            SizedBox(height: 12),
+            Text(
               "Couldn't load your orders",
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 15,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),
@@ -270,7 +270,7 @@ class _ShipperOrderPageState extends State<ShipperOrderPage>
                       color: Colors.blue.shade300,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   Text(
                     currentLabel == "All"
                         ? "No orders yet"

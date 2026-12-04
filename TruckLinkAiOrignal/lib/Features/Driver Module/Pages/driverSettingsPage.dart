@@ -22,37 +22,39 @@ class DriverSettingsPage extends StatelessWidget {
     bool isDestructive = false,
     VoidCallback? onTap,
   }) {
-    return ListTile(
-      onTap: onTap,
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: isDestructive ? const Color(0xFFFEE2E2) : Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(8),
+    return Builder(
+      builder: (context) => ListTile(
+        onTap: onTap,
+        leading: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: isDestructive ? const Color(0xFFFEE2E2) : Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            color: isDestructive ? const Color(0xFFEF4444) : Theme.of(context).colorScheme.onSurface,
+            size: 20,
+          ),
         ),
-        child: Icon(
-          icon,
-          color: isDestructive ? const Color(0xFFEF4444) : Colors.black87,
-          size: 20,
+        title: Text(
+          title,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+            color: isDestructive ? const Color(0xFFEF4444) : Theme.of(context).colorScheme.onSurface,
+          ),
         ),
+        subtitle: subtitle != null
+            ? Text(
+                subtitle,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              )
+            : null,
+        trailing: isDestructive
+            ? null
+            : const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
       ),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
-          color: isDestructive ? const Color(0xFFEF4444) : Colors.black87,
-        ),
-      ),
-      subtitle: subtitle != null
-          ? Text(
-              subtitle,
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-            )
-          : null,
-      trailing: isDestructive
-          ? null
-          : const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
     );
   }
 
@@ -105,10 +107,10 @@ class DriverSettingsPage extends StatelessWidget {
                         const SizedBox(height: 16),
                         Text(
                           driver.name.isNotEmpty ? driver.name : "Driver",
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 4),

@@ -154,8 +154,8 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
     final String currentUserId = _auth.currentUser?.uid ?? '';
 
     if (currentUserId.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF5F6FA),
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
           child: Center(
             child: Text(
@@ -189,14 +189,14 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                   child: Row(
                     children: [
                       BackArrowButton(onTap: () => Navigator.pop(context)),
-                      const SizedBox(width: 14),
-                      const Expanded(
+                      SizedBox(width: 14),
+                      Expanded(
                         child: Text(
                           "Messages & Inquiries",
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -744,7 +744,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: hasUnread ? FontWeight.w800 : FontWeight.w700,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -787,7 +787,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: hasUnread ? FontWeight.w700 : FontWeight.normal,
-                      color: hasUnread ? Colors.black87 : Colors.grey[600],
+                      color: hasUnread ? Theme.of(context).colorScheme.onSurface : Colors.grey[600],
                     ),
                   ),
                 ],
@@ -855,14 +855,14 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
               ),
               child: Icon(icon, color: Appcolors.primaryBlue, size: 34),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: 18),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),

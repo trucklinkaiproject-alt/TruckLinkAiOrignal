@@ -82,6 +82,20 @@ class AppTheme {
       scaffoldBackgroundColor: scaffoldDark,
       cardColor: surfaceDark,
       dividerColor: const Color(0xFF334155),
+      iconTheme: const IconThemeData(color: Color(0xFFF1F5F9)),
+      textTheme: ThemeData.dark().textTheme.apply(
+            fontFamily: 'Poppins',
+            bodyColor: const Color(0xFFF1F5F9),
+            displayColor: const Color(0xFFF1F5F9),
+          ),
+      listTileTheme: const ListTileThemeData(
+        textColor: Color(0xFFF1F5F9),
+        iconColor: Color(0xFF94A3B8),
+      ),
+      popupMenuTheme: const PopupMenuThemeData(
+        color: surfaceDark,
+        textStyle: TextStyle(color: Color(0xFFF1F5F9)),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Color(0xFF1E293B),
         foregroundColor: Color(0xFFF1F5F9),

@@ -70,7 +70,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
     final String currentDriverUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       floatingActionButton: StreamBuilder<QuerySnapshot>(
         stream: _chatStream ?? const Stream.empty(),
         builder: (context, chatSnap) {
@@ -316,8 +316,8 @@ class _TransporterHomePageState extends State<TransporterHomePage>
                                             ? "Hello, ${driver.name} !"
                                             : "Hello, Driver !",
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.black87,
+                                        style: TextStyle(
+                                          color: Theme.of(context).colorScheme.onSurface,
                                           fontSize: 16,
                                           fontWeight: FontWeight.w800,
                                         ),
@@ -440,12 +440,12 @@ class _TransporterHomePageState extends State<TransporterHomePage>
                               ),
                               SizedBox(height: isMobile ? 20 : 26),
 
-                              const Text(
+                              Text(
                                 "Broker Network Status",
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               const SizedBox(height: 10),
@@ -622,10 +622,10 @@ class _ActiveRideCard extends StatelessWidget {
                 children: [
                   Text(
                     "Active Ride #$orderNo",
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -678,15 +678,15 @@ class _ActiveRideCard extends StatelessWidget {
           // -------- Route Details --------
           Row(
             children: [
-              const Icon(Icons.circle, size: 12, color: Appcolors.tertiaryGreen),
-              const SizedBox(width: 8),
+              Icon(Icons.circle, size: 12, color: Appcolors.tertiaryGreen),
+              SizedBox(width: 8),
               Expanded(
                 child: Text(
                   "Pickup: $pickupCity ${pickupComp.isNotEmpty ? '($pickupComp)' : ''}",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -701,15 +701,15 @@ class _ActiveRideCard extends StatelessWidget {
           ),
           Row(
             children: [
-              const Icon(Icons.location_on, size: 14, color: Colors.redAccent),
-              const SizedBox(width: 8),
+              Icon(Icons.location_on, size: 14, color: Colors.redAccent),
+              SizedBox(width: 8),
               Expanded(
                 child: Text(
                   "Drop: $dropCity ${dropComp.isNotEmpty ? '($dropComp)' : ''}",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -966,23 +966,25 @@ class _ActiveRideCard extends StatelessWidget {
   }
 
   Widget _infoChip(IconData icon, String title, String val, {Color? color}) {
-    return Column(
-      children: [
-        Icon(icon, size: 17, color: color ?? Colors.grey[700]),
-        const SizedBox(height: 3),
-        Text(
-          title,
-          style: TextStyle(fontSize: 10.5, color: Colors.grey[500]),
-        ),
-        Text(
-          val,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: color ?? Colors.black87,
+    return Builder(
+      builder: (context) => Column(
+        children: [
+          Icon(icon, size: 17, color: color ?? Colors.grey[700]),
+          const SizedBox(height: 3),
+          Text(
+            title,
+            style: TextStyle(fontSize: 10.5, color: Colors.grey[500]),
           ),
-        ),
-      ],
+          Text(
+            val,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: color ?? Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1009,12 +1011,12 @@ class _IncomingRequestsSection extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               "Incoming Shipment Requests",
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             if (incomingList.isNotEmpty)
@@ -1130,10 +1132,10 @@ class _IncomingOfferCard extends StatelessWidget {
             children: [
               Text(
                 "Order #$orderNo",
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: Colors.black87,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               Text(
@@ -1302,10 +1304,10 @@ class _DriverProfileCard extends StatelessWidget {
                   children: [
                     Text(
                       driver.name.isNotEmpty ? driver.name : "Driver",
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w800,
-                        color: Colors.black87,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1376,15 +1378,15 @@ class _DriverProfileCard extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.place_outlined, size: 15, color: Appcolors.primaryBlue),
-                          const SizedBox(width: 6),
+                          Icon(Icons.place_outlined, size: 15, color: Appcolors.primaryBlue),
+                          SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               address,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Colors.black87,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                           ),
@@ -1489,23 +1491,25 @@ class _DriverProfileCard extends StatelessWidget {
   }
 
   Widget _detailItem(String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value.isNotEmpty ? value : "N/A",
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: Colors.black87,
+    return Builder(
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
           ),
-        ),
-      ],
+          const SizedBox(height: 2),
+          Text(
+            value.isNotEmpty ? value : "N/A",
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1555,14 +1559,14 @@ class _NoBrokerStateWidget extends StatelessWidget {
                   size: 22,
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
               Expanded(
                 child: Text(
                   isTruckDetailsComplete ? "No Connected Broker" : "Complete Your Truck Details",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -1656,10 +1660,10 @@ class _RequestPendingStateWidget extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: 14),
           Text(
             brokerName != null && brokerName!.isNotEmpty ? brokerName! : "Broker ($brokerId)",
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.black87),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1715,10 +1719,10 @@ class _RequestRejectedStateWidget extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: 14),
           Text(
             brokerName != null && brokerName!.isNotEmpty ? brokerName! : "Broker",
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.black87),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface),
           ),
           const SizedBox(height: 14),
           SizedBox(
@@ -1795,10 +1799,10 @@ class _ConnectedBrokerStateWidget extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: 14),
           Text(
             brokerName != null && brokerName!.isNotEmpty ? brokerName! : "Broker ($brokerId)",
-            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Colors.black87),
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface),
           ),
           const SizedBox(height: 4),
           Text(

@@ -96,10 +96,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                               children: [
                                 Text(
                                   "Live Order Tracking",
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -379,13 +379,13 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                           shape: BoxShape.circle,
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
+                                      SizedBox(width: 6),
                                       Text(
                                         hasDriverGps ? "Live GPS Active" : "Waiting for Driver Signal",
                                         style: TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
-                                          color: hasDriverGps ? Colors.black87 : Colors.grey[700],
+                                          color: hasDriverGps ? Theme.of(context).colorScheme.onSurface : Colors.grey[700],
                                         ),
                                       ),
                                     ],
@@ -422,10 +422,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                             shape: BoxShape.circle,
                                           ),
                                         ),
-                                        const SizedBox(width: 4),
-                                        const Text(
+                                        SizedBox(width: 4),
+                                        Text(
                                           "Pickup",
-                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.black87),
+                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
                                         ),
                                       ],
                                     ),
@@ -441,10 +441,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                             shape: BoxShape.circle,
                                           ),
                                         ),
-                                        const SizedBox(width: 4),
-                                        const Text(
+                                        SizedBox(width: 4),
+                                        Text(
                                           "Drop-off",
-                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.black87),
+                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
                                         ),
                                       ],
                                     ),
@@ -461,10 +461,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                               shape: BoxShape.circle,
                                             ),
                                           ),
-                                          const SizedBox(width: 4),
-                                          const Text(
+                                          SizedBox(width: 4),
+                                          Text(
                                             "Driver",
-                                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.black87),
+                                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
                                           ),
                                         ],
                                       ),
@@ -516,10 +516,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                 children: [
                                   Text(
                                     driverName,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
-                                      color: Colors.black87,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -545,15 +545,15 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                         ),
                       ),
 
-                      const SizedBox(height: 22),
+                      SizedBox(height: 22),
 
                       // -------- Shipment Progress Timeline --------
-                      const Text(
+                      Text(
                         "Shipment Progress",
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: Colors.black87,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -686,7 +686,7 @@ class _TimelineTile extends StatelessWidget {
                       color: highlight
                           ? activeColor
                           : isCompleted
-                              ? Colors.black87
+                              ? Theme.of(context).colorScheme.onSurface
                               : Colors.grey[500],
                     ),
                   ),

@@ -75,13 +75,13 @@ class _ShipperAlertPageState extends State<ShipperAlertPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
+        title: Text(
           "Clear all notifications?",
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
         ),
-        content: const Text(
+        content: Text(
           "This will permanently remove all your notifications.",
-          style: TextStyle(fontSize: 13.5, color: Colors.black87),
+          style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface),
         ),
         actions: [
           TextButton(
@@ -493,7 +493,7 @@ class _EmptyState extends StatelessWidget {
                 color: Appcolors.primaryBlue,
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: 18),
             Text(
               "You're all caught up",
               style: TextStyle(
@@ -502,7 +502,7 @@ class _EmptyState extends StatelessWidget {
                 color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Text(
               message ?? "No notifications right now. We'll let you know when something new comes in.",
               textAlign: TextAlign.center,

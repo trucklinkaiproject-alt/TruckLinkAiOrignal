@@ -65,7 +65,7 @@ class BuiltyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -122,13 +122,13 @@ class BuiltyPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         // -------- Title --------
-                        const Text(
+                        Text(
                           "Builty / Consignment Note",
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -970,7 +970,7 @@ class _RoundIconButton extends StatelessWidget {
         ),
         child: Icon(
           icon,
-          color: filled ? Colors.white : Colors.black87,
+          color: filled ? Colors.white : Theme.of(context).colorScheme.onSurface,
           size: 20,
         ),
       ),
@@ -1010,7 +1010,7 @@ class _FieldRow extends StatelessWidget {
             style: TextStyle(
               fontSize: highlight ? 16 : 14,
               fontWeight: FontWeight.w800,
-              color: highlight ? Appcolors.tertiaryGreen : Colors.black87,
+              color: highlight ? Appcolors.tertiaryGreen : Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),

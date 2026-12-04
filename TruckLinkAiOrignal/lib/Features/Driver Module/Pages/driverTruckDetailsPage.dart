@@ -181,7 +181,7 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF5F6FA),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -222,21 +222,21 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                             BackArrowButton(onTap: () => Navigator.pop(context))
                           else
                             IconButton(
-                              icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+                              icon: Icon(Icons.logout_rounded, color: Colors.redAccent),
                               tooltip: "Log Out",
                               onPressed: _handleLogout,
                             ),
-                          const SizedBox(width: 14),
+                          SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   widget.isFirstLogin ? "Vehicle Setup" : "Truck / Vehicle Details",
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -289,8 +289,8 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                                   size: 22,
                                 ),
                               ),
-                              const SizedBox(width: 14),
-                              const Expanded(
+                              SizedBox(width: 14),
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -299,7 +299,7 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w800,
-                                        color: Colors.black87,
+                                        color: Theme.of(context).colorScheme.onSurface,
                                       ),
                                     ),
                                     SizedBox(height: 2),
@@ -307,7 +307,7 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                                       "Your account is created and linked to your broker. Please provide your truck details below.",
                                       style: TextStyle(
                                         fontSize: 12.5,
-                                        color: Colors.black54,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                                         height: 1.35,
                                       ),
                                     ),
@@ -317,16 +317,16 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        SizedBox(height: 20),
                       ],
 
                       // -------- Assigned Broker (Read-Only) --------
-                      const Text(
+                      Text(
                         "Assigned Broker",
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Colors.black87,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -355,17 +355,17 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                                 size: 20,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     displayBrokerName,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
-                                      color: Colors.black87,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -411,15 +411,15 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                         ),
                       ),
 
-                      const SizedBox(height: 20),
+                      SizedBox(height: 20),
 
                       // -------- Vehicle Type Field --------
-                      const Text(
+                      Text(
                         "Vehicle Type",
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Colors.black87,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -486,15 +486,15 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                         },
                       ),
 
-                      const SizedBox(height: 20),
+                      SizedBox(height: 20),
 
                       // -------- Vehicle Number Field --------
-                      const Text(
+                      Text(
                         "Vehicle / Truck Number",
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Colors.black87,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 8),

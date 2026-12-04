@@ -155,10 +155,10 @@ class _OfferCardState extends State<OfferCard> {
                             children: [
                               Text(
                                 displayName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.black87,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -570,10 +570,10 @@ class _OfferCardState extends State<OfferCard> {
 //                               brokerName,
 //                               overflow: TextOverflow.ellipsis,
 //                               maxLines: 1,
-//                               style: const TextStyle(
+//                               style: TextStyle(
 //                                 fontWeight: FontWeight.w700,
 //                                 fontSize: 16.5,
-//                                 color: Colors.black87,
+//                                 color: Theme.of(context).colorScheme.onSurface,
 //                                 letterSpacing: -0.2,
 //                               ),
 //                             ),
@@ -684,10 +684,10 @@ class _OfferCardState extends State<OfferCard> {
 //                         const Spacer(),
 //                         Text(
 //                           eta,
-//                           style: const TextStyle(
+//                           style: TextStyle(
 //                             fontSize: 13.5,
 //                             fontWeight: FontWeight.w700,
-//                             color: Colors.black87,
+//                             color: Theme.of(context).colorScheme.onSurface,
 //                           ),
 //                         ),
 //                       ],
