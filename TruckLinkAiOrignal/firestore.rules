@@ -220,7 +220,11 @@ service cloud.firestore {
     // ─── Driver collection ──────────────────────────────────────────────
     match /Driver/{driverId} {
       allow read:   if isAuthenticated(); // Brokers need to read driver profiles
-      allow create: if isOwner(driverId) || isAdmin();
+      allow create: if isOwner(driverId)
+        || (isAuthenticated()
+            && request.resource.data.created_by_broker_id == request.auth.uid
+            && request.resource.data.broker_id == request.auth.uid)
+        || isAdmin();
       allow update: if isOwner(driverId)
         || (isAuthenticated()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['broker_id', 'brokerId', 'broker_name', 'updated_at']))

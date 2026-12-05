@@ -236,3 +236,5 @@
 | 3. Driver profile, ReceivedOffers, DriverOffers & location sync | `Completed` | Allowed Driver own trip-counter updates and Broker `broker_id`/`brokerId`/`broker_name` link updates on `Driver/{driverId}`, plus Broker read/update on `ReceivedOffers` |
 | 4. Orders, Notifications, Chats, Reviews & AppData | `Completed` | Added `'accepted_offer_id' in request.resource.data` & `'rejected_offer_id' in request.resource.data` guards on `Orders/{orderId}` update; fixed `Driver/{driverId}/Reviews` invalid `chatId` rule |
 | 5. Deploy rules & verify | `Completed` | `firebase deploy --only firestore:rules --project trucklink-ai-orignal` compiled and released cleanly |
+
+- **Broker → Drivers → Add Driver (`PERMISSION_DENIED`)**: `Completed` — `_AddDriverSheet` in `brokerDriverNetworkPage.dart` creates `Driver/{newDriverUid}` while authenticated as the Broker (`brokerId`). Updated `Driver/{driverId}` `allow create` in `firestore.rules` to permit `created_by_broker_id == request.auth.uid && broker_id == request.auth.uid`, and deployed to `trucklink-ai-orignal`. Live UI test in Broker → Drivers → Add Driver (`NEEDS TESTING` on device/Chrome).
