@@ -221,53 +221,7 @@ export const Analytics: React.FC = () => {
       </div>
 
       {/* Main Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Monthly Shipments & Revenue Trend */}
-        <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-6 backdrop-blur-xl shadow-xl">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-base font-bold text-white">Platform Throughput & Velocity</h3>
-              <p className="text-xs text-slate-400">Shipment volume and GMV across recent months</p>
-            </div>
-            <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
-              Live Stream
-            </span>
-          </div>
-
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={monthlyTimelineData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="month" stroke="#64748b" fontSize={12} />
-                <YAxis stroke="#64748b" fontSize={12} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '0.75rem',
-                    color: '#f8fafc',
-                  }}
-                />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="shipments"
-                  stroke="#0284c7"
-                  strokeWidth={3}
-                  name="Shipments Placed"
-                />
-                <Line
-                  type="monotone"
-                  dataKey="gmv"
-                  stroke="#10b981"
-                  strokeWidth={3}
-                  name="GMV (x1000 PKR)"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
+      <div className="grid grid-cols-1 gap-6">
         {/* Major Freight Corridors */}
         <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-6 backdrop-blur-xl shadow-xl">
           <div className="flex items-center justify-between mb-4">

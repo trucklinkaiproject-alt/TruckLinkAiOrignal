@@ -23,6 +23,7 @@ from api.schemas import (
     UpdateBrokerRequest,
     CreateDriverRequest,
     UpdateDriverRequest,
+    CreateShipperRequest,
     ResetPasswordRequest,
     AdminAccountCreatedResponse,
     AdminActionResponse,
@@ -869,6 +870,94 @@ def delete_driver_account(
         success=True,
         uid=driver_id,
         message="Driver account deleted. Historical trip and review records preserved.",
+    )
+
+
+@router.post("/shippers", response_model=AdminAccountCreatedResponse, status_code=status.HTTP_201_CREATED)
+def create_shipper_account(
+    req: CreateShipperRequest,
+    admin_ctx: Dict[str, Any] = Depends(verify_admin_token),
+):
+    """Creates an Admin-managed User (Shipper) account with emailVerified=True."""
+    db = _get_db()
+
+    if req.generate_password or not req.password:
+        chosen_password = _generate_secure_password()
+        temp_pwd: Optional[str] = chosen_password
+    else:
+        chosen_password = req.password
+        temp_pwd = None
+
+    try:
+        fb_auth.get_user_by_email(req.email)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"An account with email '{req.email}' already exists in Firebase Authentication.",
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+
+    try:
+        user_record = fb_auth.create_user(
+            email=req.email,
+            password=chosen_password,
+            display_name=req.name.strip(),
+            email_verified=req.auto_verify_email,
+            disabled=False,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to create Firebase Auth user: {str(e)}",
+        )
+
+    uid = user_record.uid
+    user_doc = {
+        "uid": uid,
+        "user_id": uid,
+        "name": req.name.strip(),
+        "email": req.email,
+        "phone": req.phone.strip(),
+        "role": "User",
+        "status": "active",
+        "email_verified": bool(req.auto_verify_email),
+        "admin_created": True,
+        "created_by": admin_ctx.get("uid", ""),
+        "created_at": fb_firestore.SERVER_TIMESTAMP,
+        "updated_at": fb_firestore.SERVER_TIMESTAMP,
+    }
+
+    try:
+        db.collection("User").document(uid).set(user_doc, merge=True)
+    except Exception as e:
+        try:
+            fb_auth.delete_user(uid)
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to write Firestore User document: {str(e)}",
+        )
+
+    _write_audit_log(
+        db,
+        admin_ctx,
+        "CREATE_USER",
+        "User",
+        uid,
+        {"name": req.name.strip(), "email": req.email, "admin_created": True},
+    )
+
+    return AdminAccountCreatedResponse(
+        success=True,
+        uid=uid,
+        role="User",
+        email=req.email,
+        email_verified=bool(req.auto_verify_email),
+        temporary_password=temp_pwd,
+        message=f"User account created for {req.name.strip()} ({req.email}).",
     )
 
 

@@ -478,7 +478,7 @@ export const Dashboard: React.FC = () => {
                         {req.requestId || req.id}
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-medium text-white">{req.userName || 'Verified Shipper'}</div>
+                        <div className="font-medium text-white">{req.userName || 'Verified User'}</div>
                         <div className="text-[10px] font-mono text-slate-500">{req.userUid || '—'}</div>
                       </td>
                       <td className="py-3 px-3">
@@ -571,7 +571,7 @@ export const Dashboard: React.FC = () => {
                   <thead className="text-slate-500 uppercase tracking-wider border-b border-slate-800">
                     <tr>
                       <th className="py-2.5 px-3">Request ID</th>
-                      <th className="py-2.5 px-3">Shipper</th>
+                      <th className="py-2.5 px-3">User</th>
                       <th className="py-2.5 px-3">Route</th>
                       <th className="py-2.5 px-3">Vehicle</th>
                       <th className="py-2.5 px-3">Status</th>
@@ -729,7 +729,7 @@ export const Dashboard: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
                   <p className="text-[10px] uppercase text-slate-500 font-bold">Customer</p>
-                  <p className="font-semibold text-white mt-1">{selectedOrder.userName || 'Verified Shipper'}</p>
+                  <p className="font-semibold text-white mt-1">{selectedOrder.userName || 'Verified User'}</p>
                   <p className="font-mono text-[10px] text-slate-400 truncate">{selectedOrder.userUid || '—'}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">

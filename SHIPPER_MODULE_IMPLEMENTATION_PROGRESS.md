@@ -238,3 +238,21 @@
 | 5. Deploy rules & verify | `Completed` | `firebase deploy --only firestore:rules --project trucklink-ai-orignal` compiled and released cleanly |
 
 - **Broker → Drivers → Add Driver (`PERMISSION_DENIED`)**: `Completed` — `_AddDriverSheet` in `brokerDriverNetworkPage.dart` creates `Driver/{newDriverUid}` while authenticated as the Broker (`brokerId`). Updated `Driver/{driverId}` `allow create` in `firestore.rules` to permit `created_by_broker_id == request.auth.uid && broker_id == request.auth.uid`, and deployed to `trucklink-ai-orignal`. Live UI test in Broker → Drivers → Add Driver (`NEEDS TESTING` on device/Chrome).
+
+
+---
+
+## ADMIN PANEL USER MANAGEMENT, DRIVER STATUS, REQUEST CREATION AND MESSAGING IMPROVEMENTS
+
+**Updated:** 2026-12-06
+**Current Stage:** Stage 13 – Inspecting & Implementing Admin Panel Fixes (`IN PROGRESS`)
+
+| Task | Status | Notes |
+| :--- | :--- | :--- |
+| 1. Fix New User Creation Error (`internal [0]`) | `Completed` | Root cause: `createShipperAccount` Cloud Function was not deployed (`No functions found` on `trucklink-ai-orignal`). Added `POST /admin/shippers` (`CreateShipperRequest`) to `ml/api/admin_routes.py` + `schemas.py` and switched `adminApiService.createShipper` to `/admin/shippers` |
+| 2. Replace "Shipper" with "User" terminology in Admin Panel UI | `Completed` | Updated visible labels across `Dashboard.tsx`, `Users.tsx`, `Requests.tsx` while preserving Firestore collection names (`User`) and internal fields |
+| 3. Dashboard / Analytics – Remove Platform Throughput & Velocity container | `Completed` | Removed `Platform Throughput & Velocity` card in `Analytics.tsx` and kept `Recent Orders` in `Dashboard.tsx` |
+| 4. Drivers – Accurate Driver Status in Driver Details | `Completed` | Implemented 3-tier status in `Drivers.tsx`: `Waiting for Email Verification` (priority) → `Waiting for Broker Assignment` → `Online` / `Offline` |
+| 5. New Request – Replace Cargo text input with Item Type dropdown | `Completed` | Replaced text input in `Requests.tsx` with `<select>` dropdown (`Furniture`, `Plastic`, `Glass`, `Iron`, `Machinery`, `Other`) |
+| 6. Admin Messages – Group conversations by unique participant pair / chat ID | `Completed` | Updated `Messages.tsx` to group `chats/` docs by sorted participant UID pair (`pairKey`), track `chatIds[]`, and merge/sort real-time messages chronologically on the right |
+| 7. Build & Verification | `Completed` | `admin_panel` `npm run build` (`tsc -b && vite build`) passed in 2.59s; `ml/` `python -m pytest -q` passed (`19/19`); live UI E2E verification on Vercel/Render (`NEEDS TESTING` after deploy) |

@@ -95,7 +95,7 @@ export const Users: React.FC = () => {
       setShipperPhone('');
       setShipperPassword('');
     } catch (err: any) {
-      setCreateError(err?.message || 'Failed to create Shipper account.');
+      setCreateError(err?.message || 'Failed to create User account.');
     } finally {
       setActionLoading(false);
     }
@@ -181,7 +181,7 @@ export const Users: React.FC = () => {
             className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-colors shadow-lg shadow-sky-900/30"
           >
             <Plus className="w-4 h-4" />
-            Create Shipper
+            Create User
           </button>
         </div>
       </div>
@@ -373,11 +373,11 @@ export const Users: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Create Shipper Modal */}
+      {/* Create User Modal */}
       <Modal
         isOpen={isCreateOpen}
         onClose={() => !actionLoading && setIsCreateOpen(false)}
-        title="Create Shipper Account"
+        title="Create User Account"
         maxWidth="lg"
       >
         <form onSubmit={handleCreateShipper} className="space-y-4">
@@ -403,7 +403,7 @@ export const Users: React.FC = () => {
               type="email"
               value={shipperEmail}
               onChange={(e) => setShipperEmail(e.target.value)}
-              placeholder="e.g. shipper@company.com"
+              placeholder="e.g. user@company.com"
               className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-sky-500"
               required
             />
@@ -442,7 +442,7 @@ export const Users: React.FC = () => {
             </div>
           )}
           <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-[11px] text-sky-300">
-            Admin-created Shippers are marked email-verified immediately and can log in without email verification.
+            Admin-created Users are marked email-verified immediately and can log in without email verification.
           </div>
           <div className="flex items-center justify-end gap-3 pt-2">
             <button
@@ -458,7 +458,7 @@ export const Users: React.FC = () => {
               disabled={actionLoading}
               className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-colors"
             >
-              {actionLoading ? 'Creating...' : 'Create Shipper'}
+              {actionLoading ? 'Creating...' : 'Create User'}
             </button>
           </div>
         </form>

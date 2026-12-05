@@ -75,7 +75,7 @@ export const Requests: React.FC = () => {
   const [dropAddress, setDropAddress] = useState('');
   const [dropLat, setDropLat] = useState('');
   const [dropLng, setDropLng] = useState('');
-  const [itemType, setItemType] = useState('General Cargo');
+  const [itemType, setItemType] = useState('Furniture');
   const [vehicleType, setVehicleType] = useState<string>(CANONICAL_VEHICLE_TYPES[0]);
   const [weight, setWeight] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -120,7 +120,7 @@ export const Requests: React.FC = () => {
     const shipper = users.find((u) => u.id === selectedShipperId);
     const broker = brokers.find((b) => b.id === selectedBrokerId);
     if (!shipper) {
-      setCreateError('Please select a Shipper.');
+      setCreateError('Please select a User.');
       return;
     }
     if (!broker) {
@@ -569,9 +569,9 @@ export const Requests: React.FC = () => {
     if (hadBrokerQuote && !wasDealAccepted) {
       return {
         isRejected: true,
-        actor: 'User (Shipper)',
-        actorDetail: activeReq.userName || 'Shipper',
-        description: 'User (Shipper) declined the freight quote offered by the freight broker.',
+        actor: 'User',
+        actorDetail: activeReq.userName || 'User',
+        description: 'User declined the freight quote offered by the freight broker.',
         reason: activeReq.rejection_reason || null,
       };
     }
@@ -686,7 +686,7 @@ export const Requests: React.FC = () => {
           {/* User Filter (Shipper) */}
           <div>
             <label className="block text-[10px] uppercase font-semibold text-slate-400 mb-1">
-              User (Shipper)
+              User
             </label>
             <select
               value={selectedUserFilter}
@@ -830,7 +830,7 @@ export const Requests: React.FC = () => {
                   className="px-5 py-4 cursor-pointer hover:text-white transition-colors"
                 >
                   <div className="flex items-center gap-1">
-                    <span>Shipper / User</span>
+                    <span>User</span>
                     <ArrowUpDown className="w-3 h-3 opacity-60" />
                   </div>
                 </th>
@@ -977,7 +977,7 @@ export const Requests: React.FC = () => {
                           </div>
                           <div>
                             <p className="font-semibold text-slate-100">
-                              {r.userName || 'Shipper'}
+                              {r.userName || 'User'}
                             </p>
                             <p className="text-[10px] text-slate-500 font-mono">
                               {r.userPhone ||
@@ -1295,7 +1295,7 @@ export const Requests: React.FC = () => {
               {selectedReq.additionalInfo && (
                 <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800/80 text-slate-300">
                   <span className="text-slate-500 font-semibold uppercase text-[10px] block mb-0.5">
-                    Shipper Additional Instructions:
+                    User Additional Instructions:
                   </span>
                   <p className="text-xs leading-relaxed">{selectedReq.additionalInfo}</p>
                 </div>
@@ -1308,15 +1308,15 @@ export const Requests: React.FC = () => {
             <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-3">
               <div className="flex items-center gap-2 text-sky-400 font-bold uppercase tracking-wider text-[11px]">
                 <User className="w-4 h-4" />
-                <span>Section 2 — User Information & Shipper Action</span>
+                <span>Section 2 — User Information & Action</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
                   <span className="text-slate-500 font-semibold uppercase text-[10px]">
-                    Shipper Name
+                    User Name
                   </span>
                   <p className="text-white font-bold text-sm mt-0.5">
-                    {selectedReq.userName || 'Shipper'}
+                    {selectedReq.userName || 'User'}
                   </p>
                 </div>
 
@@ -1907,11 +1907,11 @@ export const Requests: React.FC = () => {
         })()}
       </Modal>
 
-      {/* Admin Create Shipper Request Modal */}
+      {/* Admin Create User Request Modal */}
       <Modal
         isOpen={isCreateOpen}
         onClose={() => !createLoading && setIsCreateOpen(false)}
-        title="Create Shipper Request (Admin)"
+        title="Create User Request (Admin)"
         maxWidth="2xl"
       >
         <form onSubmit={handleCreateAdminRequest} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
@@ -1921,14 +1921,14 @@ export const Requests: React.FC = () => {
             </div>
           )}
 
-          {/* Step 1: Select Shipper */}
+          {/* Step 1: Select User */}
           <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400">1. Select Shipper</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400">1. Select User</h4>
             <input
               type="text"
               value={shipperSearch}
               onChange={(e) => setShipperSearch(e.target.value)}
-              placeholder="Search shipper by name, email, phone, or UID..."
+              placeholder="Search user by name, email, phone, or UID..."
               className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
             />
             <select
@@ -1937,10 +1937,10 @@ export const Requests: React.FC = () => {
               className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
               required
             >
-              <option value="">-- Select Shipper ({filteredShippers.length} available) --</option>
+              <option value="">-- Select User ({filteredShippers.length} available) --</option>
               {filteredShippers.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.name || u.fullName || 'Shipper'} • {u.email} • {u.phone || u.phoneNumber || 'No Phone'} ({u.id.slice(0, 8)}...)
+                  {u.name || u.fullName || 'User'} • {u.email} • {u.phone || u.phoneNumber || 'No Phone'} ({u.id.slice(0, 8)}...)
                 </option>
               ))}
             </select>
@@ -2029,14 +2029,16 @@ export const Requests: React.FC = () => {
           <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
             <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">2C. Cargo & Vehicle</h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              <input
-                type="text"
+              <select
                 value={itemType}
                 onChange={(e) => setItemType(e.target.value)}
-                placeholder="Item / Cargo Type *"
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white"
                 required
-              />
+              >
+                {['Furniture', 'Plastic', 'Glass', 'Iron', 'Machinery', 'Other'].map((it) => (
+                  <option key={it} value={it}>{it}</option>
+                ))}
+              </select>
               <select
                 value={vehicleType}
                 onChange={(e) => setVehicleType(e.target.value)}

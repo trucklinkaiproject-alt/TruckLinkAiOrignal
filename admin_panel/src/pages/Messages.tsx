@@ -40,6 +40,7 @@ interface EnrichedChatThread extends ChatThread {
   participantB?: ResolvedParticipant;
   category: 'user-broker' | 'broker-driver' | 'user-driver' | 'other';
   displayTitle: string;
+  chatIds: string[];
 }
 
 export const Messages: React.FC = () => {
@@ -130,9 +131,19 @@ export const Messages: React.FC = () => {
     return { uid, name: `User (${uid.substring(0, 6)})`, role: 'User' };
   };
 
-  // 3. Enrich and categorize threads
+  // 3. Enrich, categorize, and GROUP threads by unique participant pair
   const enrichedThreads: EnrichedChatThread[] = React.useMemo(() => {
-    return rawThreads.map((thread) => {
+    const getMs = (ts: any): number => {
+      if (!ts) return 0;
+      if (typeof ts.toMillis === 'function') return ts.toMillis();
+      if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+      const d = new Date(ts).getTime();
+      return isNaN(d) ? 0 : d;
+    };
+
+    const groupedMap = new Map<string, EnrichedChatThread>();
+
+    for (const thread of rawThreads) {
       let p1Uid = '';
       let p2Uid = '';
 
@@ -142,7 +153,6 @@ export const Messages: React.FC = () => {
       } else if (Array.isArray(thread.participants) && thread.participants.length === 1) {
         p1Uid = thread.participants[0];
       } else {
-        // Parse deterministic ID e.g. chat_user123_broker456
         const parts = thread.id.split('_');
         if (parts.length >= 3) {
           p1Uid = parts[1];
@@ -150,14 +160,12 @@ export const Messages: React.FC = () => {
         }
       }
 
-      // Explicit role fallbacks from doc
       const role1 = thread.participantRoles?.[p1Uid] || (thread as any)[`role_${p1Uid}`];
       const role2 = thread.participantRoles?.[p2Uid] || (thread as any)[`role_${p2Uid}`];
 
       const pA = p1Uid ? resolveParticipant(p1Uid, role1) : undefined;
       const pB = p2Uid ? resolveParticipant(p2Uid, role2) : undefined;
 
-      // Determine category based on roles
       let category: 'user-broker' | 'broker-driver' | 'user-driver' | 'other' = 'other';
       if (pA && pB) {
         const roles = [pA.role, pB.role];
@@ -177,39 +185,93 @@ export const Messages: React.FC = () => {
       }
 
       const title = pA && pB ? `${pA.name} ↔ ${pB.name}` : `Chat #${thread.id.substring(0, 8)}`;
+      const pairKey =
+        p1Uid && p2Uid ? [p1Uid, p2Uid].sort().join('__') : thread.id;
 
-      return {
-        ...thread,
-        participantA: pA,
-        participantB: pB,
-        category,
-        displayTitle: title,
-      };
-    });
+      const existing = groupedMap.get(pairKey);
+      if (!existing) {
+        groupedMap.set(pairKey, {
+          ...thread,
+          participantA: pA,
+          participantB: pB,
+          category,
+          displayTitle: title,
+          chatIds: [thread.id],
+        });
+      } else {
+        if (!existing.chatIds.includes(thread.id)) {
+          existing.chatIds.push(thread.id);
+        }
+        const existingMs = getMs(existing.lastMessageTime);
+        const currentMs = getMs(thread.lastMessageTime);
+        if (currentMs >= existingMs && (thread.lastMessage || currentMs > existingMs)) {
+          existing.lastMessage = thread.lastMessage || existing.lastMessage;
+          existing.lastMessageTime = thread.lastMessageTime || existing.lastMessageTime;
+        }
+      }
+    }
+
+    return Array.from(groupedMap.values()).sort(
+      (a, b) => getMs(b.lastMessageTime) - getMs(a.lastMessageTime)
+    );
   }, [rawThreads, usersMap, brokersMap, driversMap]);
 
-  // Select initial thread if none selected or if current thread changed
+  // Select initial thread if none selected or keep chatIds synced
   useEffect(() => {
     if (enrichedThreads.length > 0 && !selectedThread) {
       setSelectedThread(enrichedThreads[0]);
+    } else if (selectedThread) {
+      const updated = enrichedThreads.find(
+        (t) =>
+          t.id === selectedThread.id ||
+          t.chatIds.some((cid) => selectedThread.chatIds.includes(cid))
+      );
+      if (updated && updated.chatIds.length !== selectedThread.chatIds.length) {
+        setSelectedThread(updated);
+      }
     }
   }, [enrichedThreads]);
 
-  // 4. Real-time messages subscription for selected thread
+  // 4. Real-time messages subscription across all chat docs for the grouped participant pair
   useEffect(() => {
     if (!selectedThread) return;
 
     setLoadingMessages(true);
-    const unsub = subscribeChatMessages(selectedThread.id, (msgs) => {
-      setMessages(msgs);
-      setLoadingMessages(false);
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
-    });
+    const chatIds =
+      selectedThread.chatIds && selectedThread.chatIds.length > 0
+        ? selectedThread.chatIds
+        : [selectedThread.id];
 
-    return () => unsub();
-  }, [selectedThread?.id]);
+    const msgsByChat: Record<string, ChatMessage[]> = {};
+    const toMs = (m: ChatMessage): number => {
+      const ts: any = m.createdAt || (m as any).timestamp;
+      if (!ts) return 0;
+      if (typeof ts.toMillis === 'function') return ts.toMillis();
+      if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+      const d = new Date(ts).getTime();
+      return isNaN(d) ? 0 : d;
+    };
+
+    const unsubs = chatIds.map((cid) =>
+      subscribeChatMessages(cid, (msgs) => {
+        msgsByChat[cid] = msgs;
+        const mergedMap = new Map<string, ChatMessage>();
+        Object.values(msgsByChat).forEach((list) => {
+          list.forEach((m) => mergedMap.set(m.id, m));
+        });
+        const sorted = Array.from(mergedMap.values()).sort(
+          (a, b) => toMs(a) - toMs(b)
+        );
+        setMessages(sorted);
+        setLoadingMessages(false);
+        setTimeout(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }, 100);
+      })
+    );
+
+    return () => unsubs.forEach((fn) => fn());
+  }, [selectedThread?.id, selectedThread?.chatIds?.join(',')]);
 
   // Category counts
   const countUserBroker = enrichedThreads.filter((t) => t.category === 'user-broker').length;

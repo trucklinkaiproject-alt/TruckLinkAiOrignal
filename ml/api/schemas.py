@@ -217,10 +217,29 @@ class ResetPasswordRequest(BaseModel):
         return _validate_password_value(val)
 
 
+class CreateShipperRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120, description="User full name")
+    email: str = Field(..., description="Authentication email address")
+    phone: str = Field(..., min_length=7, max_length=30, description="Contact phone number")
+    password: Optional[str] = Field(None, description="Initial password (min 8 chars) if not auto-generated")
+    generate_password: bool = Field(default=False, description="Generate a secure temporary password server-side")
+    auto_verify_email: bool = Field(default=True, description="Set Firebase Auth emailVerified=true")
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, val: str) -> str:
+        return _validate_email_value(val)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, val: Optional[str]) -> Optional[str]:
+        return _validate_password_value(val)
+
+
 class AdminAccountCreatedResponse(BaseModel):
     success: bool
     uid: str
-    role: Literal["Broker", "Driver"]
+    role: Literal["Broker", "Driver", "User"]
     email: str
     email_verified: bool
     temporary_password: Optional[str] = Field(

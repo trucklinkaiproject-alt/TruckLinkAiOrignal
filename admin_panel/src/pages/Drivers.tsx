@@ -1020,7 +1020,39 @@ export const Drivers: React.FC = () => {
         title="Driver & Vehicle Profile"
         maxWidth="lg"
       >
-        {selectedDriver && (
+        {selectedDriver && (() => {
+          const isEmailVerified =
+            inspectedAuthStatus?.emailVerified !== undefined &&
+            inspectedAuthStatus?.emailVerified !== null
+              ? inspectedAuthStatus.emailVerified
+              : (selectedDriver as any).email_verified === true;
+          const isLinkedToBroker = Boolean(selectedBrokerId && selectedBrokerId.trim().length > 0);
+          const rawAvail = String(
+            (selectedDriver as any).availability_status ||
+              (selectedDriver as any).availabilityStatus ||
+              ''
+          ).toLowerCase().trim();
+          const isOnline =
+            rawAvail === 'online' ||
+            (rawAvail !== 'offline' && selectedDriver.isAvailable === true);
+
+          let primaryLabel = 'Offline';
+          let primaryVariant: 'success' | 'warning' | 'info' | 'neutral' = 'neutral';
+          if (!isEmailVerified) {
+            primaryLabel = 'Waiting for Email Verification';
+            primaryVariant = 'warning';
+          } else if (!isLinkedToBroker) {
+            primaryLabel = 'Waiting for Broker Assignment';
+            primaryVariant = 'info';
+          } else if (isOnline) {
+            primaryLabel = 'Online';
+            primaryVariant = 'success';
+          } else {
+            primaryLabel = 'Offline';
+            primaryVariant = 'neutral';
+          }
+
+          return (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
               <div className="flex items-center gap-4">
@@ -1034,9 +1066,9 @@ export const Drivers: React.FC = () => {
                   <p className="text-xs font-mono text-cyan-400">
                     Driver ID: {selectedDriver.id}
                   </p>
-                  <div className="mt-1 flex items-center gap-2">
-                    <Badge variant={selectedDriver.isAvailable ? 'success' : 'neutral'}>
-                      {selectedDriver.isAvailable ? 'Ready for Dispatch' : 'Offline / Busy'}
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <Badge variant={primaryVariant}>
+                      {primaryLabel}
                     </Badge>
                     <Badge variant={selectedDriver.status === 'blocked' ? 'danger' : 'info'}>
                       {selectedDriver.status === 'blocked' ? 'Blocked' : 'Active'}
@@ -1137,7 +1169,8 @@ export const Drivers: React.FC = () => {
               </button>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* ─── Delete Confirmation Modal ──────────────────────────────────────── */}
