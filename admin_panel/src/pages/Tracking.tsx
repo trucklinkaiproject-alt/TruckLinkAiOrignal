@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { subscribeDrivers, subscribeOrders } from '../services/firestoreService';
-import { DriverProfile, OrderItem } from '../types/models';
-import { Truck, MapPin, Phone, Clock, Building2, Navigation } from 'lucide-react';
+import { subscribeDrivers, subscribeOrders, subscribeUsers } from '../services/firestoreService';
+import { DriverProfile, OrderItem, UserProfile } from '../types/models';
+import { Truck, MapPin, Phone, Clock, Building2, Navigation, Search, X, User } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
 
 const extractRealDriverCoords = (driver: DriverProfile): { lat: number; lng: number } | null => {
@@ -27,6 +27,33 @@ const extractRealDriverCoords = (driver: DriverProfile): { lat: number; lng: num
     return { lat, lng };
   }
   return null;
+};
+
+const extractRealUserCoords = (user: UserProfile): { lat: number; lng: number } | null => {
+  const u: any = user;
+  const lat = u.currentLocation?.latitude ?? u.latitude ?? u.user_latitude ?? u.lat;
+  const lng = u.currentLocation?.longitude ?? u.longitude ?? u.user_longitude ?? u.lng;
+  if (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    !Number.isNaN(lat) &&
+    !Number.isNaN(lng) &&
+    (Math.abs(lat) > 0.001 || Math.abs(lng) > 0.001)
+  ) {
+    return { lat, lng };
+  }
+  return null;
+};
+
+const buildUserMarkerIcon = () => {
+  return L.divIcon({
+    className: 'custom-user-icon',
+    html: `<div style="background-color: #8b5cf6; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 4px 12px rgba(139,92,246,0.45);">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+    </div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+  });
 };
 
 const parseTimestampMs = (ts: any): number | null => {
@@ -80,10 +107,14 @@ export const Tracking: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersRef = useRef<{ [driverId: string]: L.Marker }>({});
+  const userMarkerRef = useRef<L.Marker | null>(null);
 
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
+  const [users, setUsers] = useState<UserProfile[]>([]);
   const [, setOrders] = useState<OrderItem[]>([]);
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [nowMs, setNowMs] = useState<number>(Date.now());
 
   const driversWithLiveGps = useMemo(
@@ -95,6 +126,66 @@ export const Tracking: React.FC = () => {
     () => drivers.find((d) => d.id === selectedDriverId) || null,
     [drivers, selectedDriverId]
   );
+
+  const selectedUser = useMemo(
+    () => users.find((u) => u.id === selectedUserId) || null,
+    [users, selectedUserId]
+  );
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const matchedUsers = users
+      .filter((u) => {
+        const name = (u.name || u.fullName || '').toLowerCase();
+        return name.includes(q);
+      })
+      .map((u) => {
+        const coords = extractRealUserCoords(u);
+        const rawTs = (u as any).lastLocationUpdate || (u as any).last_location_update || u.updatedAt;
+        const statusStr = coords ? ((u.status || '').toLowerCase() === 'offline' ? 'Offline' : 'Online') : 'Location Unavailable';
+        return {
+          uid: u.id,
+          role: 'User' as const,
+          name: u.name || u.fullName || 'User',
+          phone: u.phone || u.phoneNumber || '',
+          coords,
+          statusLabel: statusStr,
+          lastUpdate: rawTs,
+          rawUser: u,
+        };
+      });
+
+    const matchedDrivers = drivers
+      .filter((d) => {
+        const name = (d.name || d.fullName || (d as any).driver_name || '').toLowerCase();
+        return name.includes(q);
+      })
+      .map((d) => {
+        const coords = extractRealDriverCoords(d);
+        const rawTs = d.lastLocationUpdate || d.last_location_update || d.updatedAt;
+        const statusStr = !coords
+          ? 'Location Unavailable'
+          : d.isAvailable
+          ? 'Online'
+          : d.availabilityStatus === 'on_ride'
+          ? 'Online'
+          : 'Offline';
+        return {
+          uid: d.id,
+          role: 'Driver' as const,
+          name: d.name || d.fullName || (d as any).driver_name || 'Driver',
+          phone: d.phone || '',
+          coords,
+          statusLabel: statusStr,
+          lastUpdate: rawTs,
+          rawDriver: d,
+        };
+      });
+
+    return [...matchedUsers, ...matchedDrivers];
+  }, [searchQuery, users, drivers]);
 
   // Tick every 5s so "last updated X seconds ago" stays accurate live
   useEffect(() => {
@@ -120,10 +211,14 @@ export const Tracking: React.FC = () => {
     };
   }, []);
 
-  // Subscribe to real-time driver updates from Firestore
+  // Subscribe to real-time driver & user updates from Firestore
   useEffect(() => {
     const unsubDrivers = subscribeDrivers((data) => {
       setDrivers(data);
+    });
+
+    const unsubUsers = subscribeUsers((data) => {
+      setUsers(data);
     });
 
     const unsubOrders = subscribeOrders((data) => {
@@ -132,6 +227,7 @@ export const Tracking: React.FC = () => {
 
     return () => {
       unsubDrivers();
+      unsubUsers();
       unsubOrders();
     };
   }, []);
@@ -194,6 +290,11 @@ export const Tracking: React.FC = () => {
   }, [drivers, selectedDriverId, nowMs]);
 
   const handleSelectDriver = (driver: DriverProfile) => {
+    setSelectedUserId(null);
+    if (userMarkerRef.current) {
+      userMarkerRef.current.remove();
+      userMarkerRef.current = null;
+    }
     setSelectedDriverId(driver.id);
     const map = mapInstanceRef.current;
     if (!map) return;
@@ -208,6 +309,53 @@ export const Tracking: React.FC = () => {
       marker.openPopup();
     }
   };
+
+  const handleSelectUser = (user: UserProfile) => {
+    setSelectedDriverId(null);
+    setSelectedUserId(user.id);
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    const coords = extractRealUserCoords(user);
+    if (!coords) {
+      if (userMarkerRef.current) {
+        userMarkerRef.current.remove();
+        userMarkerRef.current = null;
+      }
+      return;
+    }
+
+    const popup = `
+      <div style="font-family: inherit; padding: 4px; color: #0f172a; min-width: 190px;">
+        <h4 style="margin: 0; font-weight: 700; font-size: 13px;">${user.name || user.fullName || 'User'}</h4>
+        <p style="margin: 2px 0 0; font-size: 11px; color: #6d28d9; font-weight: 600;">Role: User</p>
+        <p style="margin: 2px 0 0; font-size: 11px; color: #475569;">Phone: ${user.phone || user.phoneNumber || 'N/A'}</p>
+        <p style="margin: 2px 0 0; font-size: 10px; color: #64748b;">GPS: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</p>
+      </div>
+    `;
+
+    if (userMarkerRef.current) {
+      userMarkerRef.current.setLatLng([coords.lat, coords.lng]);
+      userMarkerRef.current.setPopupContent(popup);
+    } else {
+      userMarkerRef.current = L.marker([coords.lat, coords.lng], {
+        icon: buildUserMarkerIcon(),
+      })
+        .addTo(map)
+        .bindPopup(popup);
+    }
+    map.flyTo([coords.lat, coords.lng], 14, { duration: 1.0 });
+    userMarkerRef.current.openPopup();
+  };
+
+  // Keep selected User marker synced in real-time
+  useEffect(() => {
+    if (!selectedUser) return;
+    const coords = extractRealUserCoords(selectedUser);
+    if (coords && userMarkerRef.current) {
+      userMarkerRef.current.setLatLng([coords.lat, coords.lng]);
+    }
+  }, [selectedUser]);
 
   const handleFitAllDrivers = () => {
     const map = mapInstanceRef.current;
@@ -251,6 +399,137 @@ export const Tracking: React.FC = () => {
         </div>
       </div>
 
+      {/* Search Bar for Users & Drivers */}
+      <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 space-y-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search Users or Drivers by name..."
+            className="w-full pl-10 pr-10 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedUserId(null);
+                if (userMarkerRef.current) {
+                  userMarkerRef.current.remove();
+                  userMarkerRef.current = null;
+                }
+              }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              title="Clear search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {searchQuery.trim().length > 0 && (
+          searchResults.length === 0 ? (
+            <p className="text-xs text-slate-400 py-2 text-center">
+              No matching users or drivers found
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
+              {searchResults.map((item) => {
+                const isSelected =
+                  (item.role === 'Driver' && selectedDriverId === item.uid) ||
+                  (item.role === 'User' && selectedUserId === item.uid);
+                return (
+                  <button
+                    key={`${item.role}_${item.uid}`}
+                    type="button"
+                    onClick={() => {
+                      if (item.role === 'Driver' && 'rawDriver' in item) {
+                        handleSelectDriver(item.rawDriver);
+                      } else if (item.role === 'User' && 'rawUser' in item) {
+                        handleSelectUser(item.rawUser);
+                      }
+                    }}
+                    className={`text-left p-3 rounded-xl border transition-all ${
+                      isSelected
+                        ? 'bg-sky-500/15 border-sky-500/50 shadow-md'
+                        : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white truncate">{item.name}</span>
+                      <Badge variant={item.role === 'Driver' ? 'info' : 'purple'} size="sm">
+                        {item.role}
+                      </Badge>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1 truncate">
+                        <Phone className="w-3 h-3 text-slate-500 shrink-0" />
+                        {item.phone || 'No phone'}
+                      </span>
+                      <Badge
+                        variant={
+                          item.statusLabel === 'Online'
+                            ? 'success'
+                            : item.statusLabel === 'Offline'
+                            ? 'neutral'
+                            : 'warning'
+                        }
+                        size="sm"
+                      >
+                        {item.statusLabel}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 text-[10px] text-slate-500 flex items-center gap-1">
+                      <Clock className="w-2.5 h-2.5" />
+                      <span>{formatLastUpdate(item.lastUpdate, nowMs)}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )
+        )}
+      </div>
+
+      {/* Selected User Live Telemetry Strip */}
+      {selectedUser && (() => {
+        const uCoords = extractRealUserCoords(selectedUser);
+        return (
+          <div className="rounded-2xl bg-slate-900/80 border border-purple-500/30 p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-500/15 text-purple-400">
+                <User className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-bold text-white">
+                    {selectedUser.name || selectedUser.fullName || 'User'}
+                  </p>
+                  <Badge variant="purple" size="sm">User</Badge>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  UID: {selectedUser.id} • {selectedUser.phone || selectedUser.phoneNumber || 'No phone'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4 text-xs">
+              {uCoords ? (
+                <span className="font-mono text-emerald-400">
+                  GPS: {uCoords.lat.toFixed(5)}, {uCoords.lng.toFixed(5)}
+                </span>
+              ) : (
+                <Badge variant="warning" size="sm">Location Not Available</Badge>
+              )}
+              <span className="font-mono text-sky-400 flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5" />
+                {formatLastUpdate((selectedUser as any).lastLocationUpdate || (selectedUser as any).last_location_update || selectedUser.updatedAt, nowMs)}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Selected Driver Live Telemetry Strip */}
       {selectedDriver && (
         <div className="rounded-2xl bg-slate-900/80 border border-sky-500/30 p-4 flex flex-wrap items-center justify-between gap-4">
@@ -266,6 +545,9 @@ export const Tracking: React.FC = () => {
                 <Badge variant={selectedDriver.isAvailable ? 'success' : 'neutral'} size="sm">
                   {selectedDriver.isAvailable ? 'Online' : selectedDriver.availabilityStatus === 'on_ride' ? 'On Trip' : 'Offline'}
                 </Badge>
+                {!extractRealDriverCoords(selectedDriver) && (
+                  <Badge variant="warning" size="sm">Location Not Available</Badge>
+                )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
                 {selectedDriver.vehicleType || 'Vehicle'} • {selectedDriver.vehicleNumber || 'No Plate'} • Broker: {selectedDriver.brokerName || 'Unassigned'}

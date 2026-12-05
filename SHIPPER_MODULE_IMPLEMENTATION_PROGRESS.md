@@ -272,3 +272,18 @@
 | 3. Dashboard – Remove middle `Recent Orders` container, keep bottom section + 3 right-side cards | `Completed` | Removed middle `Recent Orders` container in `Dashboard.tsx` while keeping bottom section and right-side shortcut cards |
 | 4. Drivers – Exact 3-tier status (`Email Not Verified` / `Not Added to Any Broker` / `Online` / `Offline`) | `Completed` | Updated `Drivers.tsx` Detail Modal to display `Email Not Verified` → `Not Added to Any Broker` → `Online` / `Offline` |
 | 5. Deploy `firestore.rules`, build `admin_panel`, and verify | `Completed` | `firebase deploy --only firestore:rules --project trucklink-ai-orignal` passed; `admin_panel` `npm run build` passed in 4.06s; live Vercel UI test (`NEEDS TESTING` after auto-deploy) |
+
+
+---
+
+## ADMIN LIVE TRACKING SEARCH BY USER AND DRIVER NAME
+
+**Updated:** 2026-12-06
+**Current Stage:** Stage 15 – Inspecting `Tracking.tsx` & Implementing Real-Time Search by User/Driver Name (`IN PROGRESS`)
+
+| Task | Status | Notes |
+| :--- | :--- | :--- |
+| 1. Inspect `Tracking.tsx`, `subscribeUsers`, `subscribeDrivers` | `Completed` | Inspected Leaflet map, `extractRealDriverCoords`, and real-time Firestore listeners |
+| 2. Add top Search Bar & clickable User/Driver result tiles | `Completed` | Case-insensitive partial name match across `User` and `Driver` collections with role badge, phone, live status (`Online` / `Offline` / `Location Unavailable`), and timestamp |
+| 3. Tile click → focus map marker / "Location Not Available" state | `Completed` | Selected person tracked by actual Firebase UID; User marker rendered in purple when coordinates exist, or `Location Not Available` badge shown when absent; clearing search restores normal view |
+| 4. Build & Verification (`npm run build`) | `Completed` | `admin_panel` `npm run build` (`tsc -b && vite build`) passed in 1.79s; live UI E2E test with Firestore records (`NEEDS TESTING` on Vercel) |
