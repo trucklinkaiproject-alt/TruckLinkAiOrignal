@@ -1039,10 +1039,10 @@ export const Drivers: React.FC = () => {
           let primaryLabel = 'Offline';
           let primaryVariant: 'success' | 'warning' | 'info' | 'neutral' = 'neutral';
           if (!isEmailVerified) {
-            primaryLabel = 'Waiting for Email Verification';
+            primaryLabel = 'Email Not Verified';
             primaryVariant = 'warning';
           } else if (!isLinkedToBroker) {
-            primaryLabel = 'Waiting for Broker Assignment';
+            primaryLabel = 'Not Added to Any Broker';
             primaryVariant = 'info';
           } else if (isOnline) {
             primaryLabel = 'Online';

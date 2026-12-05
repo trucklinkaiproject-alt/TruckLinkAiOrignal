@@ -256,3 +256,19 @@
 | 5. New Request – Replace Cargo text input with Item Type dropdown | `Completed` | Replaced text input in `Requests.tsx` with `<select>` dropdown (`Furniture`, `Plastic`, `Glass`, `Iron`, `Machinery`, `Other`) |
 | 6. Admin Messages – Group conversations by unique participant pair / chat ID | `Completed` | Updated `Messages.tsx` to group `chats/` docs by sorted participant UID pair (`pairKey`), track `chatIds[]`, and merge/sort real-time messages chronologically on the right |
 | 7. Build & Verification | `Completed` | `admin_panel` `npm run build` (`tsc -b && vite build`) passed in 2.59s; `ml/` `python -m pytest -q` passed (`19/19`); live UI E2E verification on Vercel/Render (`NEEDS TESTING` after deploy) |
+
+
+---
+
+## ADMIN REQUEST CREATION PERMISSIONS, SHIPPER SELECTION AND DRIVER STATUS FIXES
+
+**Updated:** 2026-12-06
+**Current Stage:** Stage 14 – Fixing Admin Request `PERMISSION_DENIED`, User Selection Stability, Dashboard Cleanup & Driver Status (`IN PROGRESS`)
+
+| Task | Status | Notes |
+| :--- | :--- | :--- |
+| 1. Admin Request Creation `PERMISSION_DENIED` root cause & fix | `Completed` | Root cause: `User/{userId}/Requests/{requestId}` `allow create` lacked `|| isAdmin()` in `firestore.rules`. Updated `firestore.rules` (including `Admins/{uid}` active-admin fallback in `isAdmin()`) and deployed to `trucklink-ai-orignal` |
+| 2. User Selection Stability & No Wrong Gmail glitch in `Requests.tsx` | `Completed` | Kept `selectedShipperId` & `selectedBrokerId` in dropdown options even when search filters change, added `autoComplete="off"` to prevent browser autofill, added locked Selected User summary chip, and preserved form state on error |
+| 3. Dashboard – Remove middle `Recent Orders` container, keep bottom section + 3 right-side cards | `Completed` | Removed middle `Recent Orders` container in `Dashboard.tsx` while keeping bottom section and right-side shortcut cards |
+| 4. Drivers – Exact 3-tier status (`Email Not Verified` / `Not Added to Any Broker` / `Online` / `Offline`) | `Completed` | Updated `Drivers.tsx` Detail Modal to display `Email Not Verified` → `Not Added to Any Broker` → `Online` / `Offline` |
+| 5. Deploy `firestore.rules`, build `admin_panel`, and verify | `Completed` | `firebase deploy --only firestore:rules --project trucklink-ai-orignal` passed; `admin_panel` `npm run build` passed in 4.06s; live Vercel UI test (`NEEDS TESTING` after auto-deploy) |

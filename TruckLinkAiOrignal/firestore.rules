@@ -12,7 +12,11 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isAuthenticated() && request.auth.token.admin == true;
+      return isAuthenticated() && (
+        request.auth.token.admin == true
+        || (exists(/databases/$(database)/documents/Admins/$(request.auth.uid))
+            && get(/databases/$(database)/documents/Admins/$(request.auth.uid)).data.status == 'active')
+      );
     }
 
     function isSuperAdmin() {
@@ -111,8 +115,8 @@ service cloud.firestore {
       match /Requests/{requestId} {
         allow read:   if isOwner(userId) || isAdmin()
           || isOrderParticipant(requestId);
-        // User creates their own request
-        allow create: if isOwner(userId)
+        // User creates their own request (or Admin creates on their behalf)
+        allow create: if (isOwner(userId) || isAdmin())
           && (request.resource.data.status == 'pending' || request.resource.data.status == 'Pending')
           && request.resource.data.weight is number
           && request.resource.data.weight > 0

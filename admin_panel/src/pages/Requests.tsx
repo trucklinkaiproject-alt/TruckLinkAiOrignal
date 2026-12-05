@@ -86,7 +86,8 @@ export const Requests: React.FC = () => {
 
   const filteredShippers = useMemo(() => {
     const q = shipperSearch.trim().toLowerCase();
-    return users.filter((u) => {
+    const base = users.filter((u) => {
+      if (u.id === selectedShipperId) return true; // Never drop already-selected User
       if ((u.status || '').toLowerCase() === 'blocked') return false;
       if (!q) return true;
       return (
@@ -96,11 +97,13 @@ export const Requests: React.FC = () => {
         u.id.toLowerCase().includes(q)
       );
     });
-  }, [users, shipperSearch]);
+    return base;
+  }, [users, shipperSearch, selectedShipperId]);
 
   const eligibleBrokers = useMemo(() => {
     const q = brokerSearch.trim().toLowerCase();
     return brokers.filter((b) => {
+      if (b.id === selectedBrokerId) return true; // Keep selected Broker stable
       const st = (b.status || '').toLowerCase();
       if (st === 'blocked' || st === 'suspended' || st === 'unverified') return false;
       if ((b as any).email_verified === false) return false;
@@ -112,7 +115,7 @@ export const Requests: React.FC = () => {
         b.id.toLowerCase().includes(q)
       );
     });
-  }, [brokers, brokerSearch]);
+  }, [brokers, brokerSearch, selectedBrokerId]);
 
   const handleCreateAdminRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,11 +170,20 @@ export const Requests: React.FC = () => {
       });
       setCreatedOrderBanner(`Order #${res.orderNo} (${res.orderId}) created for ${shipper.name || shipper.email} and sent to ${broker.name || broker.broker_name}.`);
       setIsCreateOpen(false);
+      setSelectedShipperId('');
+      setShipperSearch('');
+      setSelectedBrokerId('');
+      setBrokerSearch('');
       setPickupCity('');
       setPickupAddress('');
+      setPickupLat('');
+      setPickupLng('');
       setDropCity('');
       setDropAddress('');
+      setDropLat('');
+      setDropLng('');
       setWeight('');
+      setQuantity('1');
       setAdditionalInfo('');
     } catch (err: any) {
       setCreateError(err?.message || 'Failed to create request.');
@@ -1914,7 +1926,7 @@ export const Requests: React.FC = () => {
         title="Create User Request (Admin)"
         maxWidth="2xl"
       >
-        <form onSubmit={handleCreateAdminRequest} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+        <form onSubmit={handleCreateAdminRequest} autoComplete="off" className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {createError && (
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
               {createError}
@@ -1926,6 +1938,8 @@ export const Requests: React.FC = () => {
             <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400">1. Select User</h4>
             <input
               type="text"
+              autoComplete="off"
+              name="admin_user_search_filter"
               value={shipperSearch}
               onChange={(e) => setShipperSearch(e.target.value)}
               placeholder="Search user by name, email, phone, or UID..."
@@ -1944,6 +1958,17 @@ export const Requests: React.FC = () => {
                 </option>
               ))}
             </select>
+            {selectedShipperId && (() => {
+              const sel = users.find((u) => u.id === selectedShipperId);
+              return sel ? (
+                <div className="p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/20 text-[11px] text-sky-200 flex items-center justify-between gap-2">
+                  <span>
+                    Selected: <strong>{sel.name || sel.fullName || 'User'}</strong> ({sel.email})
+                  </span>
+                  <span className="font-mono text-sky-400">{sel.id}</span>
+                </div>
+              ) : null;
+            })()}
           </div>
 
           {/* Step 2: Pickup & Drop-off */}
