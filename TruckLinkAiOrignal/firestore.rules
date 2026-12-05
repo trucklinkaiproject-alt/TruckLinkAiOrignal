@@ -129,7 +129,9 @@ service cloud.firestore {
         // Any authenticated participant can create a notification for a user
         // (broker/driver sending order updates). Sender must identify themselves.
         allow create: if isAuthenticated()
-          && request.resource.data.sender_id == request.auth.uid;
+          && (request.resource.data.sender_id == request.auth.uid
+              || request.resource.data.senderId == request.auth.uid
+              || isAdmin());
       }
 
       // FCM Tokens – strictly private
@@ -196,10 +198,7 @@ service cloud.firestore {
           && request.resource.data.rating is number
           && request.resource.data.rating >= 1
           && request.resource.data.rating <= 5;
-        allow update: if (isAuthenticated()
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'is_read']))
-          || isAdmin();
+        allow update: if isAdmin();
         allow delete: if isAdmin();
       }
 
@@ -207,7 +206,9 @@ service cloud.firestore {
       match /Notifications/{notificationId} {
         allow read, update, delete: if isOwner(brokerId) || isAdmin();
         allow create: if isAuthenticated()
-          && request.resource.data.sender_id == request.auth.uid;
+          && (request.resource.data.sender_id == request.auth.uid
+              || request.resource.data.senderId == request.auth.uid
+              || isAdmin());
       }
 
       // FCM Tokens
@@ -219,22 +220,22 @@ service cloud.firestore {
     // ─── Driver collection ──────────────────────────────────────────────
     match /Driver/{driverId} {
       allow read:   if isAuthenticated(); // Brokers need to read driver profiles
-      allow create: if isOwner(driverId);
-      allow update: if (isOwner(driverId)
-        // Prevent stats manipulation by non-participants
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'completed_trips',
-          'total_trips',
-          'cancelled_trips'
-        ]))
+      allow create: if isOwner(driverId) || isAdmin();
+      allow update: if isOwner(driverId)
+        || (isAuthenticated()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['broker_id', 'brokerId', 'broker_name', 'updated_at']))
         || isAdmin();
       allow delete: if isAdmin();
 
       // ReceivedOffers
       match /ReceivedOffers/{offerId} {
-        allow read:   if isOwner(driverId) || isAdmin();
+        allow read:   if isOwner(driverId)
+          || (isAuthenticated() && (resource.data.broker_id == request.auth.uid || resource.data.brokerId == request.auth.uid))
+          || isAdmin();
         allow create: if isAuthenticated(); // Broker creates offers for drivers
-        allow update: if isOwner(driverId) || isAdmin();
+        allow update: if isOwner(driverId)
+          || (isAuthenticated() && (resource.data.broker_id == request.auth.uid || resource.data.brokerId == request.auth.uid))
+          || isAdmin();
         allow delete: if isAdmin();
       }
 
@@ -252,10 +253,7 @@ service cloud.firestore {
           && request.resource.data.rating is number
           && request.resource.data.rating >= 1
           && request.resource.data.rating <= 5;
-        allow update: if (isAuthenticated()
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'is_read']))
-          || isAdmin();
+        allow update: if isAdmin();
         allow delete: if isAdmin();
       }
 
@@ -263,7 +261,9 @@ service cloud.firestore {
       match /Notifications/{notificationId} {
         allow read, update, delete: if isOwner(driverId) || isAdmin();
         allow create: if isAuthenticated()
-          && request.resource.data.sender_id == request.auth.uid;
+          && (request.resource.data.sender_id == request.auth.uid
+              || request.resource.data.senderId == request.auth.uid
+              || isAdmin());
       }
 
       // FCM Tokens
@@ -277,8 +277,8 @@ service cloud.firestore {
       allow read:   if isOrderParticipant(orderId) || isAdmin();
       allow create: if isAuthenticated();
       allow update: if isOrderParticipant(orderId)
-        || isAssignedDriverOnOffer(orderId, request.resource.data.accepted_offer_id)
-        || isAssignedDriverOnOffer(orderId, request.resource.data.rejected_offer_id)
+        || ('accepted_offer_id' in request.resource.data && isAssignedDriverOnOffer(orderId, request.resource.data.accepted_offer_id))
+        || ('rejected_offer_id' in request.resource.data && isAssignedDriverOnOffer(orderId, request.resource.data.rejected_offer_id))
         || isAdmin();
       allow delete: if isAdmin();
 

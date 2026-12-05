@@ -220,3 +220,19 @@
 | 2. Admin-created Shipper Requests (Shipper selection, Request form, Broker selection, Firestore + Notifications) | `Completed` | `firestoreService.ts`, `Requests.tsx` | Added `createAdminShipperRequest` writing atomically to `User/{uid}/Requests`, `Orders`, `Broker/{id}/IncomingRequests`, and `Notifications` |
 | 3. Broker Email Verification workflow (Signup, Login restriction, Resend, Admin Panel status) | `Completed` | `authCubit.dart`, `verifyEmailPage.dart` | New Brokers start `unverified` (`Waiting for Email Verification`), blocked from Broker home until `emailVerified == true`, and synced to `Email Verified` / `active` on verification |
 | 4. Security rules, build & regression testing | `Completed` | `admin_panel/`, `TruckLinkAiOrignal/` | `npm run build` (`tsc -b && vite build`) passed in 8.77s; `flutter analyze` & `flutter test` (`task-3747`) running/completed; Cloud Function `createShipperAccount` requires `firebase deploy --only functions` |
+
+
+---
+
+## FIRESTORE PERMISSION_DENIED AUDIT AND SECURITY RULES FIX
+
+**Updated:** 2026-12-06
+**Current Stage:** Stage 12 – Comprehensive Audit of `firestore.rules` & Cross-Role Firestore Operations (`IN PROGRESS`)
+
+| Workflow | Status | Root Cause / Rule Check |
+| :--- | :--- | :--- |
+| 1. Shipper profile, SavedAddresses & Requests | `Completed` | `User/{userId}`, `SavedAddresses`, `Requests`, and `Notifications` (supporting both `sender_id` and `senderId`) verified |
+| 2. Broker profile, IncomingRequests, DriverNetwork & DriverRequests | `Completed` | Fixed `Broker/{brokerId}/Reviews` invalid `chatId` rule, `Notifications` `senderId` support, and `DriverNetwork` sync |
+| 3. Driver profile, ReceivedOffers, DriverOffers & location sync | `Completed` | Allowed Driver own trip-counter updates and Broker `broker_id`/`brokerId`/`broker_name` link updates on `Driver/{driverId}`, plus Broker read/update on `ReceivedOffers` |
+| 4. Orders, Notifications, Chats, Reviews & AppData | `Completed` | Added `'accepted_offer_id' in request.resource.data` & `'rejected_offer_id' in request.resource.data` guards on `Orders/{orderId}` update; fixed `Driver/{driverId}/Reviews` invalid `chatId` rule |
+| 5. Deploy rules & verify | `Completed` | `firebase deploy --only firestore:rules --project trucklink-ai-orignal` compiled and released cleanly |
