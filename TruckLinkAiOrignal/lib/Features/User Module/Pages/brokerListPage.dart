@@ -269,10 +269,12 @@ class _BrokerCard extends StatelessWidget {
     final String location = (brokerData['location'] ?? brokerData['address'] ?? brokerData['city'] ?? 'Location not specified').toString();
     final String brokerId = (brokerData['brokerId'] ?? brokerData['id'] ?? '').toString();
     final double rating = (brokerData['rating'] as num?)?.toDouble() ?? 0.0;
-    final int completedOrders = (brokerData['completed_requests'] as num?)?.toInt() ??
-        (brokerData['completed_orders'] as num?)?.toInt() ??
-        (brokerData['completedOrders'] as num?)?.toInt() ??
-        0;
+    final int completedOrders = [
+      (brokerData['completed_requests'] as num?)?.toInt() ?? 0,
+      (brokerData['total_orders_completed'] as num?)?.toInt() ?? 0,
+      (brokerData['completed_orders'] as num?)?.toInt() ?? 0,
+      (brokerData['completedOrders'] as num?)?.toInt() ?? 0,
+    ].reduce((a, b) => a > b ? a : b);
     final bool isVerified = brokerData['isVerified'] == true || brokerData['is_verified'] == true;
     final String photoUrl = (brokerData['profile_image_url'] ??
             brokerData['profileImage'] ??

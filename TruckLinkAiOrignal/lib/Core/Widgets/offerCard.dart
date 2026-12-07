@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Utils/distanceEtaHelper.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerCubit.dart';
 
 class OfferCard extends StatefulWidget {
   final String brokerName;
@@ -9,6 +11,10 @@ class OfferCard extends StatefulWidget {
   final String? brokerPhone;
   final String? successRate;
   final String? brokerId;
+  final double? pickupLat;
+  final double? pickupLng;
+  final String? assignedDriverId;
+  final String? requiredVehicleType;
   final VoidCallback onAccept;
   final VoidCallback onReject;
 
@@ -16,11 +22,15 @@ class OfferCard extends StatefulWidget {
     super.key,
     required this.brokerName,
     required this.fare,
-    required this.eta,
+    this.eta = '',
     required this.rating,
     this.brokerPhone,
     this.successRate,
     this.brokerId,
+    this.pickupLat,
+    this.pickupLng,
+    this.assignedDriverId,
+    this.requiredVehicleType,
     required this.onAccept,
     required this.onReject,
   });
@@ -85,6 +95,119 @@ class _OfferCardState extends State<OfferCard> {
         }
       } catch (_) {}
     } catch (_) {}
+  }
+
+  Widget _buildEstimatedArrivalBox(BuildContext context) {
+    final bool hasValidPickup = DistanceEtaHelper.isValidCoordinatePair(
+      widget.pickupLat,
+      widget.pickupLng,
+    );
+    final String driverId = (widget.assignedDriverId ?? '').trim();
+    final String brokerId = (widget.brokerId ?? '').trim();
+
+    Widget renderEtaRow(String etaText) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.schedule_rounded,
+              color: Colors.blue.shade700,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              "Estimated Arrival",
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 12.5),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                etaText,
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                  color: Colors.black87,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (driverId.isNotEmpty && hasValidPickup) {
+      return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('Driver')
+            .doc(driverId)
+            .snapshots(),
+        builder: (context, snap) {
+          final data = snap.data?.data();
+          if (data == null) {
+            return renderEtaRow('Waiting for live driver location');
+          }
+          final lat = DistanceEtaHelper.parseCoordinate(
+            data['driver_latitude'] ?? data['latitude'] ?? data['lat'],
+          );
+          final lng = DistanceEtaHelper.parseCoordinate(
+            data['driver_longitude'] ?? data['longitude'] ?? data['lng'],
+          );
+          final rawTs = data['last_seen'] ?? data['last_location_update'];
+          DateTime? lastUpdate;
+          if (rawTs is Timestamp) lastUpdate = rawTs.toDate();
+          final bool isFresh = lastUpdate != null &&
+              DateTime.now().difference(lastUpdate) <=
+                  DistanceEtaHelper.freshLocationThreshold;
+          final km = isFresh
+              ? DistanceEtaHelper.distanceKm(
+                  fromLat: lat,
+                  fromLng: lng,
+                  toLat: widget.pickupLat,
+                  toLng: widget.pickupLng,
+                )
+              : null;
+          if (km == null) {
+            return renderEtaRow('Waiting for live driver location');
+          }
+          return renderEtaRow(
+            DistanceEtaHelper.formatArrivalEtaFromDistanceKm(km),
+          );
+        },
+      );
+    }
+
+    if (brokerId.isNotEmpty && hasValidPickup) {
+      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('Driver')
+            .where('broker_id', isEqualTo: brokerId)
+            .snapshots(),
+        builder: (context, snap) {
+          final docs = snap.data?.docs ?? const [];
+          final nearestKm =
+              GetBrokerCubit.computeNearestAvailableDriverDistanceKm(
+            drivers: docs.map((d) => d.data()),
+            requiredVehicleType: widget.requiredVehicleType ?? '',
+            pickupLat: widget.pickupLat,
+            pickupLng: widget.pickupLng,
+          );
+          if (nearestKm != null) {
+            return renderEtaRow(
+              DistanceEtaHelper.formatNearestDriverEtaFromDistanceKm(nearestKm),
+            );
+          }
+          return renderEtaRow('Driver not assigned yet');
+        },
+      );
+    }
+
+    return renderEtaRow('Driver not assigned yet');
   }
 
   @override
@@ -256,36 +379,7 @@ class _OfferCardState extends State<OfferCard> {
 
                     const SizedBox(height: 16),
 
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.schedule_rounded,
-                            color: Colors.blue.shade700,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              "Estimated Arrival",
-                              style: TextStyle(color: Colors.grey.shade700, fontSize: 12.5),
-                            ),
-                          ),
-                          Text(
-                            widget.eta,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    _buildEstimatedArrivalBox(context),
 
                     const SizedBox(height: 16),
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Utils/distanceEtaHelper.dart';
 
 class Brokerdetailcontainer extends StatelessWidget {
   const Brokerdetailcontainer({
@@ -8,7 +9,9 @@ class Brokerdetailcontainer extends StatelessWidget {
     required this.location,
     required this.rating,
     required this.reviews,
-    required this.estTime,
+    this.estTime = '',
+    this.nearestDistanceKm,
+    this.showDriverDistance = false,
     this.ontap,
     required this.brokerUid,
   });
@@ -17,6 +20,8 @@ class Brokerdetailcontainer extends StatelessWidget {
   final String rating;
   final String reviews;
   final String estTime;
+  final double? nearestDistanceKm;
+  final bool showDriverDistance;
   final VoidCallback? ontap;
   final String brokerUid;
 
@@ -87,16 +92,51 @@ class Brokerdetailcontainer extends StatelessWidget {
               ),
             ],
           ),
-          trailing: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                "Est Time ",
-                style: TextStyle(color: Colors.grey, fontSize: 10),
-              ),
-              Text(estTime, style: TextStyle(color: Colors.grey, fontSize: 10)),
-            ],
-          ),
+          trailing: showDriverDistance
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      nearestDistanceKm != null
+                          ? "Nearest Available Driver"
+                          : "Driver Distance",
+                      style: TextStyle(
+                        color: Colors.grey[600],
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      nearestDistanceKm != null
+                          ? DistanceEtaHelper.formatApproximateDistance(
+                              nearestDistanceKm!,
+                            )
+                          : "No Available Driver",
+                      style: TextStyle(
+                        color: nearestDistanceKm != null
+                            ? Appcolors.primaryBlue
+                            : Colors.grey[500],
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Est Time ",
+                      style: TextStyle(color: Colors.grey, fontSize: 10),
+                    ),
+                    Text(
+                      estTime,
+                      style: TextStyle(color: Colors.grey, fontSize: 10),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

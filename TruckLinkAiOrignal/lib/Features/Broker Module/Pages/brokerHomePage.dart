@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Services/brokerStatsService.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerAlertPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerChatInboxPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerOrderPage.dart';
@@ -24,6 +25,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
   Stream<QuerySnapshot>? _notifStream;
   Stream<DocumentSnapshot>? _brokerDocStream;
   Stream<QuerySnapshot>? _incomingRequestsStream;
+  bool _didSyncBrokerStats = false;
 
   @override
   void initState() {
@@ -413,6 +415,10 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                               .contains(status)) {
                             completedOrdersCount++;
                           }
+                        }
+                        if (!_didSyncBrokerStats && currentBrokerId.isNotEmpty) {
+                          _didSyncBrokerStats = true;
+                          BrokerStatsService().recomputeFromIncomingRequests(currentBrokerId);
                         }
                       }
 

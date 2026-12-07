@@ -69,7 +69,15 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
             final String brokerName = (req["brokerName"] ?? "Broker").toString();
             final String fareStr = "${req["brokerOffer"] ?? req["fare"] ?? req["quoteAmount"] ?? "0"}";
             final double brokerRating = (req["brokerRating"] as num?)?.toDouble() ?? 4.8;
-            final String etaStr = (req["eta"] ?? "Calculated Route Duration").toString();
+            final double? pickupLat = (req["pickupLat"] ?? req["pickup_lat"] as num?)?.toDouble();
+            final double? pickupLng = (req["pickupLng"] ?? req["pickup_lng"] as num?)?.toDouble();
+            final String? assignedDriverId = (req["assigned_driver_id"] ??
+                    req["assignedDriverId"] ??
+                    req["driver_id"] ??
+                    req["driverId"])
+                ?.toString();
+            final String? requiredVehicleType =
+                (req["vehicleType"] ?? req["vehicle_type"])?.toString();
 
             await showDialog(
               context: context,
@@ -82,8 +90,11 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                     brokerId: brokerId,
                     brokerName: brokerName,
                     fare: fareStr,
-                    eta: etaStr,
                     rating: brokerRating,
+                    pickupLat: pickupLat,
+                    pickupLng: pickupLng,
+                    assignedDriverId: assignedDriverId,
+                    requiredVehicleType: requiredVehicleType,
                     onAccept: () {
                       context.read<UserCubit>().acceptOffer(
                         req["requestId"] ?? req["orderId"] ?? "",

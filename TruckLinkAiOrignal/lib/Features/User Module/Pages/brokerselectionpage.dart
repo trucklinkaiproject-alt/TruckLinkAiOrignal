@@ -35,10 +35,14 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
 
     context.read<BrokerRecommendationCubit>().reset();
 
+    final currentReq = context.read<CreateReqCubit>().currentRequest;
+
     if (_effectiveVehicleType.isNotEmpty) {
-      context
-          .read<GetBrokerCubit>()
-          .listenToEligibleBrokers(_effectiveVehicleType);
+      context.read<GetBrokerCubit>().listenToEligibleBrokers(
+            _effectiveVehicleType,
+            pickupLat: currentReq?.pickupLat,
+            pickupLng: currentReq?.pickupLng,
+          );
     } else {
       context.read<GetBrokerCubit>().fetchAllBroker();
     }
@@ -598,7 +602,11 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                               reviews: broker["reviews"]?.toString() ??
                                   broker["total_reviews"]?.toString() ??
                                   "0",
-                              estTime: broker["estimatedTime"] ?? "15-30 mins",
+                              showDriverDistance: true,
+                              nearestDistanceKm: isOnlineSection
+                                  ? (broker["nearestDriverDistanceKm"] as num?)
+                                      ?.toDouble()
+                                  : null,
                               brokerUid:
                                   broker["uid"] ?? broker["brokerId"] ?? broker["id"],
                               ontap: () {

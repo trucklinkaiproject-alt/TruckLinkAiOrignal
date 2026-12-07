@@ -549,7 +549,7 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                     liveBrokerData["estimatedTime"].toString().isNotEmpty &&
                     !liveBrokerData["estimatedTime"].toString().contains("2 hours"))
                 ? liveBrokerData["estimatedTime"].toString()
-                : "Calculated upon trip route";
+                : "Depends on pickup distance";
 
             return LayoutBuilder(
               builder: (context, constraints) {

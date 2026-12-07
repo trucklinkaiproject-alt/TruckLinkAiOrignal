@@ -764,3 +764,43 @@
   - Admin Panel: `trucklinkai-adminpanal` (`prj_ChM6UAiljd5qv5joaK78keHXdTWS`) → `https://trucklinkai-adminpanal.vercel.app/`
   - Flutter App: `trucklinkaiorignal` (`prj_LdUsttv7LQXO2WUm2QfaFL1YrMCg`) → `https://trucklinkaiorignal.vercel.app/`
 - **Remaining / Needs Testing:** Live end-to-end testing with an authenticated Super Admin-created Driver account across Render backend (`ml/api/admin_routes.py`), Flutter app login/background/logout, and Admin Panel real-time presence.
+
+
+---
+
+## ALL BROKERS ACTUAL COMPLETED ORDERS COUNT
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Rules deployed; live verification `NEEDS TESTING`)
+
+### Root Cause
+- `firestore.rules` (`Broker/{brokerId}` `allow update`) previously blocked both Brokers and Drivers from updating `completed_requests`, `total_orders_completed`, and related `BrokerStatsService` fields (`PERMISSION_DENIED`), leaving `Broker/{brokerId}.completed_requests` at `0` even when `Orders` / `IncomingRequests` had completed orders.
+
+### Changes
+- Updated `TruckLinkAiOrignal/firestore.rules` (deployed to `trucklink-ai-orignal`) to allow `isOwner(brokerId)` and authenticated stats updates (`completed_requests`, `total_orders_completed`, `accepted_requests`, `cancelled_requests`, `total_requests`, `acceptance_rate`, `completion_rate`, `cancellation_rate`, `updated_at`) on `Broker/{brokerId}`.
+- Updated `BrokerStatsService` (`brokerStatsService.dart`) to maintain `total_orders_completed` alongside `completed_requests`.
+- Updated `BrokerHomePage` (`brokerHomePage.dart`) to auto-recompute stats from `IncomingRequests` once on load so existing Brokers' completed order counts repair automatically.
+- Updated `BrokerListPage` (`brokerListPage.dart`) to read `completed_requests`, `total_orders_completed`, `completed_orders`, and `completedOrders`.
+
+---
+
+## SELECT BROKER NEAREST AVAILABLE DRIVER DISTANCE
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on device/web)
+
+### Changes
+- Created `TruckLinkAiOrignal/lib/Core/Utils/distanceEtaHelper.dart` (`DistanceEtaHelper`) with coordinate validation, straight-line km calculation (`Geolocator.distanceBetween`), approximate distance formatting (`~X.X km away`), and duration/ETA formatting (`assumedTruckSpeedKmh = 40.0`).
+- Updated `GetBrokerCubit` (`getBrokerCubit.dart`) with `computeNearestAvailableDriverDistanceKm(...)` and updated `isDriverStrictlyOnlineAndLocated` to exclude `on_ride`, `has_active_ride`, `current_order_id`, `vehicle_available == false`, `manual_offline`, and stale/missing GPS (`> 120s`).
+- Updated `BrokerSelectionPage` (`brokerselectionpage.dart`) and `Brokerdetailcontainer` (`brokerdetailcontainer.dart`) to remove `Est Time` and show `Nearest Available Driver` (`~X.X km away` or `No Available Driver`) using the selected Pickup Location coordinates.
+
+---
+
+## INCOMING BROKER REQUEST ESTIMATED ARRIVAL TIME
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on device/web)
+
+### Changes
+- Removed `"Calculated Route Duration"` from `ShipperHomePage` (`shipperhomePage.dart`) and `"Calculated upon trip route"` from `BrokerDetailPage` (`brokerDetailpage.dart`).
+- Updated `OfferCard` (`offerCard.dart`) to stream live assigned Driver GPS (`Driver/{assignedDriverId}`) when assigned and compute `Arriving in approximately X min` / `X hr Y min` (`DistanceEtaHelper.formatArrivalEtaFromDistanceKm`), or fall back to Broker-level available driver estimate (`Nearest driver ~X min away`) / `"Driver not assigned yet"` when no driver is assigned.

@@ -71,6 +71,7 @@ class BrokerStatsService {
       'accepted_requests': boundedAccepted,
       'cancelled_requests': boundedCancelled,
       'completed_requests': safeCompleted,
+      'total_orders_completed': safeCompleted,
       'acceptance_rate': acceptanceRate,
       'cancellation_rate': cancellationRate,
       'completion_rate': completionRate,

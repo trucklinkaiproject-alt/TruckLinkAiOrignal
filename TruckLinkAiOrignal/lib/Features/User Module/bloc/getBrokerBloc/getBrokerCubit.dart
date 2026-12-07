@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
+import 'package:trucklinkai_orignal/Core/Utils/distanceEtaHelper.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerState.dart';
 
 class GetBrokerCubit extends Cubit<GetBrokerState> {
@@ -261,7 +262,19 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         .toString()
         .toLowerCase()
         .trim();
-    if (avail == 'offline' || avail == 'unavailable' || avail == 'busy') {
+    if (avail == 'offline' ||
+        avail == 'unavailable' ||
+        avail == 'busy' ||
+        avail == 'on_ride' ||
+        avail == 'onride' ||
+        avail == 'on_trip' ||
+        avail == 'ontrip') {
+      return false;
+    }
+    if (driverData['has_active_ride'] == true ||
+        (driverData['current_order_id'] ?? '').toString().trim().isNotEmpty ||
+        driverData['vehicle_available'] == false ||
+        driverData['is_available'] == false) {
       return false;
     }
 
@@ -301,15 +314,57 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return true;
   }
 
+  /// Computes the minimum straight-line distance (km) from [pickupLat]/[pickupLng]
+  /// to the closest genuinely available matching driver in [drivers].
+  static double? computeNearestAvailableDriverDistanceKm({
+    required Iterable<Map<String, dynamic>> drivers,
+    required String requiredVehicleType,
+    required double? pickupLat,
+    required double? pickupLng,
+  }) {
+    if (!DistanceEtaHelper.isValidCoordinatePair(pickupLat, pickupLng)) {
+      return null;
+    }
+    double? nearestKm;
+    for (final driverData in drivers) {
+      if (!isDriverStrictlyOnlineAndLocated(driverData, requiredVehicleType)) {
+        continue;
+      }
+      final lat = _parseCoord(
+        driverData['driver_latitude'] ??
+            driverData['latitude'] ??
+            driverData['lat'],
+      );
+      final lng = _parseCoord(
+        driverData['driver_longitude'] ??
+            driverData['longitude'] ??
+            driverData['lng'],
+      );
+      final km = DistanceEtaHelper.distanceKm(
+        fromLat: pickupLat,
+        fromLng: pickupLng,
+        toLat: lat,
+        toLng: lng,
+      );
+      if (km != null && (nearestKm == null || km < nearestKm)) {
+        nearestKm = km;
+      }
+    }
+    return nearestKm;
+  }
+
   /// Inspects all drivers for a broker and returns counts of vehicle-matching
-  /// drivers and strictly online/located matching drivers.
-  static Future<Map<String, int>> inspectBrokerDrivers({
+  /// drivers, strictly online/located matching drivers, and nearest distance.
+  static Future<Map<String, dynamic>> inspectBrokerDrivers({
     required FirebaseFirestore firestore,
     required String brokerId,
     required String requiredVehicleType,
+    double? pickupLat,
+    double? pickupLng,
   }) async {
     int matchingCount = 0;
     int onlineMatchingCount = 0;
+    double? nearestDistanceKm;
 
     try {
       final Map<String, Map<String, dynamic>> mergedDrivers = {};
@@ -336,12 +391,14 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         }
       }
 
+      final List<Map<String, dynamic>> brokerDrivers = [];
       for (final driverData in mergedDrivers.values) {
         final String linkedBroker =
             (driverData['broker_id'] ?? driverData['brokerId'] ?? '').toString();
         if (linkedBroker.isNotEmpty && linkedBroker != brokerId) {
           continue;
         }
+        brokerDrivers.add(driverData);
         if (isDriverVehicleMatch(driverData, requiredVehicleType)) {
           matchingCount++;
           if (isDriverStrictlyOnlineAndLocated(driverData, requiredVehicleType)) {
@@ -349,6 +406,13 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
           }
         }
       }
+
+      nearestDistanceKm = computeNearestAvailableDriverDistanceKm(
+        drivers: brokerDrivers,
+        requiredVehicleType: requiredVehicleType,
+        pickupLat: pickupLat,
+        pickupLng: pickupLng,
+      );
     } catch (e, stack) {
       AppLogger.error(
           "GetBrokerCubit error inspecting broker drivers",
@@ -360,6 +424,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return {
       'matchingCount': matchingCount,
       'onlineMatchingCount': onlineMatchingCount,
+      'nearestDistanceKm': nearestDistanceKm,
     };
   }
 
@@ -367,7 +432,11 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
   /// 1. Broker account is active (not blocked/suspended)
   /// 2. Broker has at least ONE driver matching requiredVehicleType
   /// Separates brokers into Online Eligible Brokers and Offline Eligible Brokers.
-  void listenToEligibleBrokers(String requiredVehicleType) {
+  void listenToEligibleBrokers(
+    String requiredVehicleType, {
+    double? pickupLat,
+    double? pickupLng,
+  }) {
     try {
       if (isClosed) return;
       _activeVehicleTypeFilter = requiredVehicleType.trim();
@@ -410,14 +479,19 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
                       .toString();
               if (brokerId.isEmpty) return;
 
-              final counts = await inspectBrokerDrivers(
+              final inspection = await inspectBrokerDrivers(
                 firestore: _firestore,
                 brokerId: brokerId,
                 requiredVehicleType: targetVehicle,
+                pickupLat: pickupLat,
+                pickupLng: pickupLng,
               );
 
-              final int matchingCount = counts['matchingCount'] ?? 0;
-              final int onlineMatchingCount = counts['onlineMatchingCount'] ?? 0;
+              final int matchingCount = (inspection['matchingCount'] as num?)?.toInt() ?? 0;
+              final int onlineMatchingCount =
+                  (inspection['onlineMatchingCount'] as num?)?.toInt() ?? 0;
+              final double? nearestDistanceKm =
+                  inspection['nearestDistanceKm'] as double?;
               if (matchingCount == 0) return;
 
               final bool brokerIsOnline = isBrokerOnline(broker);
@@ -429,6 +503,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
                 'matched_vehicle_type': targetVehicle,
                 'matchingDriverCount': matchingCount,
                 'onlineMatchingDriverCount': onlineMatchingCount,
+                'nearestDriverDistanceKm': nearestDistanceKm,
                 'is_online': isOnlineEligible,
               };
 

@@ -153,17 +153,19 @@ service cloud.firestore {
     match /Broker/{brokerId} {
       allow read:   if isAuthenticated(); // Users need to list brokers
       allow create: if isOwner(brokerId);
-      allow update: if (isOwner(brokerId)
-        // Prevent random users from writing AI stats fields
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'acceptance_rate',
-          'completion_rate',
-          'cancellation_rate',
-          'total_requests',
-          'completed_requests',
-          'accepted_requests',
-          'cancelled_requests'
-        ]))
+      allow update: if isOwner(brokerId)
+        || (isAuthenticated()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'acceptance_rate',
+              'completion_rate',
+              'cancellation_rate',
+              'total_requests',
+              'completed_requests',
+              'total_orders_completed',
+              'accepted_requests',
+              'cancelled_requests',
+              'updated_at'
+            ]))
         || isAdmin();
       allow delete: if isAdmin();
 
