@@ -98,6 +98,13 @@ class AuthCubit extends Cubit<AuthState> {
           'driver_longitude': null,
           'vehicle_type': null,
           'vehicle_available': false,
+          'availability_status': 'offline',
+          'manual_offline': false,
+          'is_online': false,
+          'email_verified': false,
+          'verification_status': 'Waiting for Verification',
+          'network_status': 'unassigned',
+          'status': 'unverified',
           'driver_rating': 0.0,
           'total_trips': 0,
           'completed_trips': 0,
@@ -200,26 +207,70 @@ class AuthCubit extends Cubit<AuthState> {
         return;
       }
 
-      // Sync genuine Firebase Auth emailVerified status to Broker profile
-      if (role == 'Broker' && refreshedUser != null && refreshedUser.emailVerified) {
-        final bool needsSync = roleData['email_verified'] != true ||
-            status == 'unverified' ||
-            status == 'waiting_for_email_verification' ||
-            status.isEmpty;
-        if (needsSync) {
-          final Map<String, dynamic> syncData = {
-            'email_verified': true,
-            'verification_status': 'Email Verified',
-          };
-          if (status == 'unverified' ||
+      // Sync genuine Firebase Auth emailVerified status to Broker or Driver profile
+      if (refreshedUser != null && refreshedUser.emailVerified) {
+        if (role == 'Broker') {
+          final bool needsSync = roleData['email_verified'] != true ||
+              status == 'unverified' ||
               status == 'waiting_for_email_verification' ||
-              status.isEmpty) {
-            syncData['status'] = 'active';
+              status.isEmpty;
+          if (needsSync) {
+            final Map<String, dynamic> syncData = {
+              'email_verified': true,
+              'verification_status': 'Email Verified',
+            };
+            if (status == 'unverified' ||
+                status == 'waiting_for_email_verification' ||
+                status.isEmpty) {
+              syncData['status'] = 'active';
+            }
+            await firebaseFirestore
+                .collection('Broker')
+                .doc(user.uid)
+                .set(syncData, SetOptions(merge: true));
           }
-          await firebaseFirestore
-              .collection('Broker')
-              .doc(user.uid)
-              .set(syncData, SetOptions(merge: true));
+        } else if (role == 'Driver') {
+          final String netStatus =
+              (roleData['network_status'] ?? '').toString().toLowerCase();
+          final String brokerId =
+              (roleData['broker_id'] ?? roleData['brokerId'] ?? '').toString();
+          final bool needsSync = roleData['email_verified'] != true ||
+              status == 'unverified' ||
+              status == 'waiting_for_email_verification' ||
+              netStatus == 'pending_verification';
+
+          if (needsSync) {
+            // Refresh ID token so request.auth.token.email_verified is true in Firestore rules.
+            await refreshedUser.getIdToken(true);
+            final Map<String, dynamic> syncData = {
+              'email_verified': true,
+              'verification_status': 'Verified',
+              'updated_at': FieldValue.serverTimestamp(),
+            };
+            if (status == 'unverified' ||
+                status == 'waiting_for_email_verification' ||
+                status.isEmpty) {
+              syncData['status'] = 'active';
+            }
+            if (netStatus == 'pending_verification' && brokerId.isNotEmpty) {
+              syncData['network_status'] = 'active';
+            }
+            await firebaseFirestore
+                .collection('Driver')
+                .doc(user.uid)
+                .set(syncData, SetOptions(merge: true));
+
+            if (brokerId.isNotEmpty) {
+              try {
+                await firebaseFirestore
+                    .collection('Broker')
+                    .doc(brokerId)
+                    .collection('DriverNetwork')
+                    .doc(user.uid)
+                    .set(syncData, SetOptions(merge: true));
+              } catch (_) {}
+            }
+          }
         }
       }
 

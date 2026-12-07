@@ -65,20 +65,74 @@ class ReverseGeocodingService {
           ? _lastResult!.address
           : null;
 
+  /// Validates whether [latitude] and [longitude] are finite, within valid
+  /// geographic bounds, and not the uninitialized (0.0, 0.0) origin.
+  static bool areValidCoordinates(double? latitude, double? longitude) {
+    if (latitude == null || longitude == null) return false;
+    if (!latitude.isFinite || !longitude.isFinite) return false;
+    if (latitude < -90.0 || latitude > 90.0) return false;
+    if (longitude < -180.0 || longitude > 180.0) return false;
+    if (latitude == 0.0 && longitude == 0.0) return false;
+    return true;
+  }
+
+  static final RegExp _rawCoordPattern = RegExp(
+    r'^\s*(?:lat(?:itude)?\s*[:=]?\s*)?-?\d+(?:\.\d+)?\s*[,•|/;\s]+\s*(?:lng|lon|longitude)?\s*[:=]?\s*-?\d+(?:\.\d+)?\s*$',
+    caseSensitive: false,
+  );
+
+  /// Returns true only when [address] is a meaningful human-readable place/address
+  /// and not empty, a UI placeholder, or a raw coordinate string.
+  static bool isValidReadableAddress(String? address) {
+    if (address == null) return false;
+    final trimmed = address.trim();
+    if (trimmed.length < 3) return false;
+    final lower = trimmed.toLowerCase();
+    const placeholders = {
+      'selected location',
+      'custom map location',
+      'live gps coordinates',
+      'locating...',
+      'tap on map or move pin',
+      'unknown',
+      'address not specified',
+      'location not specified',
+    };
+    if (placeholders.contains(lower)) return false;
+    if (_rawCoordPattern.hasMatch(trimmed)) return false;
+    // Must contain at least one letter (not just numbers/punctuation/coords).
+    if (!RegExp(r'[a-zA-Z\u0600-\u06FF]').hasMatch(trimmed)) return false;
+    return true;
+  }
+
   /// Resolves a human-readable address cleanly.
-  /// Never throws; returns cached/last-known or coordinate summary on error.
+  /// Never throws; returns [isFallback: true] on invalid coordinates or lookup failure.
   Future<ReverseGeocodeResult> reverseGeocode(
     double latitude,
     double longitude, {
     bool isBackgroundTracking = true,
   }) async {
+    if (!areValidCoordinates(latitude, longitude)) {
+      return const ReverseGeocodeResult(
+        city: '',
+        address: '',
+        displayName: '',
+        title: '',
+        subtitle: '',
+        country: '',
+        isFallback: true,
+        notice: 'Invalid coordinates selected.',
+      );
+    }
+
     final now = DateTime.now();
 
     // 1. Distance cache check: reuse cached valid address if moved < 50m
     if (_lastLat != null &&
         _lastLng != null &&
         _lastResult != null &&
-        !_lastResult!.isFallback) {
+        !_lastResult!.isFallback &&
+        isValidReadableAddress(_lastResult!.address)) {
       final double moved = Geolocator.distanceBetween(
         _lastLat!,
         _lastLng!,
@@ -99,32 +153,49 @@ class ReverseGeocodingService {
       }
     }
 
-    // 2. Cooldown check after Cloudflare / HTTP 403 / 429 / 5xx blocks
+    // 2. Cooldown check after Cloudflare / HTTP 403 / 429 / 5xx blocks (background only)
     if (isBackgroundTracking &&
         _cooldownUntil != null &&
         now.isBefore(_cooldownUntil!)) {
       return _preserveOrFallback(
         latitude,
         longitude,
+        allowPreserveLastResult: true,
         notice: 'Address service temporarily throttled; live GPS coordinates updated.',
       );
     }
 
-    // 3. Throttle check
-    final Duration minInterval =
-        isBackgroundTracking ? minBackgroundInterval : minInteractiveInterval;
+    // 3. Throttle check (background only)
     if (isBackgroundTracking &&
         _lastAttemptAt != null &&
-        now.difference(_lastAttemptAt!) < minInterval) {
-      return _preserveOrFallback(latitude, longitude);
+        now.difference(_lastAttemptAt!) < minBackgroundInterval) {
+      return _preserveOrFallback(
+        latitude,
+        longitude,
+        allowPreserveLastResult: true,
+      );
     }
 
-    if (_inFlight != null) {
+    if (isBackgroundTracking && _inFlight != null) {
       return _inFlight!;
     }
 
     _lastAttemptAt = now;
-    final future = _performLookup(latitude, longitude);
+    if (!isBackgroundTracking) {
+      // Interactive map picks must never reuse an in-flight lookup from another point
+      // or fall back to an unrelated previous location's address.
+      return _performLookup(
+        latitude,
+        longitude,
+        allowPreserveLastResult: false,
+      );
+    }
+
+    final future = _performLookup(
+      latitude,
+      longitude,
+      allowPreserveLastResult: true,
+    );
     _inFlight = future;
     try {
       return await future;
@@ -135,8 +206,9 @@ class ReverseGeocodingService {
 
   Future<ReverseGeocodeResult> _performLookup(
     double latitude,
-    double longitude,
-  ) async {
+    double longitude, {
+    bool allowPreserveLastResult = true,
+  }) async {
     // Prefer OS-native geocoder on mobile platforms to avoid HTTP/Cloudflare blocks.
     if (!kIsWeb) {
       try {
@@ -145,38 +217,51 @@ class ReverseGeocodingService {
             .timeout(const Duration(seconds: 5));
         if (placemarks.isNotEmpty) {
           final p = placemarks.first;
-          final parts = <String>[
-            if ((p.subLocality ?? '').trim().isNotEmpty) p.subLocality!.trim(),
-            if ((p.thoroughfare ?? '').trim().isNotEmpty) p.thoroughfare!.trim(),
-            if ((p.locality ?? '').trim().isNotEmpty) p.locality!.trim(),
-            if ((p.administrativeArea ?? '').trim().isNotEmpty)
-              p.administrativeArea!.trim(),
-            if ((p.country ?? '').trim().isNotEmpty) p.country!.trim(),
-          ];
+          final parts = <String>[];
+          void addNativePart(String? raw) {
+            final value = (raw ?? '').trim();
+            if (value.isEmpty) return;
+            if (!parts.any((e) => e.toLowerCase() == value.toLowerCase())) {
+              parts.add(value);
+            }
+          }
+
+          addNativePart(p.name);
+          addNativePart(p.street);
+          addNativePart(p.thoroughfare);
+          addNativePart(p.subLocality);
+          addNativePart(p.locality);
+          addNativePart(p.subAdministrativeArea);
+          addNativePart(p.administrativeArea);
+          addNativePart(p.country);
+
           final String city = (p.locality ??
                   p.subAdministrativeArea ??
                   p.administrativeArea ??
-                  'Selected Location')
+                  '')
               .trim();
-          final String address = parts.isNotEmpty
-              ? parts.join(', ')
-              : '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}';
-          final String title =
-              (p.subLocality?.trim().isNotEmpty == true ? p.subLocality! : city)
-                  .trim();
+          final String address = parts.join(', ');
+          final String title = ((p.subLocality ?? '').trim().isNotEmpty
+                  ? p.subLocality!
+                  : ((p.thoroughfare ?? '').trim().isNotEmpty
+                      ? p.thoroughfare!
+                      : ((p.name ?? '').trim().isNotEmpty ? p.name! : city)))
+              .trim();
 
-          final result = ReverseGeocodeResult(
-            city: city,
-            address: address,
-            displayName: address,
-            title: title,
-            subtitle: address,
-            country: (p.country ?? 'Pakistan').trim(),
-          );
-          _lastLat = latitude;
-          _lastLng = longitude;
-          _lastResult = result;
-          return result;
+          if (isValidReadableAddress(address)) {
+            final result = ReverseGeocodeResult(
+              city: city.isNotEmpty ? city : title,
+              address: address,
+              displayName: address,
+              title: title.isNotEmpty ? title : address.split(',').first.trim(),
+              subtitle: address,
+              country: (p.country ?? '').trim(),
+            );
+            _lastLat = latitude;
+            _lastLng = longitude;
+            _lastResult = result;
+            return result;
+          }
         }
       } catch (e) {
         debugPrint('[ReverseGeocodingService] Native geocoder fallback: $e');
@@ -214,13 +299,21 @@ class ReverseGeocodingService {
 
       if (response.statusCode == 200 && !looksLikeHtmlOrCloudflare) {
         final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic>) {
+        if (decoded is Map<String, dynamic> && decoded['error'] == null) {
           final result = _parseNominatimMap(decoded, latitude, longitude);
-          _lastLat = latitude;
-          _lastLng = longitude;
-          _lastResult = result;
-          _cooldownUntil = null;
-          return result;
+          if (!result.isFallback && isValidReadableAddress(result.address)) {
+            _lastLat = latitude;
+            _lastLng = longitude;
+            _lastResult = result;
+            _cooldownUntil = null;
+            return result;
+          }
+          return _preserveOrFallback(
+            latitude,
+            longitude,
+            allowPreserveLastResult: allowPreserveLastResult,
+            notice: 'No readable address was found for these coordinates.',
+          );
         }
       } else if (response.statusCode == 403 ||
           response.statusCode == 429 ||
@@ -233,8 +326,9 @@ class ReverseGeocodingService {
         return _preserveOrFallback(
           latitude,
           longitude,
+          allowPreserveLastResult: allowPreserveLastResult,
           notice:
-              'Address lookup service is temporarily busy. Live GPS coordinates are still updating.',
+              'Address lookup service is temporarily busy. Please try again.',
         );
       }
     } catch (e) {
@@ -242,12 +336,18 @@ class ReverseGeocodingService {
       return _preserveOrFallback(
         latitude,
         longitude,
+        allowPreserveLastResult: allowPreserveLastResult,
         notice:
-            'Address lookup unavailable right now. Live GPS coordinates updated.',
+            'Unable to reach the address lookup service. Check your connection and try again.',
       );
     }
 
-    return _preserveOrFallback(latitude, longitude);
+    return _preserveOrFallback(
+      latitude,
+      longitude,
+      allowPreserveLastResult: allowPreserveLastResult,
+      notice: 'Unable to identify this location. Please try again.',
+    );
   }
 
   ReverseGeocodeResult _parseNominatimMap(
@@ -260,6 +360,7 @@ class ReverseGeocodingService {
             ? data['address'] as Map<String, dynamic>
             : <String, dynamic>{};
 
+    final String houseNumber = (addr['house_number'] ?? '').toString().trim();
     final String poi = (addr['university'] ??
             addr['college'] ??
             addr['school'] ??
@@ -271,10 +372,13 @@ class ReverseGeocodingService {
         .toString()
         .trim();
 
-    final String road =
+    final String rawRoad =
         (addr['road'] ?? addr['pedestrian'] ?? addr['highway'] ?? '')
             .toString()
             .trim();
+    final String road = (houseNumber.isNotEmpty && rawRoad.isNotEmpty)
+        ? '$houseNumber $rawRoad'
+        : rawRoad;
     final String neighbourhood = (addr['neighbourhood'] ??
             addr['suburb'] ??
             addr['residential'] ??
@@ -290,10 +394,17 @@ class ReverseGeocodingService {
             addr['county'] ??
             addr['state_district'] ??
             addr['state'] ??
-            'Selected Location')
+            '')
         .toString()
         .trim();
-    final String country = (addr['country'] ?? 'Pakistan').toString().trim();
+    final String district = (addr['district'] ??
+            addr['county'] ??
+            addr['state_district'] ??
+            addr['state'] ??
+            '')
+        .toString()
+        .trim();
+    final String country = (addr['country'] ?? '').toString().trim();
 
     final List<String> parts = [];
     void addPart(String value) {
@@ -307,24 +418,40 @@ class ReverseGeocodingService {
     addPart(road);
     addPart(neighbourhood);
     addPart(city);
+    addPart(district);
+    addPart(country);
 
     final String rawDisplay = (data['display_name'] ?? '').toString().trim();
     final String cleanAddress =
-        parts.isNotEmpty
-            ? parts.join(', ')
-            : (rawDisplay.isNotEmpty
-                ? rawDisplay
-                : '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}');
+        parts.isNotEmpty ? parts.join(', ') : rawDisplay;
 
-    final String title =
-        poi.isNotEmpty
-            ? poi
-            : (road.isNotEmpty
-                ? road
-                : (neighbourhood.isNotEmpty ? neighbourhood : city));
+    if (!isValidReadableAddress(cleanAddress)) {
+      return const ReverseGeocodeResult(
+        city: '',
+        address: '',
+        displayName: '',
+        title: '',
+        subtitle: '',
+        country: '',
+        isFallback: true,
+        notice: 'No readable address returned for this location.',
+      );
+    }
+
+    final String title = poi.isNotEmpty
+        ? poi
+        : (road.isNotEmpty
+            ? road
+            : (neighbourhood.isNotEmpty
+                ? neighbourhood
+                : (city.isNotEmpty
+                    ? city
+                    : cleanAddress.split(',').first.trim())));
 
     return ReverseGeocodeResult(
-      city: city,
+      city: city.isNotEmpty
+          ? city
+          : (district.isNotEmpty ? district : title),
       address: cleanAddress,
       displayName: rawDisplay.isNotEmpty ? rawDisplay : cleanAddress,
       title: title,
@@ -336,9 +463,12 @@ class ReverseGeocodingService {
   ReverseGeocodeResult _preserveOrFallback(
     double latitude,
     double longitude, {
+    bool allowPreserveLastResult = true,
     String? notice,
   }) {
-    if (_lastResult != null && !_lastResult!.isFallback) {
+    if (allowPreserveLastResult &&
+        _lastResult != null &&
+        !_lastResult!.isFallback) {
       return ReverseGeocodeResult(
         city: _lastResult!.city,
         address: _lastResult!.address,
@@ -355,11 +485,12 @@ class ReverseGeocodingService {
     final String coordLabel =
         'Lat: ${latitude.toStringAsFixed(5)}, Lng: ${longitude.toStringAsFixed(5)}';
     return ReverseGeocodeResult(
-      city: 'Selected Location',
-      address: coordLabel,
-      displayName: coordLabel,
-      title: 'Live GPS Coordinates',
+      city: '',
+      address: '',
+      displayName: '',
+      title: '',
       subtitle: coordLabel,
+      country: '',
       isFallback: true,
       notice: notice,
     );

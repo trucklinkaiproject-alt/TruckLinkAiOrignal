@@ -176,12 +176,15 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
-      // DriverNetwork – broker manages their own network; linked driver can sync own location/availability
+      // DriverNetwork – broker manages their own network; linked driver can sync own location/availability/verification
       match /DriverNetwork/{driverId} {
         allow read:   if isOwner(brokerId) || isAuthenticated();
         allow create, delete: if isOwner(brokerId) || isAdmin();
         allow update: if isOwner(brokerId) || isAdmin()
           || (isOwner(driverId)
+              && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email_verified', 'verification_status'])
+                  || request.resource.data.email_verified != true
+                  || request.auth.token.email_verified == true)
               && (get(/databases/$(database)/documents/Driver/$(driverId)).data.broker_id == brokerId
                   || get(/databases/$(database)/documents/Driver/$(driverId)).data.brokerId == brokerId));
       }
@@ -224,14 +227,19 @@ service cloud.firestore {
     // ─── Driver collection ──────────────────────────────────────────────
     match /Driver/{driverId} {
       allow read:   if isAuthenticated(); // Brokers need to read driver profiles
-      allow create: if isOwner(driverId)
+      allow create: if (isOwner(driverId)
+            && request.resource.data.email_verified != true)
         || (isAuthenticated()
             && request.resource.data.created_by_broker_id == request.auth.uid
-            && request.resource.data.broker_id == request.auth.uid)
+            && request.resource.data.broker_id == request.auth.uid
+            && request.resource.data.email_verified != true)
         || isAdmin();
-      allow update: if isOwner(driverId)
+      allow update: if (isOwner(driverId)
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email_verified', 'verification_status'])
+                || request.resource.data.email_verified != true
+                || request.auth.token.email_verified == true))
         || (isAuthenticated()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['broker_id', 'brokerId', 'broker_name', 'updated_at']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['broker_id', 'brokerId', 'broker_name', 'network_status', 'request_status', 'updated_at']))
         || isAdmin();
       allow delete: if isAdmin();
 

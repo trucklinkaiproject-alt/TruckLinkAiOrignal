@@ -108,31 +108,88 @@ class UserCubit extends Cubit<UserState> {
         );
   }
 
+  /// Returns true when a request status represents an active Broker offer
+  /// awaiting the Shipper/User's Accept or Reject response.
+  static bool isOfferPendingStatus(String? status) {
+    final norm = (status ?? '').toLowerCase().trim();
+    return norm == 'fare_offered' ||
+        norm == 'offer_sent' ||
+        norm == 'offer_sent_by_broker' ||
+        norm == 'quoted' ||
+        norm == 'waiting_for_shipper';
+  }
+
+  /// Validates whether the current user can respond to [requestData].
+  static String? validateOfferResponseEligibility({
+    required String? authenticatedUid,
+    required String ownerUid,
+    required Map<String, dynamic> requestData,
+  }) {
+    if (authenticatedUid == null || authenticatedUid.isEmpty) {
+      return "Session expired. Please log in again.";
+    }
+    if (ownerUid.isEmpty || ownerUid != authenticatedUid) {
+      return "You are not authorized to respond to this offer.";
+    }
+    final status = requestData['status']?.toString();
+    final decision = (requestData['shipper_decision'] ?? '').toString().toLowerCase().trim();
+    if (!isOfferPendingStatus(status) || decision == 'accepted' || decision == 'rejected') {
+      return "This offer has already been responded to.";
+    }
+    return null;
+  }
+
   Future<void> acceptOffer(String requestId) async {
     try {
+      final String? authUid = _auth.currentUser?.uid;
+      final String effectiveUid = userId.isNotEmpty ? userId : (authUid ?? '');
+      if (authUid == null || effectiveUid.isEmpty || effectiveUid != authUid) {
+        if (!isClosed) emit(UserErrorState("Unauthorized offer response."));
+        return;
+      }
+
       final requestDoc = await firestore
           .collection("User")
-          .doc(userId)
+          .doc(effectiveUid)
           .collection("Requests")
           .doc(requestId)
           .get();
 
+      if (!requestDoc.exists) {
+        if (!isClosed) emit(UserErrorState("Offer request not found."));
+        return;
+      }
+
       final data = requestDoc.data() ?? {};
+      final docOwner = (data["userUid"] ?? data["user_uid"] ?? effectiveUid).toString();
+      final validationError = validateOfferResponseEligibility(
+        authenticatedUid: authUid,
+        ownerUid: docOwner,
+        requestData: data,
+      );
+      if (validationError != null) {
+        if (!isClosed) emit(UserErrorState(validationError));
+        return;
+      }
+
       final String brokerId = (data["brokerId"] ?? data["broker_id"] ?? "").toString();
       final String orderNo = (data["orderNo"] ?? requestId).toString();
-      final num agreedFare = data["customer_fare"] ??
+      final num agreedFare = data["brokerOffer"] ??
+          data["quoteAmount"] ??
+          data["customer_fare"] ??
           data["customerFare"] ??
           data["accepted_fare"] ??
-          data["quoteAmount"] ??
-          data["brokerOffer"] ??
           data["fare"] ??
           0;
+      final String effectiveName = userName.isNotEmpty
+          ? userName
+          : (_auth.currentUser?.displayName ?? "Shipper");
 
       final updatePayload = {
         "status": "accepted",
         "offer_status": "Accepted by Shipper",
         "shipper_decision": "accepted",
-        "shipper_name": userName,
+        "shipper_name": effectiveName,
         "customer_fare": agreedFare,
         "customerFare": agreedFare,
         "accepted_fare": agreedFare,
@@ -145,7 +202,7 @@ class UserCubit extends Cubit<UserState> {
       // 1. User request
       final userReqRef = firestore
           .collection("User")
-          .doc(userId)
+          .doc(effectiveUid)
           .collection("Requests")
           .doc(requestId);
       batch.set(userReqRef, updatePayload, SetOptions(merge: true));
@@ -169,18 +226,18 @@ class UserCubit extends Cubit<UserState> {
       if (brokerId.isNotEmpty) {
         // Notify Broker of quote acceptance
         try {
-          final String notifId = "quote_acc_${requestId}_$userId";
+          final String notifId = "quote_acc_${requestId}_$effectiveUid";
           await NotificationService().sendNotification(
             targetCollection: 'Broker',
             recipientId: brokerId,
             type: NotificationTypes.requestAccepted,
             title: 'Quote Accepted',
-            body: 'Shipper $userName has accepted your quote of PKR ${agreedFare.toStringAsFixed(0)} for Order #$orderNo.',
+            body: 'Shipper $effectiveName has accepted your quote of PKR ${agreedFare.toStringAsFixed(0)} for Order #$orderNo.',
             notificationId: notifId,
             orderId: requestId,
             orderNo: orderNo,
-            senderId: userId,
-            senderName: userName,
+            senderId: effectiveUid,
+            senderName: effectiveName,
             receiverRole: 'Broker',
             additionalData: {
               'customer_fare': agreedFare,
@@ -192,7 +249,7 @@ class UserCubit extends Cubit<UserState> {
       }
 
       if (!isClosed) {
-        emit(UserLoadedState(userName, userId));
+        emit(UserLoadedState(effectiveName, effectiveUid));
       }
     } catch (e) {
       if (!isClosed) {
@@ -203,22 +260,48 @@ class UserCubit extends Cubit<UserState> {
 
   Future<void> rejectOffer(String requestId) async {
     try {
+      final String? authUid = _auth.currentUser?.uid;
+      final String effectiveUid = userId.isNotEmpty ? userId : (authUid ?? '');
+      if (authUid == null || effectiveUid.isEmpty || effectiveUid != authUid) {
+        if (!isClosed) emit(UserErrorState("Unauthorized offer response."));
+        return;
+      }
+
       final requestDoc = await firestore
           .collection("User")
-          .doc(userId)
+          .doc(effectiveUid)
           .collection("Requests")
           .doc(requestId)
           .get();
 
+      if (!requestDoc.exists) {
+        if (!isClosed) emit(UserErrorState("Offer request not found."));
+        return;
+      }
+
       final data = requestDoc.data() ?? {};
+      final docOwner = (data["userUid"] ?? data["user_uid"] ?? effectiveUid).toString();
+      final validationError = validateOfferResponseEligibility(
+        authenticatedUid: authUid,
+        ownerUid: docOwner,
+        requestData: data,
+      );
+      if (validationError != null) {
+        if (!isClosed) emit(UserErrorState(validationError));
+        return;
+      }
+
       final String brokerId = (data["brokerId"] ?? data["broker_id"] ?? "").toString();
       final String orderNo = (data["orderNo"] ?? requestId).toString();
+      final String effectiveName = userName.isNotEmpty
+          ? userName
+          : (_auth.currentUser?.displayName ?? "Shipper");
 
       final updatePayload = {
         "status": "rejected",
         "offer_status": "Rejected by Shipper",
         "shipper_decision": "rejected",
-        "shipper_name": userName,
+        "shipper_name": effectiveName,
         "rejection_actor": "shipper",
         "rejected_at": FieldValue.serverTimestamp(),
         "updated_at": FieldValue.serverTimestamp(),
@@ -229,7 +312,7 @@ class UserCubit extends Cubit<UserState> {
       // 1. User request
       final userReqRef = firestore
           .collection("User")
-          .doc(userId)
+          .doc(effectiveUid)
           .collection("Requests")
           .doc(requestId);
       batch.set(userReqRef, updatePayload, SetOptions(merge: true));
@@ -253,18 +336,18 @@ class UserCubit extends Cubit<UserState> {
       if (brokerId.isNotEmpty) {
         // Notify Broker of quote rejection
         try {
-          final String notifId = "quote_rej_${requestId}_$userId";
+          final String notifId = "quote_rej_${requestId}_$effectiveUid";
           await NotificationService().sendNotification(
             targetCollection: 'Broker',
             recipientId: brokerId,
             type: NotificationTypes.requestRejected,
             title: 'Quote Declined',
-            body: 'Shipper $userName has declined your quote for Order #$orderNo.',
+            body: 'Shipper $effectiveName has declined your quote for Order #$orderNo.',
             notificationId: notifId,
             orderId: requestId,
             orderNo: orderNo,
-            senderId: userId,
-            senderName: userName,
+            senderId: effectiveUid,
+            senderName: effectiveName,
             receiverRole: 'Broker',
           );
         } catch (e, stack) {
@@ -273,7 +356,7 @@ class UserCubit extends Cubit<UserState> {
       }
 
       if (!isClosed) {
-        emit(UserLoadedState(userName, userId));
+        emit(UserLoadedState(effectiveName, effectiveUid));
       }
     } catch (e) {
       if (!isClosed) {

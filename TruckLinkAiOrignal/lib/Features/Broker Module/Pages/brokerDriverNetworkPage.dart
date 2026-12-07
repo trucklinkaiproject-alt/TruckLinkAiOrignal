@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -22,11 +23,18 @@ class BrokerDriversNetworkPage extends StatefulWidget {
 
 class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
   final TextEditingController _searchController = TextEditingController();
-  int _selectedFilter = 0; // 0=All, 1=Available, 2=On Trip, 3=Offline
+  int _selectedFilter = 0; // 0=All, 1=Online, 2=On Trip, 3=Offline
+  Timer? _presenceRefreshTimer;
 
   @override
   void initState() {
     super.initState();
+    _presenceRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (mounted) setState(() {});
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<BrokerDriverRequestsCubit>().fetchPendingRequests();
@@ -37,6 +45,7 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
 
   @override
   void dispose() {
+    _presenceRefreshTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -83,18 +92,29 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
                       name.contains(query) ||
                       vehicleNum.contains(query);
 
-                  final bool isAvailable = d['status'] == 'active' ||
-                      d['vehicle_available'] == true ||
-                      d['availability'] == 'available';
+                  final presence = BrokerDriverNetworkCubit.evaluatePresence(d);
 
                   final matchesFilter = switch (_selectedFilter) {
-                    1 => isAvailable,
-                    2 => d['availability'] == 'onTrip',
-                    3 => !isAvailable,
+                    1 => presence.isEmailVerified &&
+                        presence.isNetworkActive &&
+                        presence.isOnline &&
+                        !presence.isOnTrip,
+                    2 => presence.isOnTrip,
+                    3 => !presence.isOnline && !presence.isOnTrip,
+                    4 => !presence.isEmailVerified || !presence.isNetworkActive,
                     _ => true,
                   };
 
                   return matchesQuery && matchesFilter;
+                }).toList();
+
+                final pendingDrivers = filteredDrivers.where((d) {
+                  final p = BrokerDriverNetworkCubit.evaluatePresence(d);
+                  return !p.isEmailVerified || !p.isNetworkActive;
+                }).toList();
+                final activeDrivers = filteredDrivers.where((d) {
+                  final p = BrokerDriverNetworkCubit.evaluatePresence(d);
+                  return p.isEmailVerified && p.isNetworkActive;
                 }).toList();
 
                 return SingleChildScrollView(
@@ -254,14 +274,14 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
                             ),
                             const SizedBox(width: 8),
                             _FilterChip(
-                              label: "Available",
+                              label: "Online",
                               selected: _selectedFilter == 1,
                               color: Appcolors.tertiaryGreen,
                               onTap: () => setState(() => _selectedFilter = 1),
                             ),
                             const SizedBox(width: 8),
                             _FilterChip(
-                              label: "On Trip",
+                              label: "On Ride",
                               selected: _selectedFilter == 2,
                               color: Colors.orange,
                               onTap: () => setState(() => _selectedFilter = 2),
@@ -272,6 +292,13 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
                               selected: _selectedFilter == 3,
                               color: Colors.grey,
                               onTap: () => setState(() => _selectedFilter = 3),
+                            ),
+                            const SizedBox(width: 8),
+                            _FilterChip(
+                              label: "Pending",
+                              selected: _selectedFilter == 4,
+                              color: Colors.amber.shade700,
+                              onTap: () => setState(() => _selectedFilter = 4),
                             ),
                           ],
                         ),
@@ -292,24 +319,88 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
                       ] else if (filteredDrivers.isEmpty) ...[
                         const _EmptyState(),
                       ] else ...[
-                        ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPadding,
-                            8,
-                            horizontalPadding,
-                            24,
+                        if (activeDrivers.isNotEmpty) ...[
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              6,
+                              horizontalPadding,
+                              6,
+                            ),
+                            child: Text(
+                              "Active Network Drivers (${activeDrivers.length})",
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
                           ),
-                          itemCount: filteredDrivers.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            return _NetworkDriverCard(
-                              driver: filteredDrivers[index],
-                            );
-                          },
-                        ),
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              4,
+                              horizontalPadding,
+                              16,
+                            ),
+                            itemCount: activeDrivers.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              return _NetworkDriverCard(
+                                driver: activeDrivers[index],
+                              );
+                            },
+                          ),
+                        ],
+                        if (pendingDrivers.isNotEmpty) ...[
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              4,
+                              horizontalPadding,
+                              6,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.hourglass_top_rounded,
+                                  size: 15,
+                                  color: Colors.amber[800],
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  "Pending Verification / Approval (${pendingDrivers.length})",
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.amber[800],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              4,
+                              horizontalPadding,
+                              24,
+                            ),
+                            itemCount: pendingDrivers.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              return _NetworkDriverCard(
+                                driver: pendingDrivers[index],
+                              );
+                            },
+                          ),
+                        ],
                       ],
                     ],
                   ),
@@ -417,6 +508,9 @@ class _NetworkDriverCard extends StatelessWidget {
         Map<String, dynamic> combined = Map.from(driver);
         if (snapshot.hasData && snapshot.data != null && snapshot.data!.exists && snapshot.data!.data() != null) {
           combined.addAll(snapshot.data!.data()!);
+          if (driver['has_active_ride'] == true) {
+            combined['has_active_ride'] = true;
+          }
         }
 
         final String name = (combined['driver_name'] ?? combined['name'] ?? 'Driver').toString();
@@ -463,9 +557,21 @@ class _NetworkDriverCard extends StatelessWidget {
         final int totalTrips = (combined['total_trips'] as num?)?.toInt() ?? 0;
         final int completedTrips = (combined['completed_trips'] as num?)?.toInt() ?? 0;
 
-        final bool isAvailable = combined['vehicle_available'] == true || combined['status'] == 'active' || combined['availability_status'] == 'online';
-        final String statusLabel = isAvailable ? "Available" : "Offline";
-        final Color statusColor = isAvailable ? Appcolors.tertiaryGreen : Colors.grey;
+        final presence = BrokerDriverNetworkCubit.evaluatePresence(combined);
+        final String statusLabel = presence.isOnTrip
+            ? 'On Ride'
+            : presence.presenceLabel;
+        final Color statusColor = presence.isOnTrip
+            ? Colors.orange
+            : (presence.isOnline ? Appcolors.tertiaryGreen : Colors.grey);
+        final bool showAssignmentPill =
+            presence.isEmailVerified && presence.isNetworkActive && !presence.isOnTrip;
+        final Color assignmentColor = presence.isAvailableForAssignment
+            ? Appcolors.primaryBlue
+            : Colors.grey;
+        final String? pendingBadge = !presence.isEmailVerified
+            ? presence.verificationLabel
+            : (!presence.isNetworkActive ? presence.networkStatusLabel : null);
 
         final initials = name
             .trim()
@@ -539,37 +645,83 @@ class _NetworkDriverCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: statusColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      statusLabel,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: statusColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (pendingBadge != null) ...[
+                                const SizedBox(width: 6),
                                 Container(
-                                  width: 6,
-                                  height: 6,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: statusColor,
-                                    shape: BoxShape.circle,
+                                    color: Colors.amber.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    pendingBadge,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.amber[900],
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  statusLabel,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: statusColor,
+                              ] else if (showAssignmentPill) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: assignmentColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    presence.availabilityLabel,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: assignmentColor,
+                                    ),
                                   ),
                                 ),
                               ],
-                            ),
+                            ],
                           ),
                         ],
                       ),
@@ -699,8 +851,6 @@ class _AddDriverSheetState extends State<_AddDriverSheet> {
   final TextEditingController phoneController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPasswordController = TextEditingController();
-  final TextEditingController vehicleTypeController = TextEditingController(text: "Trailer");
-  final TextEditingController vehicleNumberController = TextEditingController();
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -713,8 +863,6 @@ class _AddDriverSheetState extends State<_AddDriverSheet> {
     phoneController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
-    vehicleTypeController.dispose();
-    vehicleNumberController.dispose();
     super.dispose();
   }
 
@@ -724,8 +872,6 @@ class _AddDriverSheetState extends State<_AddDriverSheet> {
     final String phone = phoneController.text.trim();
     final String password = passwordController.text.trim();
     final String confirmPassword = confirmPasswordController.text.trim();
-    final String vehicleType = vehicleTypeController.text.trim();
-    final String vehicleNumber = vehicleNumberController.text.trim();
     final String currentBrokerName = context.read<BrokerCubit>().userName;
 
     // Validations
@@ -783,19 +929,24 @@ class _AddDriverSheetState extends State<_AddDriverSheet> {
         'name': name,
         'email': email,
         'phone': phone,
-        'vehicle_type': vehicleType,
-        'vehicle_number': vehicleNumber,
-        'truck_details_completed': vehicleNumber.isNotEmpty,
+        'vehicle_type': null,
+        'vehicle_number': null,
+        'truck_details_completed': false,
         'onboarding_completed': false,
         'broker_id': brokerId,
         'broker_name': brokerName,
-        'availability_status': 'online',
-        'vehicle_available': true,
-        'status': 'active',
+        'email_verified': false,
+        'verification_status': 'Waiting for Verification',
+        'network_status': 'pending_verification',
+        'availability_status': 'offline',
+        'vehicle_available': false,
+        'is_online': false,
+        'manual_offline': false,
+        'status': 'unverified',
         'created_by_broker_id': brokerId,
         'completed_trips': 0,
         'total_trips': 0,
-        'rating': 5.0,
+        'rating': 0.0,
         'total_reviews': 0,
         'created_at': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
@@ -812,16 +963,6 @@ class _AddDriverSheetState extends State<_AddDriverSheet> {
             .collection("DriverNetwork")
             .doc(newDriverUid)
             .set(driverData);
-
-        if (vehicleType.trim().isNotEmpty) {
-          await FirebaseFirestore.instance
-              .collection("Broker")
-              .doc(brokerId)
-              .set({
-            'vehicle_types': FieldValue.arrayUnion([vehicleType.trim()]),
-            'vehicleTypes': FieldValue.arrayUnion([vehicleType.trim()]),
-          }, SetOptions(merge: true));
-        }
       }
 
       // 4. Clean up temporary FirebaseApp auth instance

@@ -276,10 +276,10 @@ export const normalizeDriver = (docId: string, data: Record<string, any>): Drive
   const email = data.email || '';
   const brokerId = data.broker_id || data.brokerId || data.created_by_broker_id || data.active_request_broker_id || data.activeRequestBrokerId || '';
   const brokerName = data.broker_name || data.brokerName || data.active_request_broker_name || data.activeRequestBrokerName || '';
-  const rawAvail = (data.availability_status || data.availabilityStatus || data.status || 'online').toString().toLowerCase();
-  const isAvailable = data.vehicle_available ?? data.vehicleAvailable ?? (rawAvail === 'online');
-  const rating = data.driver_rating ?? data.driverRating ?? data.rating ?? 5.0;
-  const status = data.status || rawAvail || 'active';
+  const rawAvail = (data.availability_status || data.availabilityStatus || 'offline').toString().toLowerCase();
+  const isAvailable = (data.vehicle_available ?? data.vehicleAvailable) === true && rawAvail === 'online' && data.email_verified === true;
+  const rating = data.driver_rating ?? data.driverRating ?? data.rating ?? 0;
+  const status = data.status || (data.email_verified === true ? 'active' : 'unverified');
 
   return {
     id: docId,
@@ -313,8 +313,8 @@ export const normalizeDriver = (docId: string, data: Record<string, any>): Drive
     driverLongitude: (data.driver_longitude ?? data.driverLongitude ?? data.longitude) as number | undefined,
     currentAddress: (data.current_address || data.currentAddress || data.currentLocation?.address || '') as string,
     current_address: (data.current_address || data.currentAddress || data.currentLocation?.address || '') as string,
-    lastLocationUpdate: data.last_location_update || data.lastLocationUpdate || data.currentLocation?.updatedAt || data.updated_at || data.updatedAt || null,
-    last_location_update: data.last_location_update || data.lastLocationUpdate || data.currentLocation?.updatedAt || data.updated_at || data.updatedAt || null,
+    lastLocationUpdate: data.last_location_update || data.lastLocationUpdate || data.currentLocation?.updatedAt || null,
+    last_location_update: data.last_location_update || data.lastLocationUpdate || data.currentLocation?.updatedAt || null,
     ...data,
   };
 };

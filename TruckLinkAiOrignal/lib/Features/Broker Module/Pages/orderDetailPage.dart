@@ -123,37 +123,14 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                   Row(
                     children: [
                       BackArrowButton(onTap: () => Navigator.pop(context)),
-                      const Spacer(),
-                      Text(
-                        "Request Details",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                      const Spacer(),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () {},
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            Icons.notifications_none_rounded,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          "Request Details",
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
                             color: Theme.of(context).colorScheme.onSurface,
-                            size: 20,
                           ),
                         ),
                       ),

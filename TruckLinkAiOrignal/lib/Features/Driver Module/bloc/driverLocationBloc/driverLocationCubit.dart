@@ -73,10 +73,8 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
     _activeUid = uid;
     emit(state.copyWith(isTracking: true, statusMessage: 'Auto GPS · 5s'));
 
-    // Fetch once immediately if no coordinates are seeded yet
-    if (state.latitude == null || state.longitude == null) {
-      unawaited(refreshNow());
-    }
+    // Always fetch a fresh GPS coordinate immediately on tracking start
+    unawaited(refreshNow());
 
     _timer = Timer.periodic(updateInterval, (_) {
       if (isClosed) {
@@ -147,7 +145,12 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
   /// and in this isolated Cubit state.
   Future<bool> refreshNow({bool forceAddressLookup = false}) async {
     if (_isUpdating) return false;
-    final currentUser = _auth.currentUser;
+    User? currentUser;
+    try {
+      currentUser = _auth.currentUser;
+    } catch (_) {
+      return false;
+    }
     if (currentUser == null) return false;
 
     _isUpdating = true;

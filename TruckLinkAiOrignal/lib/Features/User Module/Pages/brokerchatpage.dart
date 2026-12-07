@@ -195,6 +195,26 @@ class ChatCubit extends Cubit<ChatState> {
         );
   }
 
+  String? _cachedSenderRole;
+
+  Future<String> _resolveAuthoritativeRole(String uid, String fallback) async {
+    if (uid.isEmpty) return fallback;
+    try {
+      final driverSnap = await _firestore.collection('Driver').doc(uid).get();
+      if (driverSnap.exists) return 'Driver';
+      final brokerSnap = await _firestore.collection('Broker').doc(uid).get();
+      if (brokerSnap.exists) return 'Broker';
+      final userSnap = await _firestore.collection('User').doc(uid).get();
+      if (userSnap.exists) {
+        final raw = (userSnap.data()?['role'] ?? '').toString().toLowerCase().trim();
+        if (raw == 'driver' || raw == 'transporter') return 'Driver';
+        if (raw == 'broker') return 'Broker';
+        return 'Customer';
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
   Future<void> sendMessage(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
@@ -213,6 +233,12 @@ class ChatCubit extends Cubit<ChatState> {
       final String messageId = msgRef.id;
 
       final String senderName = _auth.currentUser?.displayName ?? 'User';
+      _cachedSenderRole ??= await _resolveAuthoritativeRole(currentUserId, 'Customer');
+      final String senderRole = _cachedSenderRole!;
+      final String normalizedReceiverRole = receiverRole.toLowerCase() == 'user' ||
+              receiverRole.toLowerCase() == 'shipper'
+          ? 'Customer'
+          : receiverRole;
 
       // Update parent conversation document metadata FIRST so that
       // security rules on the messages subcollection validate participants successfully
@@ -233,11 +259,13 @@ class ChatCubit extends Cubit<ChatState> {
           receiverId: receiverName,
         },
         'participantRoles': {
-          receiverId: receiverRole,
+          currentUserId: senderRole,
+          receiverId: normalizedReceiverRole,
         },
         'name_$currentUserId': senderName,
         'name_$receiverId': receiverName,
-        'role_$receiverId': receiverRole,
+        'role_$currentUserId': senderRole,
+        'role_$receiverId': normalizedReceiverRole,
         'updatedAt': FieldValue.serverTimestamp(),
       };
 

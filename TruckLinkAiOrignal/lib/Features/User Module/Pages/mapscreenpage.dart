@@ -15,11 +15,14 @@ import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesP
 class MapPickerScreen extends StatefulWidget {
   final LatLng? initialLocation;
   final String? initialTitle;
+  final Future<ReverseGeocodeResult> Function(double lat, double lng)?
+      reverseGeocodeOverride;
 
   const MapPickerScreen({
     super.key,
     this.initialLocation,
     this.initialTitle,
+    this.reverseGeocodeOverride,
   });
 
   @override
@@ -36,17 +39,38 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
 
   late LatLng selectedLocation;
-  String addressTitle = "Tap on map or move pin";
-  String addressSubtitle = "Locating...";
+  LatLng? _resolvedCoordinates;
+  String addressTitle = "Finding location address...";
+  String addressSubtitle = "Resolving readable street and area details";
   LocationModel? currentLocationData;
 
   bool loadingSearch = false;
   bool isReverseGeocoding = false;
+  bool hasReverseGeocodeError = false;
+  String? reverseGeocodeErrorMessage;
   List<_NominatimSearchResult> searchResults = [];
   bool showSearchResults = false;
   Timer? _debounceTimer;
   Timer? _geocodeDebounceTimer;
   int _geocodeRequestId = 0;
+
+  bool get _canConfirmLocation {
+    if (isReverseGeocoding || hasReverseGeocodeError) return false;
+    final loc = currentLocationData;
+    final resolved = _resolvedCoordinates;
+    if (loc == null || resolved == null) return false;
+    if (resolved.latitude != selectedLocation.latitude ||
+        resolved.longitude != selectedLocation.longitude) {
+      return false;
+    }
+    if (!ReverseGeocodingService.areValidCoordinates(
+      loc.latitude,
+      loc.longitude,
+    )) {
+      return false;
+    }
+    return ReverseGeocodingService.isValidReadableAddress(loc.address);
+  }
 
   @override
   void initState() {
@@ -75,6 +99,20 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
   void reverseGeocodeDebounced(LatLng point) {
     _geocodeDebounceTimer?.cancel();
+    // Immediately invalidate any in-flight lookup and block confirmation
+    // until this newest selection resolves a valid readable address.
+    ++_geocodeRequestId;
+    if (mounted) {
+      setState(() {
+        isReverseGeocoding = true;
+        hasReverseGeocodeError = false;
+        reverseGeocodeErrorMessage = null;
+        currentLocationData = null;
+        _resolvedCoordinates = null;
+        addressTitle = "Finding location address...";
+        addressSubtitle = "Resolving readable street and area details";
+      });
+    }
     _geocodeDebounceTimer = Timer(const Duration(milliseconds: 350), () {
       if (mounted) {
         reverseGeocode(point);
@@ -165,78 +203,110 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   Future<void> reverseGeocode(LatLng point) async {
     final int currentRequestId = ++_geocodeRequestId;
     if (!mounted) return;
+
+    if (!ReverseGeocodingService.areValidCoordinates(
+      point.latitude,
+      point.longitude,
+    )) {
+      _setGeocodeFailure(
+        point,
+        "Invalid coordinates selected. Please select another location.",
+      );
+      return;
+    }
+
     setState(() {
       isReverseGeocoding = true;
+      hasReverseGeocodeError = false;
+      reverseGeocodeErrorMessage = null;
+      currentLocationData = null;
+      _resolvedCoordinates = null;
+      addressTitle = "Finding location address...";
+      addressSubtitle = "Resolving readable street and area details";
     });
 
     try {
-      final result = await ReverseGeocodingService().reverseGeocode(
-        point.latitude,
-        point.longitude,
-        isBackgroundTracking: false,
-      );
+      final result = widget.reverseGeocodeOverride != null
+          ? await widget.reverseGeocodeOverride!(
+              point.latitude,
+              point.longitude,
+            )
+          : await ReverseGeocodingService().reverseGeocode(
+              point.latitude,
+              point.longitude,
+              isBackgroundTracking: false,
+            );
 
-      if (currentRequestId != _geocodeRequestId) return;
+      if (!mounted || currentRequestId != _geocodeRequestId) return;
+      if (selectedLocation.latitude != point.latitude ||
+          selectedLocation.longitude != point.longitude) {
+        return;
+      }
 
-      if (!result.isFallback) {
-        final String finalTitle =
-            result.title.isNotEmpty ? result.title : 'Selected Point';
-        final String finalSubtitle = result.subtitle;
-        final String finalCity =
-            result.city.isNotEmpty ? result.city : 'Unknown';
-        final String combinedAddress =
-            finalSubtitle.isNotEmpty ? finalSubtitle : result.displayName;
+      final String rawAddress = result.subtitle.trim().isNotEmpty
+          ? result.subtitle.trim()
+          : (result.address.trim().isNotEmpty
+              ? result.address.trim()
+              : result.displayName.trim());
 
-        currentLocationData = LocationModel(
+      if (!result.isFallback &&
+          ReverseGeocodingService.isValidReadableAddress(rawAddress)) {
+        final String finalTitle = result.title.trim().isNotEmpty
+            ? result.title.trim()
+            : rawAddress.split(',').first.trim();
+        final String finalCity = result.city.trim().isNotEmpty
+            ? result.city.trim()
+            : finalTitle;
+
+        final resolvedModel = LocationModel(
           city: finalCity,
-          address: combinedAddress,
+          address: rawAddress,
           latitude: point.latitude,
           longitude: point.longitude,
-          displayName: result.displayName,
-          country: result.country,
+          displayName: result.displayName.trim().isNotEmpty
+              ? result.displayName.trim()
+              : rawAddress,
+          country: result.country.trim().isNotEmpty
+              ? result.country.trim()
+              : null,
         );
 
-        if (mounted && currentRequestId == _geocodeRequestId) {
-          setState(() {
-            addressTitle = finalTitle;
-            addressSubtitle =
-                result.notice != null
-                    ? '$combinedAddress (${result.notice})'
-                    : combinedAddress;
-          });
-        }
+        setState(() {
+          currentLocationData = resolvedModel;
+          _resolvedCoordinates = point;
+          isReverseGeocoding = false;
+          hasReverseGeocodeError = false;
+          reverseGeocodeErrorMessage = null;
+          addressTitle = finalTitle;
+          addressSubtitle = rawAddress;
+        });
       } else {
-        if (currentRequestId == _geocodeRequestId) {
-          _setFallbackLocation(point);
-        }
+        _setGeocodeFailure(point, result.notice);
       }
     } catch (e) {
       debugPrint("Reverse geocode error: $e");
-      if (currentRequestId == _geocodeRequestId) {
-        _setFallbackLocation(point);
-      }
-    } finally {
-      if (mounted && currentRequestId == _geocodeRequestId) {
-        setState(() {
-          isReverseGeocoding = false;
-        });
+      if (mounted &&
+          currentRequestId == _geocodeRequestId &&
+          selectedLocation.latitude == point.latitude &&
+          selectedLocation.longitude == point.longitude) {
+        _setGeocodeFailure(point, null);
       }
     }
   }
 
-  void _setFallbackLocation(LatLng point) {
-    final String fallbackAddress = "Lat: ${point.latitude.toStringAsFixed(6)}, Lng: ${point.longitude.toStringAsFixed(6)}";
-    currentLocationData = LocationModel(
-      city: "Selected Location",
-      address: fallbackAddress,
-      latitude: point.latitude,
-      longitude: point.longitude,
-      displayName: fallbackAddress,
-    );
+  void _setGeocodeFailure(LatLng point, String? notice) {
+    final String message = (notice != null && notice.trim().isNotEmpty)
+        ? notice.trim()
+        : "Unable to identify this location. Please select another location or try again.";
+    currentLocationData = null;
+    _resolvedCoordinates = null;
     if (mounted) {
       setState(() {
-        addressTitle = "Custom Map Location";
-        addressSubtitle = fallbackAddress;
+        isReverseGeocoding = false;
+        hasReverseGeocodeError = true;
+        reverseGeocodeErrorMessage = message;
+        addressTitle = "Address unavailable";
+        addressSubtitle = message;
       });
     }
   }
@@ -407,13 +477,21 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
   void selectSearchResult(_NominatimSearchResult result) {
     FocusScope.of(context).unfocus();
+    _geocodeDebounceTimer?.cancel();
     searchController.text = result.title;
 
     final LatLng point = result.latLng;
     setState(() {
       selectedLocation = point;
-      addressTitle = result.title;
-      addressSubtitle = result.subtitle;
+      _resolvedCoordinates = null;
+      currentLocationData = null;
+      isReverseGeocoding = true;
+      hasReverseGeocodeError = false;
+      reverseGeocodeErrorMessage = null;
+      addressTitle = "Finding location address...";
+      addressSubtitle = result.subtitle.isNotEmpty
+          ? result.subtitle
+          : "Resolving readable street and area details";
       showSearchResults = false;
     });
 
@@ -423,29 +501,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
 
   void confirmLocation() {
-    final String city = currentLocationData?.city ?? "Selected Location";
-    final String finalAddress = addressSubtitle.isNotEmpty
-        ? "$addressTitle, $addressSubtitle"
-        : addressTitle;
-
-    final LocationModel resultModel = LocationModel(
-      city: city,
-      address: finalAddress,
-      latitude: selectedLocation.latitude,
-      longitude: selectedLocation.longitude,
-      displayName: currentLocationData?.displayName ?? finalAddress,
-      road: currentLocationData?.road,
-      neighbourhood: currentLocationData?.neighbourhood,
-      district: currentLocationData?.district,
-      state: currentLocationData?.state,
-      postcode: currentLocationData?.postcode,
-      country: currentLocationData?.country,
-      placeType: currentLocationData?.placeType,
-      building: currentLocationData?.building,
-      amenity: currentLocationData?.amenity,
-    );
-
-    Navigator.pop(context, resultModel);
+    if (!_canConfirmLocation) return;
+    Navigator.pop(context, currentLocationData!);
   }
 
 
@@ -778,7 +835,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
@@ -792,21 +849,39 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Appcolors.primaryBlue.withValues(alpha: 0.12),
+                            color: (hasReverseGeocodeError
+                                    ? Colors.red
+                                    : Appcolors.primaryBlue)
+                                .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(
-                            Icons.location_on_rounded,
-                            color: Appcolors.primaryBlue,
-                            size: 24,
-                          ),
+                          child: isReverseGeocoding
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: Padding(
+                                    padding: EdgeInsets.all(2),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: Appcolors.primaryBlue,
+                                    ),
+                                  ),
+                                )
+                              : Icon(
+                                  hasReverseGeocodeError
+                                      ? Icons.location_off_rounded
+                                      : Icons.location_on_rounded,
+                                  color: hasReverseGeocodeError
+                                      ? Colors.red
+                                      : Appcolors.primaryBlue,
+                                  size: 24,
+                                ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -814,39 +889,70 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                addressTitle,
+                                isReverseGeocoding
+                                    ? "Finding location address..."
+                                    : addressTitle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
-                                  color: Theme.of(context).colorScheme.onSurface,
+                                  color: hasReverseGeocodeError
+                                      ? Colors.red.shade700
+                                      : Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                addressSubtitle,
+                                isReverseGeocoding
+                                    ? "Resolving readable street and area details"
+                                    : addressSubtitle,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  color: Colors.grey[600],
+                                  color: hasReverseGeocodeError
+                                      ? Colors.red.shade600
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.65),
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
                           ),
                         ),
+                        if (hasReverseGeocodeError && !isReverseGeocoding)
+                          TextButton.icon(
+                            onPressed: () => reverseGeocode(selectedLocation),
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text(
+                              "Retry",
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Appcolors.primaryBlue,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
 
                     const SizedBox(height: 12),
 
-
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF4F6F9),
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : const Color(0xFFF4F6F9),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
                       ),
@@ -895,7 +1001,25 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                             ),
                           );
                           if (picked != null && mounted) {
-                            navigator.pop(picked.toLocationModel());
+                            final loc = picked.toLocationModel();
+                            if (ReverseGeocodingService.areValidCoordinates(
+                                  loc.latitude,
+                                  loc.longitude,
+                                ) &&
+                                ReverseGeocodingService.isValidReadableAddress(
+                                  loc.address,
+                                )) {
+                              navigator.pop(loc);
+                            } else {
+                              setState(() {
+                                selectedLocation = LatLng(
+                                  loc.latitude,
+                                  loc.longitude,
+                                );
+                              });
+                              mapController.move(selectedLocation, 16.0);
+                              reverseGeocode(selectedLocation);
+                            }
                           }
                         },
                         icon: const Icon(Icons.bookmark_outline_rounded, size: 18),
@@ -914,18 +1038,24 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Appcolors.primaryBlue,
+                          disabledBackgroundColor:
+                              Colors.grey.withValues(alpha: 0.35),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(26),
                           ),
                         ),
-                        onPressed: confirmLocation,
-                        child: const Text(
-                          "Confirm Location",
+                        onPressed: _canConfirmLocation ? confirmLocation : null,
+                        child: Text(
+                          isReverseGeocoding
+                              ? "Resolving Address..."
+                              : "Confirm Location",
                           style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            color: _canConfirmLocation
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.75),
                           ),
                         ),
                       ),

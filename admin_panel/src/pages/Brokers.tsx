@@ -12,6 +12,7 @@ import {
 } from '../services/firestoreService';
 import { adminApiService } from '../services/adminApiService';
 import { BrokerProfile, DriverProfile, OrderItem } from '../types/models';
+import { evaluateAdminDriverStatus } from '../utils/driverStatus';
 import { useAuth } from '../context/AuthContext';
 import {
   Briefcase,
@@ -133,13 +134,11 @@ export const Brokers: React.FC = () => {
         (d) => (d.brokerId || d.broker_id || '') === b.id
       );
       const active = assigned.filter((d) => {
+        const evalStatus = evaluateAdminDriverStatus(d);
         const st = String(d.status || 'active').toLowerCase();
-        return st !== 'blocked' && st !== 'suspended' && st !== 'inactive';
+        return evalStatus.isEmailVerified && evalStatus.isNetworkActive && st !== 'blocked' && st !== 'suspended' && st !== 'inactive';
       });
-      const available = active.filter((d) => {
-        const av = String(d.availabilityStatus || d.availability_status || 'online').toLowerCase();
-        return av !== 'offline' && av !== 'on_ride' && d.vehicleAvailable !== false;
-      });
+      const available = active.filter((d) => evaluateAdminDriverStatus(d).isAvailable);
       const vTypes = Array.from(
         new Set(
           active

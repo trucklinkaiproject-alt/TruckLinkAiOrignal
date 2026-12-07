@@ -52,7 +52,7 @@ class DriverModel {
     this.activeRequestBrokerId,
     this.activeRequestBrokerName,
     this.requestStatus,
-    this.availabilityStatus = 'online',
+    this.availabilityStatus = 'offline',
   });
 
   /// Business rule: Truck details are complete only when both vehicleNumber and vehicleType are present and non-empty.
@@ -69,8 +69,11 @@ class DriverModel {
 
   factory DriverModel.fromMap(Map<String, dynamic> map, {String? docId}) {
     final effectiveId = map['driver_id'] as String? ?? map['uid'] as String? ?? docId ?? '';
-    final rawAvail = (map['availability_status'] ?? map['status'] ?? 'online').toString().toLowerCase();
-    final String effectiveAvail = (rawAvail == 'offline' || rawAvail == 'on_ride') ? rawAvail : 'online';
+    final rawAvail = (map['availability_status'] ?? 'offline').toString().toLowerCase();
+    final String effectiveAvail =
+        (rawAvail == 'online' || rawAvail == 'on_ride' || rawAvail == 'offline')
+            ? rawAvail
+            : 'offline';
 
     final bool isTruckCompleteExplicit = (map['truck_details_completed'] as bool?) ??
         (map['onboarding_completed'] as bool?) ??

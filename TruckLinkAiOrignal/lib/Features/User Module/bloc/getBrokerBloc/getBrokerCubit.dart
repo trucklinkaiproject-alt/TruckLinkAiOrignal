@@ -204,13 +204,29 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return double.tryParse(raw.toString());
   }
 
-  /// Checks if a driver belongs to the required vehicle type and is not blocked/deleted.
+  /// Checks if a driver belongs to the required vehicle type, is verified,
+  /// and is not blocked/deleted/pending.
   static bool isDriverVehicleMatch(
     Map<String, dynamic> driverData,
     String requiredVehicleType,
   ) {
     final status = (driverData['status'] ?? 'active').toString().toLowerCase().trim();
-    if (status == 'blocked' || status == 'suspended' || status == 'deleted') {
+    if (status == 'blocked' ||
+        status == 'suspended' ||
+        status == 'deleted' ||
+        status == 'unverified' ||
+        status == 'waiting_for_email_verification') {
+      return false;
+    }
+    if (driverData['email_verified'] == false) {
+      return false;
+    }
+    final netStatus =
+        (driverData['network_status'] ?? '').toString().toLowerCase().trim();
+    if (netStatus == 'pending_verification' ||
+        netStatus == 'pending_broker_response' ||
+        netStatus == 'rejected' ||
+        netStatus == 'removed') {
       return false;
     }
 

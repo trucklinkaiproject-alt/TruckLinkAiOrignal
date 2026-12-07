@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
@@ -9,6 +10,7 @@ import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/builtyPage.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/orderTrackingPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
 
 class ShipperOrderDetailPage extends StatefulWidget {
   final Map<String, dynamic> orderDetails;
@@ -20,6 +22,62 @@ class ShipperOrderDetailPage extends StatefulWidget {
 
 class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
   late Future<Map<String, dynamic>> _profilesFuture;
+  bool _isRespondingOffer = false;
+  String? _localOfferDecision;
+
+  Future<void> _handleOfferDecision({
+    required bool accept,
+    required String orderId,
+    required String ownerUid,
+  }) async {
+    if (_isRespondingOffer || _localOfferDecision != null || orderId.isEmpty) {
+      return;
+    }
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUid == null || currentUid != ownerUid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Only the order owner can respond to this offer."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isRespondingOffer = true);
+    try {
+      final cubit = context.read<UserCubit>();
+      if (accept) {
+        await cubit.acceptOffer(orderId);
+      } else {
+        await cubit.rejectOffer(orderId);
+      }
+      if (!mounted) return;
+      setState(() {
+        _localOfferDecision = accept ? 'accepted' : 'rejected';
+        _isRespondingOffer = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            accept
+                ? "Offer accepted! The Broker has been notified."
+                : "Offer rejected. The Broker has been notified.",
+          ),
+          backgroundColor: accept ? Appcolors.tertiaryGreen : Colors.red,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isRespondingOffer = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Could not submit response: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -663,17 +721,37 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
 
                       ...(() {
                         final String normStatus = status.toLowerCase().trim();
+                        final String shipperDecision =
+                            (orderDetails['shipper_decision'] ?? '')
+                                .toString()
+                                .toLowerCase()
+                                .trim();
+                        final String rejectionActor =
+                            (orderDetails['rejection_actor'] ?? '')
+                                .toString()
+                                .toLowerCase()
+                                .trim();
+
                         final bool isRejected = normStatus == 'rejected' ||
                             normStatus == 'rejected_by_broker' ||
                             normStatus == 'rejected_by_shipper' ||
-                            normStatus == 'cancelled';
-                        final bool isPending = normStatus == 'pending' || normStatus.isEmpty;
-                        final bool isOfferSent = normStatus == 'offer_sent' ||
-                            normStatus == 'quoted' ||
-                            normStatus == 'waiting_for_shipper';
-                        final bool isBrokerAccepted = !isPending && !isRejected && acceptedAmount > 0;
+                            normStatus == 'cancelled' ||
+                            _localOfferDecision == 'rejected';
+                        final bool isPending =
+                            (normStatus == 'pending' || normStatus.isEmpty) &&
+                                _localOfferDecision == null;
+                        final bool isOfferSent = _localOfferDecision == null &&
+                            UserCubit.isOfferPendingStatus(normStatus) &&
+                            shipperDecision != 'accepted' &&
+                            shipperDecision != 'rejected';
+                        final bool isAccepted = !isPending &&
+                            !isRejected &&
+                            !isOfferSent &&
+                            (acceptedAmount > 0 ||
+                                _localOfferDecision == 'accepted');
 
-                        if (isPending || (!isRejected && !isOfferSent && !isBrokerAccepted)) {
+                        if (isPending ||
+                            (!isRejected && !isOfferSent && !isAccepted)) {
                           return <Widget>[
                             const _SectionLabel("Broker Status"),
                             const SizedBox(height: 10),
@@ -705,6 +783,11 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         }
 
                         if (isRejected) {
+                          final bool rejectedByShipper =
+                              normStatus == 'rejected_by_shipper' ||
+                                  rejectionActor == 'shipper' ||
+                                  shipperDecision == 'rejected' ||
+                                  _localOfferDecision == 'rejected';
                           return <Widget>[
                             const _SectionLabel("Quotation Status"),
                             const SizedBox(height: 10),
@@ -716,14 +799,16 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.remove_circle_outline_sharp, color: Colors.red, size: 20),
-                                  SizedBox(width: 8),
+                                  const Icon(Icons.remove_circle_outline_sharp, color: Colors.red, size: 20),
+                                  const SizedBox(width: 8),
                                   Text(
-                                    "Broker rejected your request",
-                                    style: TextStyle(
+                                    rejectedByShipper
+                                        ? "You rejected this offer"
+                                        : "Broker rejected your request",
+                                    style: const TextStyle(
                                       fontSize: 14.5,
                                       fontWeight: FontWeight.w700,
                                       color: Colors.red,
@@ -738,12 +823,19 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         final Color cardColor = isOfferSent
                             ? Appcolors.primaryBlue
                             : Appcolors.tertiaryGreen;
+                        final bool acceptedByShipper =
+                            shipperDecision == 'accepted' ||
+                                _localOfferDecision == 'accepted';
                         final String labelText = isOfferSent
                             ? "Broker offered quote at"
-                            : "Broker Accepted Your Quote at";
+                            : (acceptedByShipper
+                                ? "You Accepted Broker's Offer at"
+                                : "Broker Accepted Your Quote at");
+                        final bool canRespond = isOfferSent &&
+                            FirebaseAuth.instance.currentUser?.uid == userUid;
 
                         return <Widget>[
-                          _SectionLabel(isOfferSent ? "Broker Quote" : "Accepted Amount"),
+                          _SectionLabel(isOfferSent ? "Broker Offer" : "Accepted Amount"),
                           const SizedBox(height: 10),
                           Container(
                             width: double.infinity,
@@ -774,15 +866,89 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  "PKR ${_formatCurrency(acceptedAmount)}",
-                                  style: TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w900,
-                                    color: cardColor,
+                                if (acceptedAmount > 0) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    "PKR ${_formatCurrency(acceptedAmount)}",
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w900,
+                                      color: cardColor,
+                                    ),
                                   ),
-                                ),
+                                ],
+                                if (canRespond) ...[
+                                  const SizedBox(height: 16),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: _isRespondingOffer
+                                              ? null
+                                              : () => _handleOfferDecision(
+                                                    accept: false,
+                                                    orderId: orderId,
+                                                    ownerUid: userUid,
+                                                  ),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.red,
+                                            side: BorderSide(
+                                              color: Colors.red.withValues(alpha: 0.55),
+                                            ),
+                                            padding: const EdgeInsets.symmetric(vertical: 13),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            "Reject Offer",
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: ElevatedButton(
+                                          onPressed: _isRespondingOffer
+                                              ? null
+                                              : () => _handleOfferDecision(
+                                                    accept: true,
+                                                    orderId: orderId,
+                                                    ownerUid: userUid,
+                                                  ),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Appcolors.tertiaryGreen,
+                                            foregroundColor: Colors.white,
+                                            elevation: 0,
+                                            padding: const EdgeInsets.symmetric(vertical: 13),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                          ),
+                                          child: _isRespondingOffer
+                                              ? const SizedBox(
+                                                  width: 18,
+                                                  height: 18,
+                                                  child: CircularProgressIndicator(
+                                                    strokeWidth: 2.2,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              : const Text(
+                                                  "Accept Offer",
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 13.5,
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ],
                             ),
                           ),

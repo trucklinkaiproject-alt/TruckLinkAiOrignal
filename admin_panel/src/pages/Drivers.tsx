@@ -14,6 +14,7 @@ import {
   CanonicalVehicleType,
 } from '../services/adminApiService';
 import { BrokerProfile, DriverProfile } from '../types/models';
+import { evaluateAdminDriverStatus } from '../utils/driverStatus';
 import { useAuth } from '../context/AuthContext';
 import {
   Truck,
@@ -53,6 +54,7 @@ export const Drivers: React.FC = () => {
   const [actionLoading, setActionLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [presenceTick, setPresenceTick] = useState(0);
   const [inspectedAuthStatus, setInspectedAuthStatus] = useState<{
     emailVerified?: boolean | null;
     disabled?: boolean | null;
@@ -107,9 +109,11 @@ export const Drivers: React.FC = () => {
       setLoading(false);
     });
     const unsubB = subscribeBrokers((data) => setBrokers(data));
+    const timer = window.setInterval(() => setPresenceTick((t) => t + 1), 30000);
     return () => {
       unsubD();
       unsubB();
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -361,42 +365,90 @@ export const Drivers: React.FC = () => {
     },
     {
       key: 'vehicleType',
-      header: 'Vehicle & Reg No.',
+      header: 'Vehicle & Onboarding',
       sortable: true,
-      render: (d) => (
-        <div>
-          <span className="font-medium text-white">{d.vehicleType || 'Not set'}</span>
-          <p className="text-xs font-mono text-cyan-400">{d.vehicleNumber || '—'}</p>
-        </div>
-      ),
+      render: (d) => {
+        const evalStatus = evaluateAdminDriverStatus(d);
+        return (
+          <div className="space-y-1">
+            <span className={`font-medium ${evalStatus.vehicleTypeLabel === 'Not Added' ? 'text-slate-400 italic' : 'text-white'}`}>
+              {evalStatus.vehicleTypeLabel}
+            </span>
+            <p className="text-xs font-mono text-cyan-400">{d.vehicleNumber || '—'}</p>
+            <div>
+              <Badge variant={evalStatus.isOnboarded ? 'success' : 'warning'} size="sm">
+                Onboarding: {evalStatus.vehicleOnboardingLabel}
+              </Badge>
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: 'brokerName',
-      header: 'Assigned Broker',
+      header: 'Broker & Network',
       render: (d) => {
         const bId = d.brokerId || d.broker_id || '';
         const bName = (bId && brokerNameMap.get(bId)) || d.brokerName || d.broker_name;
-        return bId ? (
-          <div className="text-xs">
-            <p className="text-purple-300 font-semibold">{bName || 'Assigned Broker'}</p>
-            <p className="text-[10px] font-mono text-slate-500">{bId.substring(0, 12)}...</p>
+        const evalStatus = evaluateAdminDriverStatus(d);
+        const netVariant =
+          evalStatus.networkLabel === 'Active'
+            ? 'success'
+            : evalStatus.networkLabel === 'Rejected' || evalStatus.networkLabel === 'Removed'
+              ? 'danger'
+              : evalStatus.networkLabel === 'Unassigned'
+                ? 'neutral'
+                : 'warning';
+        return (
+          <div className="text-xs space-y-1">
+            {bId ? (
+              <p className="text-purple-300 font-semibold">{bName || 'Assigned Broker'}</p>
+            ) : (
+              <span className="text-slate-500">Unassigned</span>
+            )}
+            <div>
+              <Badge variant={netVariant} size="sm">
+                {evalStatus.networkLabel}
+              </Badge>
+            </div>
           </div>
-        ) : (
-          <span className="text-xs text-slate-500">Unassigned</span>
+        );
+      },
+    },
+    {
+      key: 'emailVerified',
+      header: 'Verification',
+      render: (d) => {
+        const evalStatus = evaluateAdminDriverStatus(d);
+        return (
+          <Badge variant={evalStatus.isEmailVerified ? 'success' : 'warning'}>
+            {evalStatus.verificationLabel}
+          </Badge>
         );
       },
     },
     {
       key: 'isAvailable',
-      header: 'Availability',
+      header: 'Presence & Assignment',
       sortable: true,
       render: (d) => {
-        const availStr = String(d.availabilityStatus || d.availability_status || '').toLowerCase();
-        const isOnline = d.isAvailable && availStr !== 'offline' && availStr !== 'on_ride';
+        void presenceTick;
+        const evalStatus = evaluateAdminDriverStatus(d);
+        const assignmentVariant =
+          evalStatus.assignmentLabel === 'On Ride'
+            ? 'warning'
+            : evalStatus.assignmentLabel === 'Available'
+              ? 'info'
+              : 'neutral';
         return (
-          <Badge variant={availStr === 'on_ride' ? 'warning' : isOnline ? 'success' : 'neutral'}>
-            {availStr === 'on_ride' ? 'On Ride' : isOnline ? 'Online / Available' : 'Offline'}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={evalStatus.isOnline ? 'success' : 'neutral'} size="sm">
+              {evalStatus.presenceLabel}
+            </Badge>
+            <Badge variant={assignmentVariant} size="sm">
+              {evalStatus.assignmentLabel}
+            </Badge>
+          </div>
         );
       },
     },
@@ -405,10 +457,16 @@ export const Drivers: React.FC = () => {
       header: 'Account Status',
       sortable: true,
       render: (d) => {
-        const isBlocked = String(d.status || 'active').toLowerCase() === 'blocked';
+        const evalStatus = evaluateAdminDriverStatus(d);
+        const variant =
+          evalStatus.accountStatusLabel === 'Blocked'
+            ? 'danger'
+            : evalStatus.accountStatusLabel === 'Pending Verification'
+              ? 'warning'
+              : 'info';
         return (
-          <Badge variant={isBlocked ? 'danger' : 'info'}>
-            {isBlocked ? 'Blocked' : 'Active'}
+          <Badge variant={variant}>
+            {evalStatus.accountStatusLabel}
           </Badge>
         );
       },
@@ -440,7 +498,7 @@ export const Drivers: React.FC = () => {
             <span>
               Online:{' '}
               <strong className="text-emerald-400">
-                {drivers.filter((d) => d.isAvailable && d.status !== 'blocked').length}
+                {drivers.filter((d) => evaluateAdminDriverStatus(d).isOnline).length}
               </strong>{' '}
               / {drivers.length}
             </span>
@@ -1021,36 +1079,23 @@ export const Drivers: React.FC = () => {
         maxWidth="lg"
       >
         {selectedDriver && (() => {
-          const isEmailVerified =
-            inspectedAuthStatus?.emailVerified !== undefined &&
-            inspectedAuthStatus?.emailVerified !== null
-              ? inspectedAuthStatus.emailVerified
-              : (selectedDriver as any).email_verified === true;
-          const isLinkedToBroker = Boolean(selectedBrokerId && selectedBrokerId.trim().length > 0);
-          const rawAvail = String(
-            (selectedDriver as any).availability_status ||
-              (selectedDriver as any).availabilityStatus ||
-              ''
-          ).toLowerCase().trim();
-          const isOnline =
-            rawAvail === 'online' ||
-            (rawAvail !== 'offline' && selectedDriver.isAvailable === true);
-
-          let primaryLabel = 'Offline';
-          let primaryVariant: 'success' | 'warning' | 'info' | 'neutral' = 'neutral';
-          if (!isEmailVerified) {
-            primaryLabel = 'Email Not Verified';
-            primaryVariant = 'warning';
-          } else if (!isLinkedToBroker) {
-            primaryLabel = 'Not Added to Any Broker';
-            primaryVariant = 'info';
-          } else if (isOnline) {
-            primaryLabel = 'Online';
-            primaryVariant = 'success';
-          } else {
-            primaryLabel = 'Offline';
-            primaryVariant = 'neutral';
-          }
+          const evalStatus = evaluateAdminDriverStatus(selectedDriver, {
+            authEmailVerified: inspectedAuthStatus?.emailVerified,
+          });
+          const assignmentVariant =
+            evalStatus.assignmentLabel === 'On Ride'
+              ? 'warning'
+              : evalStatus.assignmentLabel === 'Available'
+                ? 'info'
+                : 'neutral';
+          const netVariant =
+            evalStatus.networkLabel === 'Active'
+              ? 'success'
+              : evalStatus.networkLabel === 'Rejected' || evalStatus.networkLabel === 'Removed'
+                ? 'danger'
+                : evalStatus.networkLabel === 'Unassigned'
+                  ? 'neutral'
+                  : 'warning';
 
           return (
           <div className="space-y-6">
@@ -1066,22 +1111,36 @@ export const Drivers: React.FC = () => {
                   <p className="text-xs font-mono text-cyan-400">
                     Driver ID: {selectedDriver.id}
                   </p>
-                  <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <Badge variant={primaryVariant}>
-                      {primaryLabel}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={
+                        evalStatus.accountStatusLabel === 'Blocked'
+                          ? 'danger'
+                          : evalStatus.accountStatusLabel === 'Pending Verification'
+                            ? 'warning'
+                            : 'info'
+                      }
+                    >
+                      Account: {evalStatus.accountStatusLabel}
                     </Badge>
-                    <Badge variant={selectedDriver.status === 'blocked' ? 'danger' : 'info'}>
-                      {selectedDriver.status === 'blocked' ? 'Blocked' : 'Active'}
+                    <Badge variant={evalStatus.isEmailVerified ? 'success' : 'warning'}>
+                      {evalStatus.verificationLabel}
+                    </Badge>
+                    <Badge variant={netVariant}>
+                      Network: {evalStatus.networkLabel}
+                    </Badge>
+                    <Badge variant={evalStatus.isOnline ? 'success' : evalStatus.isOnRide ? 'warning' : 'neutral'}>
+                      Presence: {evalStatus.presenceLabel}
+                    </Badge>
+                    <Badge variant={assignmentVariant}>
+                      Availability: {evalStatus.assignmentLabel}
+                    </Badge>
+                    <Badge variant={evalStatus.isOnboarded ? 'success' : 'warning'}>
+                      Onboarding: {evalStatus.vehicleOnboardingLabel}
                     </Badge>
                   </div>
                 </div>
               </div>
-
-              {inspectedAuthStatus && (
-                <Badge variant={inspectedAuthStatus.emailVerified ? 'success' : 'warning'}>
-                  {inspectedAuthStatus.emailVerified ? 'Auth Email Verified' : 'Pending Verification'}
-                </Badge>
-              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -1104,7 +1163,10 @@ export const Drivers: React.FC = () => {
                   <Car className="w-3.5 h-3.5 text-slate-400" /> Vehicle Type & Reg
                 </span>
                 <p className="text-slate-200 font-medium">
-                  {selectedDriver.vehicleType || 'Not set'} ({selectedDriver.vehicleNumber || 'No Plate'})
+                  {evalStatus.vehicleTypeLabel} ({selectedDriver.vehicleNumber || 'No Plate'})
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Onboarding: {evalStatus.vehicleOnboardingLabel}
                 </p>
               </div>
 

@@ -12,6 +12,18 @@ import 'package:trucklinkai_orignal/Features/User Module/Pages/brokerchatpage.da
 class BrokerChatInboxPage extends StatefulWidget {
   const BrokerChatInboxPage({super.key});
 
+  /// Maps stored or raw role strings into canonical display labels:
+  /// Driver -> "Driver", Broker -> "Broker", User/Shipper/Customer -> "Customer".
+  static String normalizeParticipantRole(String? rawRole) {
+    final lower = (rawRole ?? '').toLowerCase().trim();
+    if (lower == 'driver' || lower == 'transporter') return 'Driver';
+    if (lower == 'broker') return 'Broker';
+    if (lower == 'customer' || lower == 'user' || lower == 'shipper') {
+      return 'Customer';
+    }
+    return '';
+  }
+
   @override
   State<BrokerChatInboxPage> createState() => _BrokerChatInboxPageState();
 }
@@ -44,42 +56,29 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
     super.dispose();
   }
 
+  static String normalizeParticipantRole(String? rawRole) =>
+      BrokerChatInboxPage.normalizeParticipantRole(rawRole);
+
   Future<Map<String, dynamic>> _getParticipantProfile(
       String participantId, String? explicitRole) async {
     if (participantId.isEmpty) {
-      return {'name': 'Unknown User', 'role': 'User', 'avatar': null, 'phone': ''};
+      return {'name': 'Unknown User', 'role': 'Customer', 'avatar': null, 'phone': ''};
     }
 
     if (_participantCache.containsKey(participantId)) {
       return _participantCache[participantId]!;
     }
 
+    final normalizedExplicit = normalizeParticipantRole(explicitRole);
     Map<String, dynamic> result = {
       'name': 'Participant',
-      'role': explicitRole ?? 'User',
+      'role': normalizedExplicit.isNotEmpty ? normalizedExplicit : 'Customer',
       'avatar': null,
       'phone': '',
     };
 
     try {
-      // 1. Check User collection
-      final userDoc = await _firestore.collection('User').doc(participantId).get();
-      if (userDoc.exists && userDoc.data() != null) {
-        final u = userDoc.data()!;
-        final name = (u['name'] ??
-                u['full_name'] ??
-                u['username'] ??
-                u['userName'] ??
-                'Customer')
-            .toString();
-        final avatar = u['profile_image'] ?? u['profileImage'] ?? u['avatar'];
-        final phone = (u['phone'] ?? u['phoneNumber'] ?? u['phone_number'] ?? '').toString();
-        result = {'name': name, 'role': 'Customer', 'avatar': avatar, 'phone': phone};
-        _participantCache[participantId] = result;
-        return result;
-      }
-
-      // 2. Check Driver collection
+      // 1. Check Driver collection first (Drivers are always labeled 'Driver')
       final driverDoc =
           await _firestore.collection('Driver').doc(participantId).get();
       if (driverDoc.exists && driverDoc.data() != null) {
@@ -97,7 +96,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
         return result;
       }
 
-      // 3. Check Broker collection (if chatting with another broker)
+      // 2. Check Broker collection (if chatting with another broker)
       final brokerDoc =
           await _firestore.collection('Broker').doc(participantId).get();
       if (brokerDoc.exists && brokerDoc.data() != null) {
@@ -105,6 +104,25 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
         final name = (b['name'] ?? b['broker_name'] ?? b['brokerName'] ?? 'Broker').toString();
         final avatar = b['profile_image'] ?? b['profileImage'] ?? b['avatar'];
         result = {'name': name, 'role': 'Broker', 'avatar': avatar, 'phone': ''};
+        _participantCache[participantId] = result;
+        return result;
+      }
+
+      // 3. Check User collection (verify explicit role field if present)
+      final userDoc = await _firestore.collection('User').doc(participantId).get();
+      if (userDoc.exists && userDoc.data() != null) {
+        final u = userDoc.data()!;
+        final name = (u['name'] ??
+                u['full_name'] ??
+                u['username'] ??
+                u['userName'] ??
+                'Customer')
+            .toString();
+        final avatar = u['profile_image'] ?? u['profileImage'] ?? u['avatar'];
+        final phone = (u['phone'] ?? u['phoneNumber'] ?? u['phone_number'] ?? '').toString();
+        final storedRole = normalizeParticipantRole(u['role']?.toString());
+        final resolvedRole = storedRole.isNotEmpty ? storedRole : 'Customer';
+        result = {'name': name, 'role': resolvedRole, 'avatar': avatar, 'phone': phone};
         _participantCache[participantId] = result;
         return result;
       }
@@ -457,58 +475,46 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                         itemBuilder: (context, index) {
                           final conv = sortedConversations[index];
 
-                          // FAST PATH (Phase 2.14): Use denormalized participant data if available, eliminating N+1 queries
-                          if (conv.denormalizedName != null && conv.denormalizedName!.isNotEmpty) {
-                            final String participantName = conv.denormalizedName!;
-                            final String participantRole = conv.denormalizedRole.isNotEmpty ? conv.denormalizedRole : (conv.inferredRole ?? 'Customer');
+                          // Always verify authoritative role via cached profile lookup
+                          // so existing conversations never mislabel Drivers as Customers.
+                          final cachedProfile = _participantCache[conv.otherParticipantId];
+                          final String? initialRole = normalizeParticipantRole(conv.denormalizedRole).isNotEmpty
+                              ? normalizeParticipantRole(conv.denormalizedRole)
+                              : conv.inferredRole;
 
-                            // Filter by search query
-                            if (_searchQuery.isNotEmpty) {
-                              final matchesName = participantName.toLowerCase().contains(_searchQuery);
-                              final matchesOrder = conv.orderId.toLowerCase().contains(_searchQuery);
-                              final matchesMsg = conv.lastMessage.toLowerCase().contains(_searchQuery);
-
-                              if (!matchesName && !matchesOrder && !matchesMsg) {
-                                return const SizedBox.shrink();
-                              }
-                            }
-
-                            // Filter by role chip
-                            if (_selectedFilter == "Customers" && participantRole != "Customer") {
-                              return const SizedBox.shrink();
-                            }
-                            if (_selectedFilter == "Drivers" && participantRole != "Driver") {
-                              return const SizedBox.shrink();
-                            }
-
-                            return _buildConversationTile(
-                              context: context,
-                              chatId: conv.canonicalChatId,
-                              participantId: conv.otherParticipantId,
-                              participantName: participantName,
-                              participantRole: participantRole,
-                              avatarUrl: null,
-                              orderId: conv.orderId,
-                              lastMessage: conv.lastMessage,
-                              lastMessageTime: conv.lastMessageTime,
-                              lastSenderId: conv.lastSenderId,
-                              currentBrokerId: currentBrokerId,
-                              unreadCount: conv.unreadCount,
-                            );
-                          }
-
-                          // FALLBACK: Query profile if chat document is from legacy data
                           return FutureBuilder<Map<String, dynamic>>(
-                            future: _getParticipantProfile(conv.otherParticipantId, conv.inferredRole),
+                            future: _getParticipantProfile(
+                              conv.otherParticipantId,
+                              initialRole,
+                            ),
+                            initialData: cachedProfile ??
+                                (conv.denormalizedName != null &&
+                                        conv.denormalizedName!.isNotEmpty &&
+                                        initialRole != null &&
+                                        initialRole.isNotEmpty
+                                    ? {
+                                        'name': conv.denormalizedName!,
+                                        'role': initialRole,
+                                        'avatar': null,
+                                      }
+                                    : null),
                             builder: (context, profileSnap) {
                               final profile = profileSnap.data ?? {
-                                'name': 'Participant',
-                                'role': conv.inferredRole ?? 'Customer',
+                                'name': conv.denormalizedName?.isNotEmpty == true
+                                    ? conv.denormalizedName!
+                                    : 'Participant',
+                                'role': initialRole ?? 'Customer',
                                 'avatar': null,
                               };
 
-                              final String participantName = profile['name'] ?? 'User';
-                              final String participantRole = profile['role'] ?? conv.inferredRole ?? 'Customer';
+                              final String participantName =
+                                  (profile['name'] ?? conv.denormalizedName ?? 'User').toString();
+                              final String rawResolvedRole =
+                                  (profile['role'] ?? initialRole ?? 'Customer').toString();
+                              final String participantRole =
+                                  normalizeParticipantRole(rawResolvedRole).isNotEmpty
+                                      ? normalizeParticipantRole(rawResolvedRole)
+                                      : 'Customer';
                               final String? avatarUrl = profile['avatar'];
 
                               // Filter by search query

@@ -356,3 +356,312 @@
 | Part 6 & 7: Simplified Pickup/Drop-off Map Flow + Identical Location Validation | `Completed` | Removed intermediate address sheet & save popup in `createorderpage.dart`; added `"Choose Saved Address"` button in `mapscreenpage.dart`; added `CreateOrderPage.areLocationModelsIdentical` / `_CreateOrderPageState.areLocationsIdentical` blocking `< 100m` or matching normalized address+city |
 | Part 8: All Eligible Brokers – Vehicle matching & Online/Offline grouping | `Completed` | Added `isDriverVehicleMatch`, `isDriverStrictlyOnlineAndLocated`, `inspectBrokerDrivers` in `getBrokerCubit.dart`; added `offlineBrokers` to `GetBrokerLoadedState`; split `brokerselectionpage.dart` into **Online Eligible Brokers** & **Offline Eligible Brokers** (AI Recommendations untouched) |
 | Verification (`flutter analyze`, `flutter test`, `firebase deploy`) | `Completed` | `flutter analyze`: `No issues found!`; `flutter test`: `39` tests passed (including new tests in `test/vehicleType_test.dart`); `firebase deploy --only firestore:rules --project trucklink-ai-orignal`: `+ Deploy complete!`. Live multi-role Firebase workflows `NEEDS TESTING` on device. |
+
+
+---
+
+## PICKUP AND DROP-OFF REVERSE GEOCODING AND MANDATORY ADDRESS VALIDATION
+
+**Date:** 2026-12-07  
+**Status:** `Completed` (`NEEDS TESTING` for live device GPS/network geocoder flows)
+
+### 1. Reverse-Geocoding Changes
+- Updated `TruckLinkAiOrignal/lib/Core/Services/reverseGeocodingService.dart`:
+  - Added `ReverseGeocodingService.areValidCoordinates(lat, lng)` and `ReverseGeocodingService.isValidReadableAddress(address)` to reject invalid/zero coordinates, UI placeholders (`Selected Location`, `Custom Map Location`, `Locating...`), and raw coordinate strings (`Lat: ..., Lng: ...` or `lat, lng`).
+  - Separated interactive map lookups (`isBackgroundTracking: false`) from background driver tracking so interactive picks never reuse an in-flight lookup from different coordinates and never fall back to an unrelated previous location's cached address on error.
+  - Updated OS-native placemark parsing and OpenStreetMap Nominatim `_parseNominatimMap` to extract street/house/building, area/neighbourhood, city, district/region, and country when available, and to return `isFallback: true` instead of a coordinate string when no readable address is returned or when HTTP/API/timeout/connectivity errors occur.
+
+### 2. Loading, Failure & Confirmation Validation
+- Updated `TruckLinkAiOrignal/lib/Features/User Module/Pages/mapscreenpage.dart`:
+  - Added `hasReverseGeocodeError`, `reverseGeocodeErrorMessage`, `_resolvedCoordinates`, and `_canConfirmLocation`.
+  - Removed `_setFallbackLocation` coordinate acceptance on failure; instead displays `"Address unavailable"` with the failure notice and a `"Retry"` action while keeping `"Confirm Location"` disabled (`onPressed: null`).
+  - Shows a loading spinner and `"Finding location address..."` while reverse geocoding is in progress, with the confirm button labeled `"Resolving Address..."` and disabled until a valid readable address is resolved.
+  - Updated the bottom location card to use `Theme.of(context).cardColor` and theme-aware surfaces for Light and Dark Mode support.
+- Updated `TruckLinkAiOrignal/lib/Features/User Module/Pages/createorderpage.dart`:
+  - Added `CreateOrderPage.validateShipmentLocations(...)` and `_selectLocation(...)` guards ensuring both Pickup and Drop-off have valid coordinates, valid readable addresses, non-empty cities, and are not identical before submission.
+
+### 3. Race-Condition Handling
+- Incrementing `_geocodeRequestId` immediately inside `reverseGeocodeDebounced`, `reverseGeocode`, and `selectSearchResult` invalidates earlier lookups at the tap instant.
+- Responses are only accepted if `mounted`, `currentRequestId == _geocodeRequestId`, and `selectedLocation` still matches the requested `(latitude, longitude)` point.
+
+### 4. Firestore Fields Used
+- Preserved the existing `UserRequestDataModel` / `CreateReqCubit.createInitialRequest` schema without renaming fields:
+  - `pickupCity`, `pickupComp` (resolved readable pickup address), `pickupLat`, `pickupLng`
+  - `dropCity`, `dropComp` (resolved readable drop-off address), `dropLat`, `dropLng`
+
+### 5. Files Modified / Added
+- `TruckLinkAiOrignal/lib/Core/Services/reverseGeocodingService.dart`
+- `TruckLinkAiOrignal/lib/Features/User Module/Pages/mapscreenpage.dart`
+- `TruckLinkAiOrignal/lib/Features/User Module/Pages/createorderpage.dart`
+- `TruckLinkAiOrignal/test/reverseGeocodingValidation_test.dart`
+- `SHIPPER_MODULE_IMPLEMENTATION_PROGRESS.md`
+
+### 6. Tests Performed
+- `flutter analyze` (in `TruckLinkAiOrignal`): `No issues found! (ran in 16.3s)`
+- `flutter test` (in `TruckLinkAiOrignal`): `45` tests passed (`All tests passed!`), including new unit & widget tests in `test/reverseGeocodingValidation_test.dart` covering:
+  - Coordinate & readable-address validation (`areValidCoordinates`, `isValidReadableAddress`).
+  - `CreateOrderPage.validateShipmentLocations` blocking missing coords, coordinate-only addresses, and identical locations.
+  - `MapPickerScreen` disabled `"Confirm Location"` during loading, enabled after address resolution, returning `LocationModel` with coordinates + readable address.
+  - `MapPickerScreen` failure state keeping `"Confirm Location"` disabled + `"Retry"` recovering cleanly.
+  - Rapid-tap race condition ignoring a slow stale reverse-geocode response.
+
+### 7. Remaining Limitations
+- `NEEDS TESTING`: Live on-device testing with real OS geocoder / Nominatim network responses, airplane-mode offline toggling, and full end-to-end Firestore shipment creation.
+
+
+---
+
+## USER BROKER OFFER ACCEPTANCE AND REJECTION
+
+**Date:** 2026-12-07  
+**Status:** `Completed` (`NEEDS TESTING` for live multi-device Firebase user/broker offer flow)
+
+### Root Causes Identified
+1. `BrokerQuoteCubit.submitQuote` writes `"status": "fare_offered"` with `"offer_status": "Offer Sent by Broker"` and `"shipper_decision": "waiting"`, whereas `ShipperOrderDetailPage` (`shipperOrderDetailPage.dart`) only checked `offer_sent`, `quoted`, and `waiting_for_shipper` — missing `fare_offered` and `offer_sent_by_broker`. Because `acceptedAmount` also fell back to `quoteAmount`/`brokerOffer`, pending Broker offers appeared as `"Broker Accepted Your Quote at PKR ..."`.
+2. `ShipperOrderDetailPage` had no **Accept Offer** / **Reject Offer** action buttons in the quotation card, so if the user dismissed the home-screen popup or opened the order from Orders/Notifications, they could not accept or reject the offer.
+3. `UserCubit.acceptOffer` and `UserCubit.rejectOffer` lacked authenticated-owner (`FirebaseAuth.instance.currentUser?.uid`) and pending-offer state guards to prevent duplicate or contradictory submissions.
+
+### Files Modified / Added
+- `TruckLinkAiOrignal/lib/Features/User Module/bloc/userBloc/usercubit.dart`
+- `TruckLinkAiOrignal/lib/Features/User Module/Pages/shipperOrderDetailPage.dart`
+- `TruckLinkAiOrignal/test/offerAndDriverPresence_test.dart`
+- `SHIPPER_MODULE_IMPLEMENTATION_PROGRESS.md`
+
+### Firestore Fields & Statuses Involved
+- `User/{userId}/Requests/{orderId}`, `Broker/{brokerId}/IncomingRequests/{orderId}`, `Orders/{orderId}`:
+  - Broker sends offer: `status = "fare_offered"`, `offer_status = "Offer Sent by Broker"`, `shipper_decision = "waiting"`, `brokerOffer`, `quoteAmount`.
+  - User accepts: `status = "accepted"`, `offer_status = "Accepted by Shipper"`, `shipper_decision = "accepted"`, `customer_fare`, `customerFare`, `accepted_fare`, `accepted_at`.
+  - User rejects: `status = "rejected"`, `offer_status = "Rejected by Shipper"`, `shipper_decision = "rejected"`, `rejection_actor = "shipper"`, `rejected_at`.
+- Verified `firestore.rules` already restricts `User/{userId}/Requests/{requestId}` and `Orders/{orderId}` updates to `isOwner(userId)` / `isOrderParticipant(requestId)`.
+
+### Fixes Implemented
+- Added `UserCubit.isOfferPendingStatus(...)` and `UserCubit.validateOfferResponseEligibility(...)` and enforced them inside `acceptOffer` and `rejectOffer`.
+- Updated `ShipperOrderDetailPage` to recognize `fare_offered` and `offer_sent_by_broker`, render **Accept Offer** and **Reject Offer** buttons (only for the authenticated order owner while pending), disable buttons during submission, and immediately reflect `"You Accepted Broker's Offer at"` or `"You rejected this offer"` upon completion.
+
+---
+
+## BROKER MY DRIVERS REAL-TIME ONLINE OFFLINE STATUS
+
+**Date:** 2026-12-07  
+**Status:** `Completed` (`NEEDS TESTING` for live multi-device driver presence transitions)
+
+### Root Causes Identified
+1. `BrokerDriversNetworkPage` (`brokerDriverNetworkPage.dart`) determined driver online status using `combined['vehicle_available'] == true || combined['status'] == 'active' || combined['availability_status'] == 'online'` (and similar in the filter bar), causing every active or vehicle-available driver in `DriverNetwork` to appear `"Available"` even when offline or stale.
+2. `BrokerDriverNetworkCubit` (`brokerDriverNetworkCubit.dart`) previously only subscribed to `Broker/{brokerId}/DriverNetwork` without merging the authoritative real-time `Driver` collection stream (`Driver.where("broker_id", isEqualTo: brokerId)`).
+
+### Files Modified / Added
+- `TruckLinkAiOrignal/lib/Features/Broker Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart`
+- `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/brokerDriverNetworkPage.dart`
+- `TruckLinkAiOrignal/test/offerAndDriverPresence_test.dart`
+- `SHIPPER_MODULE_IMPLEMENTATION_PROGRESS.md`
+
+### Firestore Fields & Statuses Involved
+- Authoritative presence fields on `Driver/{driverId}` (merged over `Broker/{brokerId}/DriverNetwork/{driverId}`):
+  - `manual_offline` (overrides all other flags when `true`)
+  - `availability_status` (`online`, `on_ride` / `on_trip`, `offline`)
+  - `last_seen` & `last_location_update` (120-second freshness threshold)
+  - `vehicle_available` (kept strictly separate for assignment availability: `Available` vs `Unavailable`)
+
+### Fixes Implemented
+- Added `BrokerDriverPresence` and `BrokerDriverNetworkCubit.evaluatePresence(...)` enforcing strict real-time presence checks (`manual_offline`, `availability_status`, and 120s heartbeat freshness) separately from `vehicle_available`.
+- Updated `BrokerDriverNetworkCubit.fetchNetworkDrivers()` to stream both `Broker/{brokerId}/DriverNetwork` and `Driver.where("broker_id", isEqualTo: brokerId)` in real time.
+- Updated `BrokerDriversNetworkPage` filter chips (`All`, `Online`, `On Trip`, `Offline`) and `_NetworkDriverCard` to display **Online** / **On Trip** / **Offline** separately from **Available** / **Unavailable**, with a 30s periodic timer to auto-expire stale heartbeats without restarting the app.
+
+### Tests Performed
+- `flutter analyze` (in `TruckLinkAiOrignal`): `No issues found! (ran in 17.1s)`
+- `flutter test` (in `TruckLinkAiOrignal`): `53` tests passed (`All tests passed!`), including new unit tests in `test/offerAndDriverPresence_test.dart`.
+- **Remaining Issues / Needs Testing:** End-to-end live Firebase testing across authenticated User, Broker, and Driver accounts on real devices (`NEEDS TESTING`).
+
+
+---
+
+## BROKER MY DRIVERS STATUS AND LOCATION ACCURACY
+
+**Date:** 2026-12-07  
+**Status:** `Completed` (`NEEDS TESTING` for live multi-device driver presence & active-ride transitions)
+
+### Root Causes
+1. `BrokerDriverNetworkCubit.evaluatePresence` previously checked `last_seen` / `last_location_update` staleness before `isOnTrip`, so an `On Ride` driver who closed the app or paused GPS updates fell back to `Offline`, and did not check valid non-zero GPS coordinates for `Online / Available` or cross-check active orders in `Broker/{brokerId}/IncomingRequests`.
+2. `BrokerDriverDetailsPage` (`brokerDriverDetailsPage.dart`) computed its status badge independently from `availability_status` without using `BrokerDriverNetworkCubit.evaluatePresence(...)`, leading to status mismatches between Driver Profile and My Drivers.
+3. `DriverLocationCubit.startTracking` only triggered an immediate `refreshNow()` when `state.latitude == null`, so opening the app after `seedFromDriver` waited for the next timer tick instead of refreshing coordinates immediately.
+
+### Files Modified
+- `TruckLinkAiOrignal/lib/Features/Broker Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart`
+- `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/brokerDriverNetworkPage.dart`
+- `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/brokerDriverDetailsPage.dart`
+- `TruckLinkAiOrignal/lib/Features/Driver Module/bloc/driverLocationBloc/driverLocationCubit.dart`
+- `TruckLinkAiOrignal/test/offerAndDriverPresence_test.dart`
+
+### Status Fields & Logic Involved
+- **On Ride** (highest priority): active order in `Broker/{brokerId}/IncomingRequests` (`has_active_ride == true` for statuses `accepted_by_driver`, `in_transit`, `in_progress`, `picked_up`, `driver_assigned`, `started`), `current_order_id` non-empty, `availability_status` in `['on_ride', 'onride', 'on_trip', 'ontrip', 'busy']`, or `availability == 'onTrip'`. Preserved even if app is closed/stale; never marked `Available`.
+- **Online / Available**: not blocked/deleted, not `On Ride`, `manual_offline != true`, `availability_status == 'online'`, valid non-zero finite GPS coordinates (`hasValidCoordinates`), and fresh `last_seen`/`last_location_update` within `120s`. Assignment availability (`Available` vs `Unavailable`) uses `vehicle_available != false` separately.
+- **Offline**: missing/invalid/stale location or inactive/manual-offline presence when no active ride exists.
+
+---
+
+## BROKER REQUEST DETAILS BELL ICON REMOVAL
+
+**Date:** 2026-12-07  
+**Status:** `Completed` (`NEEDS TESTING` for visual check on device)
+
+### Root Cause
+- `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/orderDetailPage.dart` contained an unused `InkWell` + `Container` (`42x42`) with `Icons.notifications_none_rounded` and `onTap: () {}` in the top-right header.
+
+### Files Modified
+- `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/orderDetailPage.dart` (removed the bell icon container and trailing `Spacer()`, expanding the `"Request Details"` title cleanly; User and Driver notification screens left untouched).
+
+---
+
+## BROKER MESSAGES SENDER ROLE LABEL CORRECTION
+
+**Date:** 2026-12-07  
+**Status:** `Completed` (`NEEDS TESTING` for live multi-role messaging verification)
+
+### Root Causes
+1. `ChatCubit.sendMessage` in `brokerchatpage.dart` wrote `participantRoles: {receiverId: receiverRole}` without writing the authenticated sender's own role into `participantRoles[currentUserId]` or `role_$currentUserId`.
+2. In `BrokerChatInboxPage` (`brokerChatInboxPage.dart`), conversations with a denormalized name took the Fast Path, where empty `denormalizedRole` and null `inferredRole` (for deterministic `uidA_uidB` chat IDs) defaulted to `'Customer'` without querying `Driver`/`Broker`/`User`.
+3. `_getParticipantProfile` checked `User` before `Driver`, which could misclassify drivers with legacy `User` records.
+
+### Files Modified
+- `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/brokerChatInboxPage.dart`
+- `TruckLinkAiOrignal/lib/Features/User Module/Pages/brokerchatpage.dart`
+- `TruckLinkAiOrignal/test/offerAndDriverPresence_test.dart`
+- `SHIPPER_MODULE_IMPLEMENTATION_PROGRESS.md`
+
+### Fixes Implemented
+- Added `BrokerChatInboxPage.normalizeParticipantRole(...)` mapping `driver`/`transporter` -> `'Driver'`, `broker` -> `'Broker'`, `user`/`shipper`/`customer` -> `'Customer'`.
+- Updated `_getParticipantProfile` to check `Driver` first, then `Broker`, then `User` (respecting `User.role`), and updated `BrokerChatInboxPage` list items to always resolve authoritative cached profiles (even for existing conversations with missing/wrong `participantRoles`).
+- Updated `ChatCubit.sendMessage` to resolve the authenticated sender's authoritative role from Firestore and persist both `currentUserId` and `receiverId` roles in `participantRoles` and `role_<uid>`.
+
+### Tests Performed
+- `flutter analyze` (in `TruckLinkAiOrignal`): `No issues found! (ran in 11.9s)`
+- `flutter test` (in `TruckLinkAiOrignal`): `55` tests passed (`All tests passed!`), including unit tests in `test/offerAndDriverPresence_test.dart` for `On Ride` priority, valid GPS requirement, and role normalization.
+- **Remaining Issues / Needs Testing:** Live multi-device Firebase verification for active rides, app close during ride, Bell removal UI, and existing/new Broker Messages threads (`NEEDS TESTING`).
+
+
+---
+
+## DRIVER EMAIL VERIFICATION STATUS
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` for live multi-account Firebase Auth email-link flow)
+
+### Root Causes
+1. Broker → Add Driver (`_AddDriverSheet` in `brokerDriverNetworkPage.dart`) created the Firebase Auth account and sent a verification email, but immediately wrote `status: 'active'`, `availability_status: 'online'`, and `vehicle_available: true` to both `Driver/{uid}` and `Broker/{brokerId}/DriverNetwork/{uid}` without setting `email_verified: false`, `verification_status: 'Waiting for Verification'`, or `network_status: 'pending_verification'`.
+2. `AuthCubit.signIn` (`authCubit.dart`) and `SplashScreenPage` (`splashScreenPage.dart`) synced `emailVerified` for Brokers but did not synchronize Firebase Auth `emailVerified` (and refreshed ID token claims) to `Driver/{uid}` and `Broker/{brokerId}/DriverNetwork/{uid}`.
+3. `AuthCubit.signUp` for Drivers omitted initial `email_verified: false`, `verification_status: 'Waiting for Verification'`, `availability_status: 'offline'`, and `status: 'unverified'`.
+
+### Changes & Security Protections
+- Updated `_AddDriverSheet` in `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/brokerDriverNetworkPage.dart` and `AuthCubit.signUp` in `TruckLinkAiOrignal/lib/Features/Auth/AuthBloc/authCubit.dart` to initialize new Drivers as `email_verified: false`, `verification_status: 'Waiting for Verification'`, `availability_status: 'offline'`, `vehicle_available: false`, `is_online: false`, and `status: 'unverified'`.
+- Updated `AuthCubit.signIn` and `SplashScreenPage` to call `user.reload()` + `getIdToken(true)` and sync `email_verified: true`, `verification_status: 'Verified'`, `status: 'active'`, and `network_status: 'active'` (only when Firebase Auth confirms `emailVerified == true`).
+- Updated `TruckLinkAiOrignal/firestore.rules` (deployed to `trucklink-ai-orignal`) so `Driver/{driverId}` and `Broker/{brokerId}/DriverNetwork/{driverId}` reject client writes setting `email_verified: true` unless `request.auth.token.email_verified == true`.
+
+---
+
+## BROKER DRIVER NETWORK MEMBERSHIP STATUS
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live devices)
+
+### Changes
+- Separated membership status (`Active`, `Pending Verification`, `Waiting for Broker Response`, `Rejected`, `Removed`) from verification and presence in `BrokerDriverNetworkCubit.evaluatePresence(...)` (`brokerDriverNetworkCubit.dart`).
+- Updated `BrokerDriversNetworkPage` (`brokerDriverNetworkPage.dart`) to separate **Pending Verification / Approval** Drivers from **Active Network Drivers**, added a `Pending` filter chip, and updated `BrokerDriverDetailsPage` (`brokerDriverDetailsPage.dart`) to use the same centralized evaluator.
+- Updated `GetBrokerCubit.isDriverVehicleMatch` (`getBrokerCubit.dart`) so unverified or pending Drivers cannot qualify a Broker for Shipper requests.
+
+---
+
+## ADMIN PANEL DRIVER STATUS ACCURACY
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` against live Firestore records)
+
+### Root Causes
+1. `normalizeDriver` (`admin_panel/src/services/firestoreService.ts`) defaulted `availability_status` to `'online'` and derived `isAvailable` without checking `email_verified`, `manual_offline`, valid GPS, or heartbeat freshness.
+2. `Drivers.tsx`, `Brokers.tsx`, and `Analytics.tsx` treated `d.isAvailable` / `vehicle_available` as `Online / Available`, causing unverified and offline Drivers (like newly added unverified Drivers) to appear Online.
+
+### Changes
+- Added `admin_panel/src/utils/driverStatus.ts` (`evaluateAdminDriverStatus`) implementing the exact same Verification (`Verified` / `Waiting for Verification`), Network (`Active` / `Pending Verification` / `Waiting for Broker Response` / `Rejected` / `Removed` / `Unassigned`), Presence (`Online` / `Offline`), and Assignment (`Available` / `Unavailable` / `On Ride`) logic.
+- Updated `admin_panel/src/services/firestoreService.ts`, `admin_panel/src/pages/Drivers.tsx`, `admin_panel/src/pages/Brokers.tsx`, and `admin_panel/src/pages/Analytics.tsx` to use `evaluateAdminDriverStatus`, with a 30s presence refresh timer in `Drivers.tsx`.
+
+---
+
+## VERIFICATION-AWARE ONLINE OFFLINE PRESENCE
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live devices)
+
+### Tests Performed & Results
+- `firebase deploy --only firestore:rules --project trucklink-ai-orignal`: `+ Deploy complete!`
+- `flutter analyze` (in `TruckLinkAiOrignal`): `No issues found!`
+- `flutter test` (`offerAndDriverPresence_test.dart`, `vehicleType_test.dart`, `brokerRecommendation_test.dart`, `brokerStatsService_test.dart`, `driverBrokerModule_test.dart`, `widget_test.dart`): `42` tests passed.
+- `flutter test test/reverseGeocodingValidation_test.dart`: `6` tests passed.
+- `npm run build` (in `admin_panel`, `tsc -b && vite build`): `✓ built in 3.31s` (0 TypeScript/Vite errors).
+- **Remaining Limitations (`NEEDS TESTING`):** End-to-end live multi-account testing on physical devices / Admin Panel browser for: Broker adding an unverified Driver, clicking the Firebase email verification link, opening the Driver app to establish GPS/heartbeat, accepting join requests, and starting/completing a ride.
+
+
+---
+
+## ADMIN PANEL DRIVER EMAIL VERIFICATION DATA INTEGRITY
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live Firebase & `flutter test` blocked by local `C:` disk space)
+
+### Exact Root Causes Found
+1. `admin_panel/src/services/firestoreService.ts` (`normalizeDriver`) mapped `lastLocationUpdate` and `last_location_update` with a fallback to `data.updated_at || data.updatedAt || null`. Because `_AddDriverSheet` writes `updated_at: FieldValue.serverTimestamp()` on creation, `lastLocationUpdate` became non-null, causing `driverStatus.ts` (`hasNeverOpened`) to conclude the newly created Driver had already opened the app and falsely mark missing `email_verified` as `Verified`.
+2. `admin_panel/src/utils/driverStatus.ts` fell back to `isEmailVerified = !hasNeverOpened` when `email_verified` was missing (`undefined`), violating the rule that missing verification data must never become `Verified`.
+
+### Fixes
+- Removed `data.updated_at || data.updatedAt` from `lastLocationUpdate` / `last_location_update` in `admin_panel/src/services/firestoreService.ts`.
+- Updated `evaluateAdminDriverStatus` in `admin_panel/src/utils/driverStatus.ts` and `BrokerDriverNetworkCubit.evaluatePresence` in `brokerDriverNetworkCubit.dart` so missing `email_verified` is NEVER treated as verified (`Verified` requires `authEmailVerified === true` or explicit `email_verified === true`).
+
+---
+
+## DRIVER ACCOUNT ACTIVATION STATUS CORRECTION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+### Fixes
+- Updated `admin_panel/src/services/firestoreService.ts` so missing `status` defaults to `'unverified'` unless `email_verified === true`.
+- Added explicit `accountStatusLabel` (`Pending Verification` | `Active` | `Blocked`) in `admin_panel/src/utils/driverStatus.ts` and updated `admin_panel/src/pages/Drivers.tsx` to render dedicated **Account Status** and **Verification** columns and modal badges.
+
+---
+
+## DRIVER ONLINE OFFLINE PRESENCE VALIDATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+### Fixes
+- Enforced all required conditions for **Online** in both `BrokerDriverNetworkCubit.evaluatePresence` and `evaluateAdminDriverStatus`: Firebase Auth email verified, Account Status `Active`, Driver onboarding/truck details completed (`truck_details_completed` / `onboarding_completed` / saved vehicle), `manual_offline != true`, `availability_status == 'online'`, valid non-zero GPS coordinates, and fresh `last_seen`/`last_location_update` (`<= 120s`, never `updated_at`).
+- Fixed `DriverModel` (`driverModel.dart`) constructor default (`availabilityStatus = 'offline'`) and `DriverModel.fromMap` so missing/unknown status defaults to `'offline'` instead of `'online'`.
+
+---
+
+## DRIVER VEHICLE DETAILS DEFAULT VALUE CORRECTION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+### Exact Root Cause Found
+- `_AddDriverSheetState` in `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/brokerDriverNetworkPage.dart` initialized a hidden `vehicleTypeController = TextEditingController(text: "Trailer")` and wrote `'vehicle_type': 'Trailer'` to `Driver/{uid}`, `Broker/{brokerId}/DriverNetwork/{uid}`, and `Broker/{brokerId}.vehicle_types` even though the Broker Add Driver form has no vehicle input fields.
+
+### Fixes & Incorrect Defaults Removed
+- Removed `vehicleTypeController(text: "Trailer")` and `vehicleNumberController` from `_AddDriverSheetState`; `_AddDriverSheet` now writes `vehicle_type: null`, `vehicle_number: null`, `truck_details_completed: false`, `onboarding_completed: false`, `email_verified: false`, `verification_status: 'Waiting for Verification'`, `network_status: 'pending_verification'`, `availability_status: 'offline'`, `vehicle_available: false`, `is_online: false`, and `status: 'unverified'`.
+- Added `vehicleTypeLabel` (`Not Added` when missing) and `vehicleOnboardingLabel` (`Pending` | `Completed`) in `admin_panel/src/utils/driverStatus.ts` and updated `admin_panel/src/pages/Drivers.tsx` to display **Vehicle & Onboarding** cleanly.
+
+### Files Modified
+- `TruckLinkAiOrignal/lib/Features/Broker Module/Pages/brokerDriverNetworkPage.dart`
+- `TruckLinkAiOrignal/lib/Features/Driver Module/Models/driverModel.dart`
+- `TruckLinkAiOrignal/lib/Features/Broker Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart`
+- `TruckLinkAiOrignal/test/offerAndDriverPresence_test.dart`
+- `admin_panel/src/services/firestoreService.ts`
+- `admin_panel/src/utils/driverStatus.ts`
+- `admin_panel/src/pages/Drivers.tsx`
+- `SHIPPER_MODULE_IMPLEMENTATION_PROGRESS.md`
+
+### Verification Results
+- `admin_panel` (`npm run build` / `tsc -b && vite build`): `✓ built in 2.25s` (0 errors).
+- `TruckLinkAiOrignal` (`dart analyze`): `No issues found!`.
+- `TruckLinkAiOrignal` (`flutter test`): blocked by local disk space (`OS Error: There is not enough space on the disk, errno = 112` when copying `.dill` to `C:\Users\mrkam\AppData\Local\Temp`).
+- **Remaining / Needs Testing:** Free space on `C:` and run `flutter test`, deploy the updated `admin_panel` build if testing on Vercel, and perform live Firebase Tests A–E (note: any historical test Driver doc created before this fix with `'vehicle_type': 'Trailer'` and `truck_details_completed: false` in Firestore will need to be cleaned up or re-created via the fixed Add Driver flow).

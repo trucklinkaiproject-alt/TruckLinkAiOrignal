@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerselectionpage.dart';
@@ -28,6 +29,48 @@ class CreateOrderPage extends StatefulWidget {
       dropLat: b.latitude,
       dropLng: b.longitude,
     );
+  }
+
+  /// Validates that both Pickup and Drop-off have valid coordinates,
+  /// resolved human-readable addresses, and are not identical.
+  /// Returns null when valid, or a user-facing error message otherwise.
+  static String? validateShipmentLocations({
+    required String pickupCity,
+    required String pickupAddress,
+    required double pickupLat,
+    required double pickupLng,
+    required String dropCity,
+    required String dropAddress,
+    required double dropLat,
+    required double dropLng,
+  }) {
+    if (!ReverseGeocodingService.areValidCoordinates(pickupLat, pickupLng)) {
+      return "Please select a valid Pickup location on the map.";
+    }
+    if (!ReverseGeocodingService.isValidReadableAddress(pickupAddress) ||
+        pickupCity.trim().isEmpty) {
+      return "Pickup address could not be verified. Please re-select Pickup on the map.";
+    }
+    if (!ReverseGeocodingService.areValidCoordinates(dropLat, dropLng)) {
+      return "Please select a valid Drop-off location on the map.";
+    }
+    if (!ReverseGeocodingService.isValidReadableAddress(dropAddress) ||
+        dropCity.trim().isEmpty) {
+      return "Drop-off address could not be verified. Please re-select Drop-off on the map.";
+    }
+    if (_CreateOrderPageState.areLocationsIdentical(
+      pickupCity: pickupCity,
+      pickupAddress: pickupAddress,
+      pickupLat: pickupLat,
+      pickupLng: pickupLng,
+      dropCity: dropCity,
+      dropAddress: dropAddress,
+      dropLat: dropLat,
+      dropLng: dropLng,
+    )) {
+      return "Pickup and Drop-off locations cannot be the same. Please select a different Drop-off location.";
+    }
+    return null;
   }
 
   @override
@@ -145,6 +188,22 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
     );
 
     if (result is LocationModel && mounted) {
+      if (!ReverseGeocodingService.areValidCoordinates(
+            result.latitude,
+            result.longitude,
+          ) ||
+          !ReverseGeocodingService.isValidReadableAddress(result.address)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Unable to verify a readable address for this location. Please try again.",
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
       if (!isPickup &&
           pickupComp.isNotEmpty &&
           areLocationsIdentical(
@@ -188,6 +247,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
             backgroundColor: Colors.red,
           ),
         );
+        return;
       }
 
       setState(() {
@@ -523,7 +583,8 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                                     return;
                                   }
 
-                                  if (areLocationsIdentical(
+                                  final String? locationError =
+                                      CreateOrderPage.validateShipmentLocations(
                                     pickupCity: pickupCity,
                                     pickupAddress: pickupComp,
                                     pickupLat: pickupLat,
@@ -532,12 +593,11 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                                     dropAddress: dropComp,
                                     dropLat: dropLat,
                                     dropLng: dropLng,
-                                  )) {
+                                  );
+                                  if (locationError != null) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          "Pickup and Drop-off locations cannot be the same. Please select a different Drop-off location.",
-                                        ),
+                                      SnackBar(
+                                        content: Text(locationError),
                                         backgroundColor: Colors.red,
                                       ),
                                     );

@@ -20,6 +20,7 @@ import {
   formatPKR
 } from '../services/firestoreService';
 import { UserRequest, UserProfile, BrokerProfile, DriverProfile } from '../types/models';
+import { evaluateAdminDriverStatus } from '../utils/driverStatus';
 import { StatsCard } from '../components/common/StatsCard';
 import { Badge } from '../components/common/Badge';
 import {
@@ -76,7 +77,7 @@ export const Analytics: React.FC = () => {
       ? Math.round(totalGMV / nonCancelledRequests.length)
       : 0;
 
-  const availableDrivers = drivers.filter((d) => d.isAvailable).length;
+  const availableDrivers = drivers.filter((d) => evaluateAdminDriverStatus(d).isAvailable).length;
   const driverAvailabilityRate =
     drivers.length > 0 ? Math.round((availableDrivers / drivers.length) * 100) : 0;
 
@@ -358,9 +359,20 @@ export const Analytics: React.FC = () => {
                   </div>
 
                   <div className="text-right">
-                    <Badge variant={driver.isAvailable ? 'success' : 'warning'} size="sm">
-                      {driver.isAvailable ? 'Available' : 'On Trip'}
-                    </Badge>
+                    {(() => {
+                      const evalStatus = evaluateAdminDriverStatus(driver);
+                      const variant =
+                        evalStatus.assignmentLabel === 'On Ride'
+                          ? 'warning'
+                          : evalStatus.isAvailable
+                            ? 'success'
+                            : 'neutral';
+                      return (
+                        <Badge variant={variant} size="sm">
+                          {evalStatus.assignmentLabel}
+                        </Badge>
+                      );
+                    })()}
                     <p className="text-[11px] text-slate-400 mt-1">
                       {count} {count === 1 ? 'Trip' : 'Trips'}
                     </p>

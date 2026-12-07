@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerFleetLiveMapPage.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
 
 class BrokerDriverDetailsPage extends StatelessWidget {
@@ -84,13 +85,18 @@ class BrokerDriverDetailsPage extends StatelessWidget {
           builder: (context, snapshot) {
             Map<String, dynamic> liveData = Map<String, dynamic>.from(driverData);
             if (snapshot.hasData && snapshot.data != null && snapshot.data!.exists) {
-              liveData = snapshot.data!.data() as Map<String, dynamic>? ?? driverData;
+              liveData = {
+                ...liveData,
+                ...(snapshot.data!.data() as Map<String, dynamic>? ?? {}),
+              };
+              if (driverData['has_active_ride'] == true) {
+                liveData['has_active_ride'] = true;
+              }
             }
 
             final String name = (liveData['name'] ?? liveData['driver_name'] ?? 'Driver').toString();
             final String email = (liveData['email'] ?? 'Not provided').toString();
             final String phone = (liveData['phone'] ?? liveData['phone_number'] ?? 'N/A').toString();
-            final String rawAvail = (liveData['availability_status'] ?? (liveData['vehicle_available'] == false ? 'offline' : 'online')).toString().toLowerCase();
             final vehicleMap = (liveData['vehicle'] is Map) ? liveData['vehicle'] as Map : null;
             final truckMap = (liveData['truckDetails'] is Map) ? liveData['truckDetails'] as Map : null;
 
@@ -130,15 +136,19 @@ class BrokerDriverDetailsPage extends StatelessWidget {
             final int completedTrips = (liveData['completed_trips'] as num?)?.toInt() ?? 0;
             final int reviewsCount = (liveData['total_reviews'] as num?)?.toInt() ?? (liveData['reviews'] as num?)?.toInt() ?? 0;
 
-            String statusLabel = "Online";
-            Color statusColor = Appcolors.tertiaryGreen;
-            if (rawAvail == 'on_ride' || rawAvail == 'onride') {
-              statusLabel = "On Ride";
-              statusColor = Colors.orange;
-            } else if (rawAvail == 'offline') {
-              statusLabel = "Offline";
-              statusColor = Colors.grey;
-            }
+            final presence = BrokerDriverNetworkCubit.evaluatePresence(liveData);
+            final String statusLabel = !presence.isEmailVerified
+                ? presence.verificationLabel
+                : (presence.isOnTrip
+                    ? 'On Ride'
+                    : (presence.isNetworkActive
+                        ? '${presence.presenceLabel} • ${presence.availabilityLabel}'
+                        : presence.networkStatusLabel));
+            final Color statusColor = !presence.isEmailVerified || !presence.isNetworkActive
+                ? Colors.amber[800]!
+                : (presence.isOnTrip
+                    ? Colors.orange
+                    : (presence.isOnline ? Appcolors.tertiaryGreen : Colors.grey));
 
             final initials = name
                 .trim()

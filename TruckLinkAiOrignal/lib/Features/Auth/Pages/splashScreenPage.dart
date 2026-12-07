@@ -147,7 +147,44 @@ class _SplashPageState extends State<SplashPage> {
       }
 
       if (foundRole == 'Driver') {
+        if (refreshedUser != null && refreshedUser.emailVerified && foundDoc != null) {
+          final dData = foundDoc.data() as Map<String, dynamic>? ?? {};
+          final dStatus = (dData['status'] ?? '').toString().toLowerCase();
+          final netStatus = (dData['network_status'] ?? '').toString().toLowerCase();
+          final brokerId = (dData['broker_id'] ?? dData['brokerId'] ?? '').toString();
+          if (dData['email_verified'] != true ||
+              dStatus == 'unverified' ||
+              netStatus == 'pending_verification') {
+            try {
+              await refreshedUser.getIdToken(true);
+              final Map<String, dynamic> syncData = {
+                'email_verified': true,
+                'verification_status': 'Verified',
+                'updated_at': FieldValue.serverTimestamp(),
+              };
+              if (dStatus == 'unverified' || dStatus.isEmpty) {
+                syncData['status'] = 'active';
+              }
+              if (netStatus == 'pending_verification' && brokerId.isNotEmpty) {
+                syncData['network_status'] = 'active';
+              }
+              await FirebaseFirestore.instance
+                  .collection('Driver')
+                  .doc(uid)
+                  .set(syncData, SetOptions(merge: true));
+              if (brokerId.isNotEmpty) {
+                await FirebaseFirestore.instance
+                    .collection('Broker')
+                    .doc(brokerId)
+                    .collection('DriverNetwork')
+                    .doc(uid)
+                    .set(syncData, SetOptions(merge: true));
+              }
+            } catch (_) {}
+          }
+        }
         FcmTokenService().registerToken(uid: uid, role: 'Driver');
+        if (!mounted) return;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const TransporterHomePage()),
