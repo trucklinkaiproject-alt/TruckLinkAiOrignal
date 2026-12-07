@@ -406,13 +406,52 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
     );
   }
 
+  Future<void> _confirmLeaveBroker(
+    BuildContext context,
+    DriverModel driver,
+    String brokerName,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text("Leave Broker Network?"),
+        content: Text(
+          "Leaving $brokerName will remove you from their active Driver network so you will no longer receive new assignments from them. Your historical orders and completed trips will be preserved.",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text("Cancel"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text("Leave Network", style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      await context.read<FindBrokerCubit>().leaveBrokerNetwork(driver: driver);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final driverState = context.watch<DriverCubit>().state;
     DriverModel? currentDriver;
+    String? connectedBrokerName;
     if (driverState is DriverLoadedState) {
       currentDriver = driverState.driver;
+      connectedBrokerName = driverState.brokerName ?? driverState.driver.brokerName;
     }
+    final bool hasConnectedBroker =
+        currentDriver != null && (currentDriver.brokerId ?? '').trim().isNotEmpty;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -484,6 +523,119 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                         ],
                       ),
                     ),
+
+                    // -------- Current Broker Network Card --------
+                    if (hasConnectedBroker)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          4,
+                          horizontalPadding,
+                          10,
+                        ),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).cardColor,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: Appcolors.tertiaryGreen.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Icon(
+                                      Icons.business_rounded,
+                                      color: Appcolors.tertiaryGreen,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          connectedBrokerName?.isNotEmpty == true
+                                              ? connectedBrokerName!
+                                              : 'Connected Broker',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            color: Theme.of(context).colorScheme.onSurface,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          "Active Broker Network • Leave below to join another Broker",
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Text(
+                                      "Connected",
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Appcolors.tertiaryGreen,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _confirmLeaveBroker(
+                                    context,
+                                    currentDriver!,
+                                    connectedBrokerName?.isNotEmpty == true
+                                        ? connectedBrokerName!
+                                        : 'this Broker',
+                                  ),
+                                  icon: const Icon(Icons.logout_rounded, size: 17, color: Colors.redAccent),
+                                  label: const Text(
+                                    "Leave Broker Network",
+                                    style: TextStyle(
+                                      color: Colors.redAccent,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(color: Colors.redAccent),
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
 
                     // -------- Search Bar --------
                     Padding(
@@ -829,14 +981,17 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                             borderRadius: BorderRadius.circular(20),
                           ),
                         ),
-                        onPressed: driver == null
+                        onPressed: (driver == null ||
+                                (driver.brokerId ?? '').trim().isNotEmpty)
                             ? null
                             : () {
                                 _showConfirmJoinSheet(context, driver, broker);
                               },
-                        child: const Text(
-                          "Send Request",
-                          style: TextStyle(
+                        child: Text(
+                          (driver != null && (driver.brokerId ?? '').trim().isNotEmpty)
+                              ? "Leave Current First"
+                              : "Send Request",
+                          style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverRequestsBloc/brokerDriverRequestsState.dart';
 
 class BrokerDriverRequestsCubit extends Cubit<BrokerDriverRequestsState> {
@@ -76,6 +77,8 @@ class BrokerDriverRequestsCubit extends Cubit<BrokerDriverRequestsState> {
       }
       final String brokerId = currentUser.uid;
 
+      String brokerDisplayName = 'Broker';
+
       await _firestore.runTransaction((transaction) async {
         // 1. Verify request is still pending
         final requestRef = _firestore
@@ -102,6 +105,16 @@ class BrokerDriverRequestsCubit extends Cubit<BrokerDriverRequestsState> {
           throw Exception("Driver document does not exist.");
         }
 
+        final brokerDocRef = _firestore.collection("Broker").doc(brokerId);
+        final brokerSnap = await transaction.get(brokerDocRef);
+        final brokerData = brokerSnap.data();
+        brokerDisplayName = (brokerData?['companyName'] ??
+                brokerData?['company_name'] ??
+                brokerData?['name'] ??
+                reqData?['broker_name'] ??
+                'Broker')
+            .toString();
+
         // 3. Verify Driver is not already connected to another Broker
         final driverData = driverSnap.data();
         final existingBrokerId =
@@ -126,6 +139,8 @@ class BrokerDriverRequestsCubit extends Cubit<BrokerDriverRequestsState> {
         transaction.update(driverRef, {
           'broker_id': brokerId,
           'brokerId': brokerId,
+          'broker_name': brokerDisplayName,
+          'network_status': 'active',
           'request_status': 'accepted',
           'active_request_broker_id': null,
           'active_request_broker_name': null,
@@ -166,12 +181,12 @@ class BrokerDriverRequestsCubit extends Cubit<BrokerDriverRequestsState> {
           'addedAt': FieldValue.serverTimestamp(),
           'created_at': FieldValue.serverTimestamp(),
           'status': 'active',
+          'network_status': 'active',
         });
 
         // 9. Update Broker's vehicle_types array (Phase 2.12)
         final String? vType = (driverData?['vehicle_type'] ?? reqData?['vehicle_type'])?.toString().trim();
         if (vType != null && vType.isNotEmpty) {
-          final brokerDocRef = _firestore.collection("Broker").doc(brokerId);
           transaction.set(brokerDocRef, {
             'vehicle_types': FieldValue.arrayUnion([vType]),
             'vehicleTypes': FieldValue.arrayUnion([vType]),
@@ -179,6 +194,21 @@ class BrokerDriverRequestsCubit extends Cubit<BrokerDriverRequestsState> {
           }, SetOptions(merge: true));
         }
       });
+
+      // Notify Driver of acceptance
+      try {
+        await NotificationService().sendNotification(
+          targetCollection: 'Driver',
+          recipientId: driverId,
+          type: NotificationTypes.driverAccepted,
+          title: 'Broker Network Accepted',
+          body: '$brokerDisplayName accepted your request to join their Broker Network.',
+          notificationId: 'notif_join_acc_${brokerId}_$driverId',
+          senderId: brokerId,
+          senderName: brokerDisplayName,
+          receiverRole: 'Driver',
+        );
+      } catch (_) {}
 
       if (!isClosed) {
         emit(BrokerDriverRequestsActionSuccessState(
@@ -237,10 +267,27 @@ class BrokerDriverRequestsCubit extends Cubit<BrokerDriverRequestsState> {
         final driverRef = _firestore.collection("Driver").doc(driverId);
         transaction.update(driverRef, {
           'request_status': 'rejected',
+          'active_request_broker_id': null,
+          'active_request_broker_name': null,
           'updated_at': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
         });
       });
+
+      // Notify Driver of rejection
+      try {
+        await NotificationService().sendNotification(
+          targetCollection: 'Driver',
+          recipientId: driverId,
+          type: NotificationTypes.driverRejected,
+          title: 'Broker Network Request Declined',
+          body: 'Your Broker Network join request was declined. You can request another Broker.',
+          notificationId: 'notif_join_rej_${brokerId}_$driverId',
+          senderId: brokerId,
+          senderName: 'Broker',
+          receiverRole: 'Driver',
+        );
+      } catch (_) {}
 
       if (!isClosed) {
         emit(BrokerDriverRequestsActionSuccessState(

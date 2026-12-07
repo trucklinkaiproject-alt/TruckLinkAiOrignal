@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
+import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Models/driverModel.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/findBrokerBloc/findBrokerState.dart';
 
@@ -276,6 +277,26 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
 
       _requestedBrokerIds.add(brokerId);
 
+      // Notify selected Broker in real time
+      try {
+        await NotificationService().sendNotification(
+          targetCollection: 'Broker',
+          recipientId: brokerId,
+          type: 'driver_join_request',
+          title: 'New Driver Join Request',
+          body: '${driver.name} requested to join your Broker Network.',
+          notificationId: 'notif_drv_join_${brokerId}_${driver.uid}',
+          senderId: driver.uid,
+          senderName: driver.name,
+          receiverRole: 'Broker',
+          additionalData: {
+            'driver_id': driver.uid,
+            'driver_name': driver.name,
+            'vehicle_type': driver.vehicleType,
+          },
+        );
+      } catch (_) {}
+
       emit(FindBrokerSuccessState(
         "Join request sent successfully to $brokerName!",
       ));
@@ -284,6 +305,104 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
     } catch (e) {
       emit(FindBrokerErrorState("Failed to send join request: ${e.toString()}"));
       if (_allBrokers.isNotEmpty) _applyFilter();
+    }
+  }
+
+  /// Safely removes the Driver from their existing Broker Network using a Firestore transaction.
+  /// Preserves historical orders, trips, and Driver profile; blocks departure during active trips.
+  Future<bool> leaveBrokerNetwork({required DriverModel driver}) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null || currentUser.uid != driver.uid) {
+      emit(FindBrokerErrorState("Authentication mismatch. Please sign in again."));
+      if (_allBrokers.isNotEmpty) _applyFilter();
+      return false;
+    }
+
+    final String oldBrokerId = (driver.brokerId ?? '').trim();
+    if (oldBrokerId.isEmpty) {
+      emit(FindBrokerErrorState("You are not currently connected to any Broker network."));
+      if (_allBrokers.isNotEmpty) _applyFilter();
+      return false;
+    }
+
+    try {
+      await _firestore.runTransaction((txn) async {
+        final driverRef = _firestore.collection('Driver').doc(driver.uid);
+        final driverSnap = await txn.get(driverRef);
+        if (!driverSnap.exists) {
+          throw Exception("Driver profile does not exist.");
+        }
+
+        final dData = driverSnap.data() ?? {};
+        final bool hasActiveTrip = dData['has_active_ride'] == true ||
+            dData['on_ride'] == true ||
+            (dData['current_order_id'] ?? '').toString().trim().isNotEmpty;
+        if (hasActiveTrip) {
+          throw Exception(
+            "You cannot leave your Broker network while you have an active trip or assigned order.",
+          );
+        }
+
+        final networkRef = _firestore
+            .collection('Broker')
+            .doc(oldBrokerId)
+            .collection('DriverNetwork')
+            .doc(driver.uid);
+        final reqRef = _firestore
+            .collection('Broker')
+            .doc(oldBrokerId)
+            .collection('DriverRequests')
+            .doc(driver.uid);
+
+        final reqSnap = await txn.get(reqRef);
+
+        txn.update(driverRef, {
+          'broker_id': null,
+          'brokerId': null,
+          'broker_name': null,
+          'network_status': 'unassigned',
+          'request_status': null,
+          'active_request_broker_id': null,
+          'active_request_broker_name': null,
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+
+        txn.delete(networkRef);
+
+        if (reqSnap.exists) {
+          txn.update(reqRef, {
+            'status': 'left',
+            'updated_at': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+
+      try {
+        await NotificationService().sendNotification(
+          targetCollection: 'Broker',
+          recipientId: oldBrokerId,
+          type: 'driver_left_network',
+          title: 'Driver Left Network',
+          body: '${driver.name} has left your Broker Network.',
+          notificationId: 'notif_drv_left_${oldBrokerId}_${driver.uid}_${DateTime.now().millisecondsSinceEpoch}',
+          senderId: driver.uid,
+          senderName: driver.name,
+          receiverRole: 'Broker',
+        );
+      } catch (_) {}
+
+      _requestedBrokerIds.remove(oldBrokerId);
+
+      emit(FindBrokerSuccessState(
+        "You have left your Broker Network. You can now request to join another Broker.",
+      ));
+      _applyFilter();
+      return true;
+    } catch (e) {
+      final msg = e.toString().replaceAll('Exception: ', '');
+      emit(FindBrokerErrorState(msg));
+      if (_allBrokers.isNotEmpty) _applyFilter();
+      return false;
     }
   }
 }

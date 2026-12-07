@@ -1165,28 +1165,34 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                 ),
                               ),
                             ] else if (docData['broker_reviewed_driver'] == true) ...[
-                              Container(
+                              SizedBox(
                                 width: double.infinity,
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: Appcolors.secondaryPurple.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.check_circle_rounded, color: Appcolors.secondaryPurple, size: 20),
-                                    SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        "You have submitted a review for this driver. Thank you!",
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: Appcolors.secondaryPurple,
-                                        ),
-                                      ),
+                                height: 50,
+                                child: OutlinedButton.icon(
+                                  onPressed: null,
+                                  style: OutlinedButton.styleFrom(
+                                    disabledForegroundColor: Appcolors.secondaryPurple,
+                                    backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.08),
+                                    side: BorderSide(
+                                      color: Appcolors.secondaryPurple.withValues(alpha: 0.35),
                                     ),
-                                  ],
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(25),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: Appcolors.secondaryPurple,
+                                    size: 20,
+                                  ),
+                                  label: const Text(
+                                    "Review Submitted",
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: Appcolors.secondaryPurple,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],

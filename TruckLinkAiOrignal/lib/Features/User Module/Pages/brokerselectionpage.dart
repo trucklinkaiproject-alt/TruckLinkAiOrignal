@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/brokerRecommendationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerDetailpage.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerListPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/aiRecommendationCard.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/appBar.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/brokerdetailcontainer.dart';
@@ -25,6 +24,10 @@ class BrokerSelectionPage extends StatefulWidget {
 class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
   String _effectiveVehicleType = '';
   String _lastEvaluatedBrokerSignature = '';
+  bool _showOfflineBrokers = false;
+
+  String _brokerUniqueId(Map<String, dynamic> broker) =>
+      (broker['uid'] ?? broker['brokerId'] ?? broker['id'] ?? '').toString().trim();
 
   @override
   void initState() {
@@ -481,14 +484,42 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                       }
 
                       final cubit = context.read<GetBrokerCubit>();
-                      final onlineBrokers = state is GetBrokerLoadedState
+                      final rawOnlineBrokers = state is GetBrokerLoadedState
                           ? state.brokers
                           : cubit.brokers;
-                      final offlineBrokers = state is GetBrokerLoadedState
+                      final rawOfflineBrokers = state is GetBrokerLoadedState
                           ? state.offlineBrokers
                           : cubit.offlineBrokers;
 
-                      if (onlineBrokers.isEmpty && offlineBrokers.isEmpty) {
+                      final aiState = context.watch<BrokerRecommendationCubit>().state;
+                      final Set<String> aiRecommendedIds =
+                          aiState is BrokerRecommendationLoadedState
+                              ? aiState.recommendations
+                                  .map((r) => r.brokerId.trim())
+                                  .where((id) => id.isNotEmpty)
+                                  .toSet()
+                              : {};
+
+                      final Set<String> seenIds = {...aiRecommendedIds};
+                      final List<Map<String, dynamic>> onlineBrokers = [];
+                      for (final b in rawOnlineBrokers) {
+                        final id = _brokerUniqueId(b);
+                        if (id.isEmpty || seenIds.contains(id)) continue;
+                        seenIds.add(id);
+                        onlineBrokers.add(b);
+                      }
+
+                      final List<Map<String, dynamic>> offlineBrokers = [];
+                      for (final b in rawOfflineBrokers) {
+                        final id = _brokerUniqueId(b);
+                        if (id.isEmpty || seenIds.contains(id)) continue;
+                        seenIds.add(id);
+                        offlineBrokers.add(b);
+                      }
+
+                      if (onlineBrokers.isEmpty &&
+                          offlineBrokers.isEmpty &&
+                          aiRecommendedIds.isEmpty) {
                         return Container(
                           width: double.infinity,
                           margin: const EdgeInsets.symmetric(vertical: 20),
@@ -606,7 +637,8 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                               nearestDistanceKm: isOnlineSection
                                   ? (broker["nearestDriverDistanceKm"] as num?)
                                       ?.toDouble()
-                                  : null,
+                                  : (broker["nearestOfflineDriverDistanceKm"] as num?)
+                                      ?.toDouble(),
                               brokerUid:
                                   broker["uid"] ?? broker["brokerId"] ?? broker["id"],
                               ontap: () {
@@ -632,7 +664,9 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                               const Icon(Icons.circle, color: Colors.green, size: 10),
                               const SizedBox(width: 6),
                               Text(
-                                "Online Eligible Brokers (${onlineBrokers.length})",
+                                aiRecommendedIds.isNotEmpty
+                                    ? "Remaining Online Brokers (${onlineBrokers.length})"
+                                    : "Online Eligible Brokers (${onlineBrokers.length})",
                                 style: TextStyle(
                                   color: Theme.of(context).colorScheme.onSurface,
                                   fontSize: 13.5,
@@ -646,7 +680,9 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 14),
                               child: Text(
-                                "No eligible brokers are currently online with an active driver for this vehicle type.",
+                                aiRecommendedIds.isNotEmpty
+                                    ? "All currently online eligible brokers are shown in AI Recommendations above."
+                                    : "No eligible brokers are currently online with an active driver for this vehicle type.",
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: Colors.grey[600],
@@ -663,8 +699,49 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                 isOnlineSection: true,
                               ),
                             ),
-                          if (offlineBrokers.isNotEmpty) ...[
-                            const SizedBox(height: 12),
+
+                          const SizedBox(height: 16),
+
+                          // ── Show / Hide Offline Brokers Toggle ──────────────────
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                setState(() {
+                                  _showOfflineBrokers = !_showOfflineBrokers;
+                                });
+                              },
+                              icon: Icon(
+                                _showOfflineBrokers
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 18,
+                                color: Appcolors.primaryBlue,
+                              ),
+                              label: Text(
+                                _showOfflineBrokers
+                                    ? "Hide Offline Brokers"
+                                    : "Show Offline Brokers",
+                                style: const TextStyle(
+                                  color: Appcolors.primaryBlue,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                side: BorderSide(
+                                  color: Appcolors.primaryBlue.withValues(alpha: 0.35),
+                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          if (_showOfflineBrokers) ...[
+                            const SizedBox(height: 14),
                             Row(
                               children: [
                                 Icon(Icons.circle, color: Colors.grey[500], size: 10),
@@ -680,55 +757,33 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                               ],
                             ),
                             const SizedBox(height: 8),
-                            ListView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: offlineBrokers.length,
-                              itemBuilder: (context, index) => buildBrokerCard(
-                                offlineBrokers[index],
-                                isOnlineSection: false,
+                            if (offlineBrokers.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: Text(
+                                  "No additional offline brokers match this vehicle type.",
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                              )
+                            else
+                              ListView.builder(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: offlineBrokers.length,
+                                itemBuilder: (context, index) => buildBrokerCard(
+                                  offlineBrokers[index],
+                                  isOnlineSection: false,
+                                ),
                               ),
-                            ),
                           ],
                         ],
                       );
                     },
                   ),
 
-                  const SizedBox(height: 24),
-
-                  // ── Browse More Link ───────────────────────────────────
-                  InkWell(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => BrokerListPage(
-                            requiredVehicleType: _effectiveVehicleType,
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          "Browse All Brokers Directory",
-                          style: TextStyle(
-                            color: Appcolors.primaryBlue,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        SizedBox(width: 5),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Appcolors.primaryBlue,
-                          size: 16,
-                        ),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 30),
                 ],
               ),

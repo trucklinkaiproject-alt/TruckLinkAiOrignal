@@ -938,3 +938,79 @@
 - **Remaining / Needs Testing on Live Production (`https://trucklinkaiorignal.vercel.app/`):**
   - Test A/B/C: Real Firebase Auth signup -> inbox email link -> `"I Have Verified"` -> `DriverTruckDetailsPage` -> dashboard & returning login.
   - Test D/E: Real Driver login -> Driver Settings -> Broker Network list load, join request creation, and error/retry paths.
+
+---
+
+## BROKER DRIVER NETWORK ACCEPTANCE FIRESTORE PERMISSION FIX
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Rules deployed; live multi-account E2E `NEEDS TESTING`)
+
+- **Root Cause:** `BrokerDriverRequestsCubit.acceptRequest` (`brokerDriverRequestsCubit.dart`) updated `Driver/{driverId}` with `'active_request_broker_id'`, `'active_request_broker_name'`, and `'updatedAt'`, which were missing from `firestore.rules` `Driver/{driverId}` `allow update` whitelist, causing `PERMISSION_DENIED`.
+- **Changes:**
+  - Updated `TruckLinkAiOrignal/firestore.rules` (deployed to `trucklink-ai-orignal`) so only the intended Broker (`request.resource.data.broker_id == request.auth.uid || resource.data.broker_id == request.auth.uid || resource.data.active_request_broker_id == request.auth.uid || exists(Broker/{auth.uid}/DriverRequests/{driverId})`) can update Broker-link keys (`broker_id`, `brokerId`, `broker_name`, `network_status`, `request_status`, `active_request_broker_id`, `active_request_broker_name`, `updated_at`, `updatedAt`) on `Driver/{driverId}`.
+  - Updated `Driver/{driverId}` owner rule to prevent a Driver from self-assigning an arbitrary `broker_id` without Broker acceptance, while allowing `broker_id == null` when leaving.
+  - Updated `BrokerDriverRequestsCubit.acceptRequest` and `rejectRequest` to set `broker_name`, `network_status: 'active'`, clear `active_request_broker_id`/`name`, and notify the Driver via `NotificationService`.
+
+---
+
+## BROKER DRIVER REQUEST NAVIGATION BADGES
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:** Updated `BrokerBottomNavBar` (`brokernavbar.dart`) with real-time Firestore listeners on `Broker/{brokerId}/DriverRequests` (`status in ['pending', 'requested']`) and unread `Broker/{brokerId}/Notifications` (`is_read == false`). Deduplicated counts render compact badges on both **Dashboard** (Home) and **Drivers** bottom navigation tabs and automatically clear as requests are handled or read.
+
+---
+
+## DRIVER LEAVE AND CHANGE BROKER NETWORK
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live multi-account flow)
+
+- **Changes:**
+  - Updated `firestore.rules` `Broker/{brokerId}/DriverNetwork/{driverId}` `allow delete` to permit `isOwner(driverId)` when leaving.
+  - Added transactional `FindBrokerCubit.leaveBrokerNetwork` (`findBrokerCubit.dart`) which blocks departure during active trips (`has_active_ride`, `on_ride`, `current_order_id`), clears `broker_id`/`brokerId`/`broker_name`/`network_status: 'unassigned'`, deletes `Broker/{oldBrokerId}/DriverNetwork/{driverId}`, marks `DriverRequests/{driverId}` as `'left'`, and notifies the previous Broker, while preserving historical orders/trips.
+  - Updated `FindBrokerPage` (`findBrokerPage.dart`) to display the active **Current Broker Network** card with `"Leave Broker Network"` confirmation dialog and disable sending new requests until leaving.
+
+---
+
+## GLOBAL ONE REVIEW PER REQUEST ENFORCEMENT
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Live Firestore duplicate check: `0` duplicates across `8` root Reviews)
+
+- **Changes:**
+  - Updated `firestore.rules` on `/Reviews/{reviewId}`, `Broker/{brokerId}/Reviews/{reviewId}`, and `Driver/{driverId}/Reviews/{reviewId}` to require `reviewer_id == request.auth.uid`, non-empty `order_id`, and `isOrderParticipant(order_id)` (non-admin).
+  - Updated `ReviewService` (`reviewService.dart`) with `_verifyOrderReviewEligibility` and atomic `runTransaction` duplicate checks before writing both subcollection and root `Reviews` docs (without `merge: true`), followed by exact aggregate recomputation.
+  - Updated `ShipperOrderDetailPage` (`shipperOrderDetailPage.dart`) and `OrderDetailPage` (`orderDetailPage.dart`) to replace the review action with a disabled `"Review Submitted"` button once submitted.
+
+---
+
+## USER AI AND ONLINE BROKER DEDUPLICATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:** Updated `BrokerSelectionPage` (`brokerselectionpage.dart`) to exclude `BrokerRecommendationCubit` recommended Broker IDs (`aiRecommendedIds`) from **Remaining Online Brokers** and **Offline Eligible Brokers** using unique Broker document IDs so no Broker appears twice.
+
+---
+
+## USER OFFLINE BROKER DISCOVERY AND DISTANCE
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:**
+  - Removed the `"Browse All Brokers Directory"` link from `BrokerSelectionPage` and kept Offline Brokers hidden by default behind a `"Show Offline Brokers"` / `"Hide Offline Brokers"` toggle.
+  - Added `GetBrokerCubit.computeNearestOfflineEligibleDriverDistanceKm` (`getBrokerCubit.dart`) using actual pickup coordinates, vehicle-matching eligible non-on-ride Drivers, and fresh non-zero GPS coordinates (falling back to `"Distance Unavailable"` when unavailable).
+
+---
+
+## REAL-TIME NETWORK AND REVIEW SYNCHRONIZATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Verified real-time Firestore listeners across `BrokerDriverRequestsCubit`, `BrokerBottomNavBar`, `FindBrokerCubit`, `GetBrokerCubit`, and `ReviewService`.
+- Static analysis: `dart analyze lib` running/verified across all modified modules.

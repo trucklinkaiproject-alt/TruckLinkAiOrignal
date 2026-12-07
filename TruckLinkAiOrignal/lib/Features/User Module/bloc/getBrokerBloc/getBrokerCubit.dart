@@ -353,6 +353,61 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return nearestKm;
   }
 
+  /// Computes the minimum straight-line distance (km) for an Offline Broker's
+  /// eligible vehicle-matching drivers with valid non-zero fresh coordinates.
+  static double? computeNearestOfflineEligibleDriverDistanceKm({
+    required Iterable<Map<String, dynamic>> drivers,
+    required String requiredVehicleType,
+    required double? pickupLat,
+    required double? pickupLng,
+  }) {
+    if (!DistanceEtaHelper.isValidCoordinatePair(pickupLat, pickupLng)) {
+      return null;
+    }
+    double? nearestKm;
+    for (final driverData in drivers) {
+      if (!isDriverVehicleMatch(driverData, requiredVehicleType)) continue;
+      if (!isDriverEligible(driverData, requiredVehicleType)) continue;
+      if (driverData['has_active_ride'] == true ||
+          (driverData['current_order_id'] ?? '').toString().trim().isNotEmpty ||
+          driverData['vehicle_available'] == false ||
+          driverData['is_available'] == false) {
+        continue;
+      }
+
+      final lat = _parseCoord(
+        driverData['driver_latitude'] ??
+            driverData['latitude'] ??
+            driverData['lat'],
+      );
+      final lng = _parseCoord(
+        driverData['driver_longitude'] ??
+            driverData['longitude'] ??
+            driverData['lng'],
+      );
+      if (!DistanceEtaHelper.isValidCoordinatePair(lat, lng)) continue;
+
+      final lastSeen = _parseDriverTimestamp(
+        driverData['last_seen'] ?? driverData['last_location_update'],
+      );
+      if (lastSeen == null) continue;
+      if (DateTime.now().difference(lastSeen).inSeconds.abs() > 300) {
+        continue;
+      }
+
+      final km = DistanceEtaHelper.distanceKm(
+        fromLat: pickupLat,
+        fromLng: pickupLng,
+        toLat: lat,
+        toLng: lng,
+      );
+      if (km != null && (nearestKm == null || km < nearestKm)) {
+        nearestKm = km;
+      }
+    }
+    return nearestKm;
+  }
+
   /// Inspects all drivers for a broker and returns counts of vehicle-matching
   /// drivers, strictly online/located matching drivers, and nearest distance.
   static Future<Map<String, dynamic>> inspectBrokerDrivers({
@@ -365,6 +420,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     int matchingCount = 0;
     int onlineMatchingCount = 0;
     double? nearestDistanceKm;
+    double? nearestOfflineDistanceKm;
 
     try {
       final Map<String, Map<String, dynamic>> mergedDrivers = {};
@@ -413,6 +469,12 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         pickupLat: pickupLat,
         pickupLng: pickupLng,
       );
+      nearestOfflineDistanceKm = computeNearestOfflineEligibleDriverDistanceKm(
+        drivers: brokerDrivers,
+        requiredVehicleType: requiredVehicleType,
+        pickupLat: pickupLat,
+        pickupLng: pickupLng,
+      );
     } catch (e, stack) {
       AppLogger.error(
           "GetBrokerCubit error inspecting broker drivers",
@@ -425,6 +487,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
       'matchingCount': matchingCount,
       'onlineMatchingCount': onlineMatchingCount,
       'nearestDistanceKm': nearestDistanceKm,
+      'nearestOfflineDistanceKm': nearestOfflineDistanceKm,
     };
   }
 
@@ -492,6 +555,8 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
                   (inspection['onlineMatchingCount'] as num?)?.toInt() ?? 0;
               final double? nearestDistanceKm =
                   inspection['nearestDistanceKm'] as double?;
+              final double? nearestOfflineDistanceKm =
+                  inspection['nearestOfflineDistanceKm'] as double?;
               if (matchingCount == 0) return;
 
               final bool brokerIsOnline = isBrokerOnline(broker);
@@ -504,6 +569,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
                 'matchingDriverCount': matchingCount,
                 'onlineMatchingDriverCount': onlineMatchingCount,
                 'nearestDriverDistanceKm': nearestDistanceKm,
+                'nearestOfflineDriverDistanceKm': nearestOfflineDistanceKm,
                 'is_online': isOnlineEligible,
               };
 
