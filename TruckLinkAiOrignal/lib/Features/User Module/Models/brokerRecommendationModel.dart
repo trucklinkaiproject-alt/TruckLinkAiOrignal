@@ -48,7 +48,7 @@ class BrokerRecommendationModel {
       brokerRating: (json['broker_rating'] as num?)?.toDouble() ?? 0.0,
       totalReviews: (json['total_reviews'] as num?)?.toInt() ?? 0,
       nearestDriverDistanceKm:
-          (json['nearest_driver_distance_km'] as num?)?.toDouble() ?? 0.0,
+          ((json['nearest_driver_distance_km'] as num?)?.toDouble() ?? 0.0).abs(),
       activeDriversCount: (json['active_drivers_count'] as num?)?.toInt() ?? 0,
       recommendationScore:
           (json['recommendation_score'] as num?)?.toDouble() ?? 0.0,

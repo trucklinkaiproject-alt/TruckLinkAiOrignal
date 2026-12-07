@@ -1093,3 +1093,66 @@
 - `dart analyze lib` (`TruckLinkAiOrignal`): verified clean (`No issues found!`).
 - `firebase deploy --only firestore:rules --project trucklink-ai-orignal`: `+ Deploy complete!`.
 - Live E2E Driver Broker switching and User Online/Offline Broker selection require multi-account verification on https://trucklinkaiorignal.vercel.app/.
+
+---
+
+## GLOBAL POSITIVE DISTANCE VALUE CORRECTION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:**
+  - Updated `DistanceEtaHelper` (`lib/Core/Utils/distanceEtaHelper.dart`) so `distanceKm`, `formatApproximateDistance`, `formatDuration`, `formatArrivalEtaFromDistanceKm`, and `formatNearestDriverEtaFromDistanceKm` always normalize distance with `.abs()` without altering underlying coordinates, returning `'Distance Unavailable'` on invalid/`NaN` inputs and `'~0.0 km away'` on zero distance.
+  - Updated `BrokerRecommendationModel.fromJson` (`brokerRecommendationModel.dart`) and `AiRecommendationCard` (`aiRecommendationCard.dart`) to normalize `nearestDriverDistanceKm.abs()`.
+  - Updated `Brokerdetailcontainer` (`brokerdetailcontainer.dart`) unavailable fallback to `"Distance Unavailable"`.
+  - Updated `DriverLocationService._evaluateProximity` (`driverLocationService.dart`) to apply `.abs()` to `Geolocator.distanceBetween(...)`.
+
+---
+
+## BROKER DRIVERS TAB REQUEST BADGE
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:** Updated `BrokerBottomNavBar` (`brokernavbar.dart`) so the badge appears **ONLY** on the **Drivers** tab, displaying the real-time count of pending Driver join requests from `Broker/{brokerId}/DriverRequests` (`status in ['pending', 'requested']`). Removed the badge from **Dashboard** (Home) and ensured **Orders** and **Profile** have no badges.
+
+---
+
+## USER ALERTS TAB NOTIFICATION BADGE
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:** Updated `ShipperBottomNavBar` (`shipperbottomnavbar.dart`) to subscribe in real time to unread `User/{userId}/Notifications` (`is_read == false`, excluding `isRead == true`) and display the unread count badge **ONLY** on the **Alerts** tab (`Home`, `Orders`, Create `+`, and `Profile` remain badge-free).
+
+---
+
+## DRIVER BOTTOM NAVIGATION BADGE REMOVAL
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Verification:** Inspected `TransporterHomePage` (`transporterHomePage.dart`) bottom navigation bar (`Home`, `Orders`, `Settings`); confirmed zero numerical notification badges exist on any Driver bottom navigation tab while preserving Driver notification functionality and records.
+
+---
+
+## GLOBAL BOTTOM NAVIGATION BADGE CONSISTENCY
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Enforced the global badge table across all three modules:
+  - **User/Shipper:** badge ONLY on **Alerts** (real unread notification count).
+  - **Broker:** badge ONLY on **Drivers** (real pending Driver join request count).
+  - **Driver:** NO numerical bottom navigation badges anywhere.
+
+---
+
+## CROSS-MODULE DISTANCE AND BADGE REGRESSION TESTING
+
+**Date:** 2026-12-08  
+**Status:** `Partial` (Unit tests & `dart analyze` verified; live Firebase multi-account E2E `NEEDS TESTING`)
+
+- Added unit tests in `TruckLinkAiOrignal/test/distanceAndBadgeRules_test.dart` covering negative distances (`-0.3`, `-2.5`, `-10.0`), zero, positive, `NaN`/invalid coordinates, duration formatting, and `BrokerRecommendationModel.fromJson`.
+- `dart analyze lib test` verified clean (`No issues found!`).
+- Live multi-account Firestore badge & distance UI checks remain `NEEDS TESTING` on https://trucklinkaiorignal.vercel.app/.

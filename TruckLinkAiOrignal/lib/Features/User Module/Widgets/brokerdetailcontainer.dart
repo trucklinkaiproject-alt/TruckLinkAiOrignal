@@ -113,7 +113,7 @@ class Brokerdetailcontainer extends StatelessWidget {
                           ? DistanceEtaHelper.formatApproximateDistance(
                               nearestDistanceKm!,
                             )
-                          : "No Available Driver",
+                          : "Distance Unavailable",
                       style: TextStyle(
                         color: nearestDistanceKm != null
                             ? Appcolors.primaryBlue

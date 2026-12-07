@@ -245,7 +245,7 @@ class AiRecommendationCard extends StatelessWidget {
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                "${recommendation.nearestDriverDistanceKm.toStringAsFixed(1)} km to driver",
+                                "${recommendation.nearestDriverDistanceKm.abs().toStringAsFixed(1)} km to driver",
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,

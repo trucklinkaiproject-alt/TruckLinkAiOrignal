@@ -308,7 +308,7 @@ class DriverLocationService {
         position.longitude,
         _pickupLat!,
         _pickupLng!,
-      );
+      ).abs();
 
       if (distToPickup <= arrivalThresholdMeters) {
         _reachedPickup = true;
@@ -327,7 +327,7 @@ class DriverLocationService {
         position.longitude,
         _dropLat!,
         _dropLng!,
-      );
+      ).abs();
 
       if (distToDrop <= arrivalThresholdMeters) {
         _reachedDrop = true;

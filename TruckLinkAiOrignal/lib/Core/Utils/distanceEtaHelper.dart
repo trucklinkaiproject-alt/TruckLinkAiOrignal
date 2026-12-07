@@ -46,17 +46,21 @@ class DistanceEtaHelper {
       toLat!,
       toLng!,
     );
-    if (!meters.isFinite || meters < 0) return null;
-    return meters / 1000.0;
+    if (!meters.isFinite) return null;
+    return (meters / 1000.0).abs();
   }
 
   /// Formats an approximate straight-line distance cleanly for Broker cards.
   static String formatApproximateDistance(double km) {
-    if (!km.isFinite || km < 0) return 'Distance unavailable';
-    if (km < 0.1) {
+    if (!km.isFinite) return 'Distance Unavailable';
+    final double safeKm = km.abs();
+    if (safeKm == 0.0) {
+      return '~0.0 km away';
+    }
+    if (safeKm < 0.1) {
       return '~0.1 km away';
     }
-    return '~${km.toStringAsFixed(1)} km away';
+    return '~${safeKm.toStringAsFixed(1)} km away';
   }
 
   /// Formats readable duration from [distanceKm] and [speedKmh].
@@ -64,10 +68,11 @@ class DistanceEtaHelper {
     double distanceKm, {
     double speedKmh = assumedTruckSpeedKmh,
   }) {
-    if (!distanceKm.isFinite || distanceKm < 0 || speedKmh <= 0) {
+    if (!distanceKm.isFinite || speedKmh <= 0) {
       return 'Unavailable';
     }
-    final int totalMinutes = math.max(1, ((distanceKm / speedKmh) * 60).round());
+    final double safeKm = distanceKm.abs();
+    final int totalMinutes = math.max(1, ((safeKm / speedKmh) * 60).round());
     if (totalMinutes < 60) {
       return '$totalMinutes min';
     }

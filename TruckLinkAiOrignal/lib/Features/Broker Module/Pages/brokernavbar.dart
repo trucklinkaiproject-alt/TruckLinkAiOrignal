@@ -21,11 +21,7 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
   int _currentIndex = 0;
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _driverRequestsSub;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _notificationsSub;
-
   Set<String> _pendingDriverRequestIds = {};
-  Set<String> _unreadDriverNotifIds = {};
-  Set<String> _unreadDriverActionIds = {};
 
   final List<Widget> _pages = const [
     BrokerHomePage(),
@@ -34,29 +30,12 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
     BrokerProfilePage(),
   ];
 
-  static const Set<String> _driverNetworkNotifTypes = {
-    'driver_join_request',
-    'new_driver_request',
-    'driver_left_network',
-  };
-
-  static const Set<String> _driverHomeNotifTypes = {
-    'driver_join_request',
-    'new_driver_request',
-    'driver_left_network',
-    'driver_accepted',
-    'driver_rejected',
-    'driver_assigned',
-    'driver_arrived',
-    'trip_completed',
-  };
-
   @override
   void initState() {
     super.initState();
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
-      _subscribeBadges(uid);
+      _subscribePendingDriverRequests(uid);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           context.read<ThemeCubit>().loadTheme(uid: uid);
@@ -65,7 +44,7 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
     }
   }
 
-  void _subscribeBadges(String brokerId) {
+  void _subscribePendingDriverRequests(String brokerId) {
     _driverRequestsSub?.cancel();
     _driverRequestsSub = FirebaseFirestore.instance
         .collection('Broker')
@@ -79,57 +58,17 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
         _pendingDriverRequestIds = snap.docs.map((d) => d.id).toSet();
       });
     }, onError: (_) {});
-
-    _notificationsSub?.cancel();
-    _notificationsSub = FirebaseFirestore.instance
-        .collection('Broker')
-        .doc(brokerId)
-        .collection('Notifications')
-        .where('is_read', isEqualTo: false)
-        .snapshots()
-        .listen((snap) {
-      if (!mounted) return;
-      final Set<String> driverNetIds = {};
-      final Set<String> driverHomeIds = {};
-      for (final doc in snap.docs) {
-        final data = doc.data();
-        if (data['isRead'] == true || data['is_read'] == true) continue;
-        final type = (data['type'] ?? '').toString().trim().toLowerCase();
-        final senderRole = (data['sender_role'] ?? '').toString().trim().toLowerCase();
-        final title = (data['title'] ?? '').toString().trim().toLowerCase();
-
-        final bool isDriverNet = _driverNetworkNotifTypes.contains(type) ||
-            title.contains('join request') ||
-            title.contains('broker network');
-        final bool isDriverRelated = isDriverNet ||
-            _driverHomeNotifTypes.contains(type) ||
-            senderRole == 'driver' ||
-            title.contains('driver');
-
-        if (isDriverNet) {
-          driverNetIds.add(doc.id);
-        }
-        if (isDriverRelated) {
-          driverHomeIds.add(doc.id);
-        }
-      }
-      setState(() {
-        _unreadDriverNotifIds = driverNetIds;
-        _unreadDriverActionIds = driverHomeIds;
-      });
-    }, onError: (_) {});
   }
 
   @override
   void dispose() {
     _driverRequestsSub?.cancel();
-    _notificationsSub?.cancel();
     super.dispose();
   }
 
   Widget _buildBadgedIcon(IconData icon, int count) {
     if (count <= 0) return Icon(icon);
-    final String label = count > 9 ? '9+' : '$count';
+    final String label = count > 99 ? '99+' : '$count';
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -170,10 +109,8 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
     final theme = Theme.of(context);
     final navTheme = theme.bottomNavigationBarTheme;
 
-    final int driversBadgeCount =
-        {..._pendingDriverRequestIds, ..._unreadDriverNotifIds}.length;
-    final int homeBadgeCount =
-        {..._pendingDriverRequestIds, ..._unreadDriverActionIds}.length;
+    // Global rule: Broker badge ONLY on the Drivers tab, reflecting actual pending Driver join requests.
+    final int driversBadgeCount = _pendingDriverRequestIds.length;
 
     return Scaffold(
       body: _pages[_currentIndex],
@@ -192,8 +129,8 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
               });
             },
             items: [
-              BottomNavigationBarItem(
-                icon: _buildBadgedIcon(Icons.home, homeBadgeCount),
+              const BottomNavigationBarItem(
+                icon: Icon(Icons.home),
                 label: "Dashboard",
               ),
               const BottomNavigationBarItem(
