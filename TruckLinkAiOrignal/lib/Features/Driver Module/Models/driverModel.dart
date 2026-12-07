@@ -26,6 +26,8 @@ class DriverModel {
   final String? activeRequestBrokerName;
   final String? requestStatus;
   final String availabilityStatus; // 'online', 'offline', 'on_ride'
+  final bool manualOffline;
+  final bool createdByAdmin;
 
   DriverModel({
     required this.driverId,
@@ -53,6 +55,8 @@ class DriverModel {
     this.activeRequestBrokerName,
     this.requestStatus,
     this.availabilityStatus = 'offline',
+    this.manualOffline = false,
+    this.createdByAdmin = false,
   });
 
   /// Business rule: Truck details are complete only when both vehicleNumber and
@@ -125,6 +129,8 @@ class DriverModel {
       activeRequestBrokerName: map['active_request_broker_name'] as String? ?? map['activeRequestBrokerName'] as String?,
       requestStatus: map['request_status'] as String? ?? map['requestStatus'] as String?,
       availabilityStatus: effectiveAvail,
+      manualOffline: map['manual_offline'] == true,
+      createdByAdmin: map['created_by_admin'] == true || map['createdByAdmin'] == true,
     );
   }
 

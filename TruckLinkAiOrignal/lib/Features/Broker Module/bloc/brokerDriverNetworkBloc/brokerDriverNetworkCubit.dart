@@ -101,6 +101,10 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
         (driver['request_status'] ?? '').toString().toLowerCase().trim();
 
     // 1. Email Verification Status — never treat missing/undefined as verified
+    final bool isCreatedByAdmin =
+        driver['created_by_admin'] == true || driver['createdByAdmin'] == true;
+    final dynamic adminVerifiedFlag =
+        driver['email_verified_by_admin'] ?? driver['emailVerifiedByAdmin'];
     final dynamic rawVerified = driver['email_verified'];
     final bool explicitlyUnverified = rawVerified == false ||
         verifStr.contains('waiting') ||
@@ -110,7 +114,9 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
         accountStatus == 'waiting_for_email_verification' ||
         netStr == 'pending_verification';
 
-    final bool isEmailVerified = !explicitlyUnverified && rawVerified == true;
+    final bool isEmailVerified =
+        (isCreatedByAdmin && adminVerifiedFlag != false) ||
+            (!explicitlyUnverified && rawVerified == true);
     final String verificationLabel =
         isEmailVerified ? 'Verified' : 'Waiting for Verification';
 

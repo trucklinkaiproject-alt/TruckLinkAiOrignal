@@ -87,16 +87,23 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
     });
   }
 
-  void pauseTracking() {
+  void pauseTracking({bool isManual = true}) {
     _isOnline = false;
     _timer?.cancel();
     _timer = null;
     try {
-      final uid = _auth.currentUser?.uid ?? _activeUid ?? '';
+      User? currentUser;
+      try {
+        currentUser = _auth.currentUser;
+      } catch (_) {
+        currentUser = null;
+      }
+      final uid = currentUser?.uid ?? _activeUid ?? '';
       if (uid.isNotEmpty) {
-        final offlinePayload = {
-          'manual_offline': true,
+        final offlinePayload = <String, dynamic>{
+          if (isManual) 'manual_offline': true,
           'availability_status': 'offline',
+          'is_online': false,
           'vehicle_available': false,
           'last_seen': FieldValue.serverTimestamp(),
           'updated_at': FieldValue.serverTimestamp(),
@@ -117,13 +124,19 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
     if (!isClosed) {
       emit(state.copyWith(
         isTracking: false,
-        statusMessage: 'Tracking paused while offline',
+        statusMessage: isManual ? 'Tracking paused while offline' : 'Tracking paused in background',
       ));
     }
   }
 
   void resumeTracking() {
-    final uid = _auth.currentUser?.uid ?? _activeUid ?? '';
+    User? currentUser;
+    try {
+      currentUser = _auth.currentUser;
+    } catch (_) {
+      currentUser = null;
+    }
+    final uid = currentUser?.uid ?? _activeUid ?? '';
     if (uid.isEmpty) return;
     _isOnline = true;
     startTracking(uid: uid, brokerId: _brokerId, isOnline: true);
@@ -133,8 +146,31 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
   Future<void> stopTracking() async {
     _timer?.cancel();
     _timer = null;
+    final String? uid = _activeUid;
+    final String? brokerId = _brokerId;
+    if (uid != null && uid.isNotEmpty) {
+      try {
+        final offlinePayload = {
+          'availability_status': 'offline',
+          'is_online': false,
+          'vehicle_available': false,
+          'updated_at': FieldValue.serverTimestamp(),
+        };
+        await _firestore.collection('Driver').doc(uid).set(offlinePayload, SetOptions(merge: true));
+        if (brokerId != null && brokerId.isNotEmpty) {
+          await _firestore
+              .collection('Broker')
+              .doc(brokerId)
+              .collection('DriverNetwork')
+              .doc(uid)
+              .set(offlinePayload, SetOptions(merge: true))
+              .catchError((_) {});
+        }
+      } catch (_) {}
+    }
     _activeUid = null;
     _brokerId = null;
+    _isOnline = false;
     _isUpdating = false;
     if (!isClosed) {
       emit(const DriverLocationState());

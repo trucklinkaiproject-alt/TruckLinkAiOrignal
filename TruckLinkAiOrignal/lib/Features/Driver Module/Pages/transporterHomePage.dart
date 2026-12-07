@@ -62,7 +62,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       if (!DriverLocationService().isTracking) {
-        locationCubit.pauseTracking();
+        locationCubit.pauseTracking(isManual: false);
       }
     }
   }
@@ -165,7 +165,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
             context.read<DriverLocationCubit>().seedFromDriver(
                   uid: driver.driverId,
                   brokerId: driver.brokerId,
-                  isOnline: !driver.isOffline,
+                  isOnline: !driver.manualOffline,
                   latitude: driver.driverLatitude,
                   longitude: driver.driverLongitude,
                   currentAddress: driver.currentAddress,

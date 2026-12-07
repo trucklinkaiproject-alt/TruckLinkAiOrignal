@@ -89,12 +89,20 @@ export function evaluateAdminDriverStatus(
   const reqStr = String(driver.request_status || driver.requestStatus || '').toLowerCase().trim();
   const brokerId = String(driver.brokerId || driver.broker_id || '').trim();
 
-  // 1. Email Verification Status (Firebase Auth authoritative; missing != Verified)
+  // 1. Email Verification Status (Firebase Auth / Admin-created authoritative; missing != Verified)
+  const isCreatedByAdmin =
+    driver.created_by_admin === true || driver.createdByAdmin === true;
+  const adminVerifiedFlag =
+    driver.email_verified_by_admin ?? driver.emailVerifiedByAdmin;
+
   let isEmailVerified = false;
   if (options?.authEmailVerified === true) {
     isEmailVerified = true;
   } else if (options?.authEmailVerified === false) {
     isEmailVerified = false;
+  } else if (isCreatedByAdmin && adminVerifiedFlag !== false) {
+    // Super Admin-created drivers are verified at creation unless explicitly marked false.
+    isEmailVerified = true;
   } else if (
     driver.email_verified === false ||
     driver.emailVerified === false ||
@@ -124,7 +132,13 @@ export function evaluateAdminDriverStatus(
     rawVNum.toLowerCase() !== 'not added' &&
     rawVNum.toLowerCase() !== 'not specified';
 
-  const isOnboarded = hasVehicleType && hasVehicleNumber;
+  const isOnboarded =
+    (hasVehicleType && hasVehicleNumber) ||
+    (isCreatedByAdmin &&
+      (driver.truck_details_completed === true ||
+        driver.truckDetailsCompleted === true ||
+        driver.onboarding_completed === true ||
+        driver.onboardingCompleted === true));
   const vehicleTypeLabel = hasVehicleType ? rawVType : 'Not Added';
   const vehicleNumberLabel = hasVehicleNumber ? rawVNum : 'Not Added';
   const onboardingLabel: EvaluatedDriverStatus['onboardingLabel'] = isOnboarded

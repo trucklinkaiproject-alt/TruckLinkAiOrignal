@@ -737,3 +737,30 @@
 - `admin_panel` (`npm run build` / `tsc -b && vite build`): `✓ built in 2.37s` (0 errors).
 - `TruckLinkAiOrignal` (`dart analyze`): `No issues found!`.
 - `flutter test` remains blocked locally by low `C:` disk space (`errno = 112` on `AppData\Local\Temp`); live multi-account Firebase Tests 1–6 require interactive testing after deploying `admin_panel` / `trucklink-ai-web`.
+
+
+---
+
+## SUPER ADMIN CREATED DRIVERS VERIFICATION AND ONLINE OFFLINE PRESENCE
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (GitHub pushed & official Vercel projects updated; live device/Render tests `NEEDS TESTING`)
+
+### Root Cause Identified
+1. `ml/api/admin_routes.py` (`POST /admin/drivers`) set `"created_by_admin": True`, `"email_verified_by_admin": req.auto_verify_email`, `"truck_details_completed": True`, and `"onboarding_completed": True`, but omitted `"email_verified"` and initialized `"availability_status": "online"` before the Driver ever opened the app.
+2. `admin_panel/src/utils/driverStatus.ts` and `BrokerDriverNetworkCubit.evaluatePresence` only checked `email_verified === true` without recognizing `created_by_admin === true && email_verified_by_admin !== false`, causing Super Admin-created Drivers to appear as `Driver Verification Pending` / `Pending Verification`.
+3. `DriverLocationCubit.pauseTracking` set `manual_offline: true` even on automatic app lifecycle background/detach, and `stopTracking` (on logout) did not write `availability_status: 'offline'` / `is_online: false` to Firestore. `TransporterHomePage` also checked `!driver.isOffline` instead of `!driver.manualOffline`, preventing newly created Drivers initialized as `offline` from automatically starting heartbeats upon login.
+
+### Changes Made
+- **`ml/api/admin_routes.py`:** Added `email_verified`, `verification_status`, `is_online: False`, `manual_offline: False`, and initialized `availability_status: "offline"` on Super Admin-created Driver documents (`created_by_admin: True`).
+- **`admin_panel/src/utils/driverStatus.ts`:** Recognized genuine Super Admin-created Drivers (`created_by_admin === true && email_verified_by_admin !== false`) as verified and onboarded (when vehicle details / onboarding flags are set) while keeping Presence strictly `Online` or `Offline` based on fresh `last_seen`/`last_location_update` (`<= 120s`), valid GPS, and `manual_offline !== true`.
+- **`TruckLinkAiOrignal/lib/Features/Broker Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart`:** Matched the same `created_by_admin` verification recognition without affecting Broker-created Driver verification workflows.
+- **`TruckLinkAiOrignal/lib/Features/Driver Module/Models/driverModel.dart`, `driverLocationCubit.dart`, `transporterHomePage.dart`:** Exposed `manualOffline` / `createdByAdmin`, distinguished manual vs lifecycle `pauseTracking(isManual: false)`, wrote `offline` to Firestore in `stopTracking()` on logout, and seeded `DriverLocationCubit` with `isOnline: !driver.manualOffline`.
+
+### Verification, GitHub & Vercel Deployment
+- `admin_panel` (`npm run build` / `tsc -b && vite build`): `✓ built in 2.27s` (0 errors).
+- `TruckLinkAiOrignal` (`dart analyze`): `No issues found!`.
+- Official Vercel projects preserved:
+  - Admin Panel: `trucklinkai-adminpanal` (`prj_ChM6UAiljd5qv5joaK78keHXdTWS`) → `https://trucklinkai-adminpanal.vercel.app/`
+  - Flutter App: `trucklinkaiorignal` (`prj_LdUsttv7LQXO2WUm2QfaFL1YrMCg`) → `https://trucklinkaiorignal.vercel.app/`
+- **Remaining / Needs Testing:** Live end-to-end testing with an authenticated Super Admin-created Driver account across Render backend (`ml/api/admin_routes.py`), Flutter app login/background/logout, and Admin Panel real-time presence.
