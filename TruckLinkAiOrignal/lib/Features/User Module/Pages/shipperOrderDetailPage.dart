@@ -349,6 +349,14 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                       FutureBuilder<Map<String, dynamic>>(
                         future: _profilesFuture,
                         builder: (context, profileSnapshot) {
+                          if (profileSnapshot.connectionState ==
+                                  ConnectionState.waiting &&
+                              !profileSnapshot.hasData) {
+                            return const EntityListSkeleton(
+                              count: 2,
+                              padding: EdgeInsets.zero,
+                            );
+                          }
                           final p = profileSnapshot.data ?? {};
                           final String brokerRealName = p['brokerName'] ?? 'Broker';
                           final String brokerPhone = p['brokerPhone'] ?? 'N/A';

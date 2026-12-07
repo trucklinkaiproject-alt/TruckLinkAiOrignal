@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/Pages/brokerAssignDriverPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
@@ -186,6 +187,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                         ? FirebaseFirestore.instance.collection("User").doc(userUid).get()
                         : Future<DocumentSnapshot?>.value(null),
                     builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting &&
+                          !snapshot.hasData) {
+                        return const EntityCardSkeleton();
+                      }
                       String customerName = "Loading...";
                       String phone = "Loading...";
                       String customerEmail = "Loading...";
@@ -1531,6 +1536,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
           ? FirebaseFirestore.instance.collection("Driver").doc(driverId).get()
           : Future<DocumentSnapshot?>.value(null),
       builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const EntityCardSkeleton();
+        }
         String driverName = fallbackName;
         String phone = fallbackPhone;
         String vehicle = "Not specified";
