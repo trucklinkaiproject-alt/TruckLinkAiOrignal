@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/createorderpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerCubit.dart';
 
 void main() {
@@ -100,6 +102,97 @@ void main() {
         }, 'Truck'),
         isFalse,
       );
+    });
+
+    test('isDriverStrictlyOnlineAndLocated separates online+fresh GPS from offline/stale/no-GPS drivers', () {
+      final freshTime = DateTime.now().subtract(const Duration(seconds: 20));
+      final staleTime = DateTime.now().subtract(const Duration(minutes: 5));
+
+      expect(
+        GetBrokerCubit.isDriverStrictlyOnlineAndLocated({
+          'status': 'active',
+          'availability_status': 'online',
+          'vehicle_available': true,
+          'vehicle_type': 'Truck',
+          'driver_latitude': 33.6844,
+          'driver_longitude': 73.0479,
+          'last_seen': freshTime,
+        }, 'Truck'),
+        isTrue,
+      );
+
+      // Missing GPS -> not strictly online/located
+      expect(
+        GetBrokerCubit.isDriverStrictlyOnlineAndLocated({
+          'status': 'active',
+          'availability_status': 'online',
+          'vehicle_available': true,
+          'vehicle_type': 'Truck',
+          'last_seen': freshTime,
+        }, 'Truck'),
+        isFalse,
+      );
+
+      // Stale last_seen -> not strictly online/located
+      expect(
+        GetBrokerCubit.isDriverStrictlyOnlineAndLocated({
+          'status': 'active',
+          'availability_status': 'online',
+          'vehicle_available': true,
+          'vehicle_type': 'Truck',
+          'driver_latitude': 33.6844,
+          'driver_longitude': 73.0479,
+          'last_seen': staleTime,
+        }, 'Truck'),
+        isFalse,
+      );
+
+      // manual_offline -> excluded from online, still vehicle-matched for offline section
+      final offlineDriver = {
+        'status': 'active',
+        'availability_status': 'offline',
+        'manual_offline': true,
+        'vehicle_type': 'Truck',
+        'driver_latitude': 33.6844,
+        'driver_longitude': 73.0479,
+        'last_seen': freshTime,
+      };
+      expect(GetBrokerCubit.isDriverVehicleMatch(offlineDriver, 'Truck'), isTrue);
+      expect(GetBrokerCubit.isDriverStrictlyOnlineAndLocated(offlineDriver, 'Truck'), isFalse);
+    });
+  });
+
+  group('CreateOrderPage.areLocationModelsIdentical', () {
+    test('detects identical coordinates or normalized address+city', () {
+      final locA = LocationModel(
+        address: 'F-8 Markaz, Islamabad',
+        city: 'Islamabad',
+        latitude: 33.7104,
+        longitude: 73.0419,
+      );
+      final locASameCoords = LocationModel(
+        address: 'Different label nearby',
+        city: 'Islamabad',
+        latitude: 33.7105,
+        longitude: 73.0420,
+      );
+      final locASameAddress = LocationModel(
+        address: 'f-8 markaz, islamabad ',
+        city: 'ISLAMABAD',
+        latitude: 33.9000,
+        longitude: 73.5000,
+      );
+      final locB = LocationModel(
+        address: 'Saddar, Rawalpindi',
+        city: 'Rawalpindi',
+        latitude: 33.5973,
+        longitude: 73.0537,
+      );
+
+      expect(CreateOrderPage.areLocationModelsIdentical(locA, locASameCoords), isTrue);
+      expect(CreateOrderPage.areLocationModelsIdentical(locA, locASameAddress), isTrue);
+      expect(CreateOrderPage.areLocationModelsIdentical(locA, locB), isFalse);
+      expect(CreateOrderPage.areLocationModelsIdentical(locA, null), isFalse);
     });
   });
 }

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Models/savedAddressModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerselectionpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/mapscreenpage.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Services/savedAddressService.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqcubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqstate.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
@@ -14,6 +13,22 @@ import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercub
 
 class CreateOrderPage extends StatefulWidget {
   const CreateOrderPage({super.key});
+
+  /// Returns true when two [LocationModel]s represent the same physical location
+  /// (within 100 meters or identical normalized address + city).
+  static bool areLocationModelsIdentical(LocationModel? a, LocationModel? b) {
+    if (a == null || b == null) return false;
+    return _CreateOrderPageState.areLocationsIdentical(
+      pickupCity: a.city,
+      pickupAddress: a.address,
+      pickupLat: a.latitude,
+      pickupLng: a.longitude,
+      dropCity: b.city,
+      dropAddress: b.address,
+      dropLat: b.latitude,
+      dropLng: b.longitude,
+    );
+  }
 
   @override
   State<CreateOrderPage> createState() => _CreateOrderPageState();
@@ -88,115 +103,40 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
     });
   }
 
-  Future<void> _selectLocation({required bool isPickup}) async {
-    final theme = Theme.of(context);
-    final String? choice = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: theme.cardColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isPickup ? 'Select Pickup Location' : 'Select Drop-off Location',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Choose a saved location or pick a new one on the map.',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.6)),
-                  ),
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.bookmark_outline_rounded, color: Appcolors.primaryBlue),
-                  ),
-                  title: const Text('Saved Address', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Choose from your saved Home, Office, or Warehouse locations'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(sheetCtx, 'saved'),
-                ),
-                const SizedBox(height: 12),
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.6)),
-                  ),
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Appcolors.secondaryPurple.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.add_location_alt_outlined, color: Appcolors.secondaryPurple),
-                  ),
-                  title: const Text('New Address', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Search or pin a new location on the map'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(sheetCtx, 'new'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (!mounted || choice == null) return;
-
-    if (choice == 'saved') {
-      final picked = await Navigator.push<SavedAddressModel>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SavedAddressesPage(
-            isPickerMode: true,
-            pickerTitle: isPickup ? 'Saved Pickup Addresses' : 'Saved Drop-off Addresses',
-          ),
-        ),
+  static bool areLocationsIdentical({
+    required String pickupCity,
+    required String pickupAddress,
+    required double pickupLat,
+    required double pickupLng,
+    required String dropCity,
+    required String dropAddress,
+    required double dropLat,
+    required double dropLng,
+  }) {
+    final bool hasPickupCoords = pickupLat != 0.0 || pickupLng != 0.0;
+    final bool hasDropCoords = dropLat != 0.0 || dropLng != 0.0;
+    if (hasPickupCoords && hasDropCoords) {
+      final meters = Geolocator.distanceBetween(
+        pickupLat,
+        pickupLng,
+        dropLat,
+        dropLng,
       );
-      if (picked != null && mounted) {
-        final loc = picked.toLocationModel();
-        setState(() {
-          if (isPickup) {
-            pickupCity = loc.city;
-            pickupComp = loc.address;
-            pickupLat = loc.latitude;
-            pickupLng = loc.longitude;
-          } else {
-            dropCity = loc.city;
-            dropComp = loc.address;
-            dropLat = loc.latitude;
-            dropLng = loc.longitude;
-          }
-        });
+      if (meters < 100.0) {
+        return true;
       }
-      return;
     }
+    final pAddr = pickupAddress.trim().toLowerCase();
+    final dAddr = dropAddress.trim().toLowerCase();
+    final pCity = pickupCity.trim().toLowerCase();
+    final dCity = dropCity.trim().toLowerCase();
+    if (pAddr.isNotEmpty && dAddr.isNotEmpty && pAddr == dAddr && pCity == dCity) {
+      return true;
+    }
+    return false;
+  }
 
-    // OPTION 2: New Address -> open MapPickerScreen
+  Future<void> _selectLocation({required bool isPickup}) async {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
@@ -205,6 +145,51 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
     );
 
     if (result is LocationModel && mounted) {
+      if (!isPickup &&
+          pickupComp.isNotEmpty &&
+          areLocationsIdentical(
+            pickupCity: pickupCity,
+            pickupAddress: pickupComp,
+            pickupLat: pickupLat,
+            pickupLng: pickupLng,
+            dropCity: result.city,
+            dropAddress: result.address,
+            dropLat: result.latitude,
+            dropLng: result.longitude,
+          )) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Pickup and Drop-off locations cannot be the same. Please select a different Drop-off location.",
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      if (isPickup &&
+          dropComp.isNotEmpty &&
+          areLocationsIdentical(
+            pickupCity: result.city,
+            pickupAddress: result.address,
+            pickupLat: result.latitude,
+            pickupLng: result.longitude,
+            dropCity: dropCity,
+            dropAddress: dropComp,
+            dropLat: dropLat,
+            dropLng: dropLng,
+          )) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Pickup and Drop-off locations cannot be the same. Please select a different Drop-off location.",
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+
       setState(() {
         if (isPickup) {
           pickupCity = result.city;
@@ -218,79 +203,6 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
           dropLng = result.longitude;
         }
       });
-
-      // Optional save prompt (user is free to skip and use without saving)
-      if (uid.isNotEmpty) {
-        await _promptOptionalSave(result);
-      }
-    }
-  }
-
-  Future<void> _promptOptionalSave(LocationModel loc) async {
-    final titleCtrl = TextEditingController(text: 'Warehouse');
-    final shouldSave = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Save This Address?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${loc.city} — ${loc.address}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: titleCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Title (optional, e.g. Home, Office)',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Use Without Saving'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Appcolors.primaryBlue,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save Address'),
-          ),
-        ],
-      ),
-    );
-
-    final title = titleCtrl.text.trim().isEmpty ? 'Saved Location' : titleCtrl.text.trim();
-    titleCtrl.dispose();
-
-    if (shouldSave == true && uid.isNotEmpty) {
-      try {
-        await SavedAddressService().saveAddress(
-          uid: uid,
-          title: title,
-          address: loc.address,
-          city: loc.city,
-          latitude: loc.latitude,
-          longitude: loc.longitude,
-        );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Saved "$title" to Saved Addresses.'),
-              backgroundColor: Appcolors.tertiaryGreen,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
-      } catch (_) {}
     }
   }
 
@@ -315,14 +227,22 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // -------- Header (no back arrow, same as before) --------
-                  Text(
-                    "Create Order",
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: onSurface,
-                    ),
+                  // -------- Header --------
+                  Row(
+                    children: [
+                      if (Navigator.canPop(context)) ...[
+                        BackArrowButton(onTap: () => Navigator.pop(context)),
+                        const SizedBox(width: 12),
+                      ],
+                      Text(
+                        "Create Order",
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: onSurface,
+                        ),
+                      ),
+                    ],
                   ),
 
                   SizedBox(height: isMobile ? 24 : 30),
@@ -598,6 +518,27 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                                         content: Text(
                                           "Please fill all the fields",
                                         ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+
+                                  if (areLocationsIdentical(
+                                    pickupCity: pickupCity,
+                                    pickupAddress: pickupComp,
+                                    pickupLat: pickupLat,
+                                    pickupLng: pickupLng,
+                                    dropCity: dropCity,
+                                    dropAddress: dropComp,
+                                    dropLat: dropLat,
+                                    dropLng: dropLng,
+                                  )) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          "Pickup and Drop-off locations cannot be the same. Please select a different Drop-off location.",
+                                        ),
+                                        backgroundColor: Colors.red,
                                       ),
                                     );
                                     return;

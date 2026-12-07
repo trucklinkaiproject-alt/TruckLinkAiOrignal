@@ -337,3 +337,22 @@
 | Part 4: Driver Messages (Green Theme + `All`, `Brokers`, `Shippers` tabs) | `Completed` | Added `isDriverMode: true` to `UserChatInboxPage` switching accent to `Appcolors.tertiaryGreen`, hiding `Drivers` tab, and preserving `All`, `Brokers`, `Shippers` |
 | Part 5: Driver Orders Retrieval | `Completed` | Updated `DriverOffersCubit.listenToOffers` to merge `Driver/{driverId}/ReceivedOffers` and `Orders.where('assigned_driver_id', isEqualTo: driverId)` in real time |
 | Verification (`flutter analyze`, `flutter test`, `npm run build`) | `Completed` | `flutter analyze` (`No issues found!`), `flutter test` (`37/37` passed), `admin_panel` `npm run build` (`5.45s`); multi-role device tests (`NEEDS TESTING` on live mobile/web session) |
+
+
+---
+
+## USER MODULE MESSAGING, NAVIGATION, QUOTATION STATUS, FIRESTORE PERMISSIONS, ADDRESS FLOW AND BROKER ELIGIBILITY
+
+**Updated:** 2026-12-07
+**Current Stage:** Stage 19 – Inspecting & Implementing Parts 1–8 (`IN PROGRESS`)
+
+| Part | Status | Notes |
+| :--- | :--- | :--- |
+| Part 1: User Messages – Remove Shippers tab | `Completed` | Removed `Shippers` pill & excluded `customer`/`user`/`shipper` threads when `!widget.isDriverMode` in `userChatInboxPage.dart` (Driver mode untouched) |
+| Part 2: Create Shipment – Back navigation | `Completed` | Added `BackArrowButton` in `createorderpage.dart` header when `Navigator.canPop(context)` |
+| Part 3: Request Details – Remove unused bell button | `Completed` | Removed unused top-right bell button in `shipperOrderDetailPage.dart` |
+| Part 4: Fix incorrect Accepted Amount / `"Broker accepted your quote at 0"` | `Completed` | Fixed `shipperOrderDetailPage.dart` quotation status card: `pending` shows `"Waiting for Broker Response"` (amber), `rejected`/`cancelled` shows red rejected state, `offer_sent`/`quoted` shows offered PKR quote, accepted shows PKR only when `acceptedAmount > 0` |
+| Part 5: Firestore Permission Denied audit (Chats, Add Driver, User Requests) | `Completed` (Rules Deployed; live E2E `NEEDS TESTING`) | Added `isChatIdParticipant(chatId)`, split `chats/{chatId}` `create`/`update`, guarded `messages/{messageId}` with `exists(...) || isChatIdParticipant(chatId)` in `TruckLinkAiOrignal/firestore.rules`; deployed to `trucklink-ai-orignal` |
+| Part 6 & 7: Simplified Pickup/Drop-off Map Flow + Identical Location Validation | `Completed` | Removed intermediate address sheet & save popup in `createorderpage.dart`; added `"Choose Saved Address"` button in `mapscreenpage.dart`; added `CreateOrderPage.areLocationModelsIdentical` / `_CreateOrderPageState.areLocationsIdentical` blocking `< 100m` or matching normalized address+city |
+| Part 8: All Eligible Brokers – Vehicle matching & Online/Offline grouping | `Completed` | Added `isDriverVehicleMatch`, `isDriverStrictlyOnlineAndLocated`, `inspectBrokerDrivers` in `getBrokerCubit.dart`; added `offlineBrokers` to `GetBrokerLoadedState`; split `brokerselectionpage.dart` into **Online Eligible Brokers** & **Offline Eligible Brokers** (AI Recommendations untouched) |
+| Verification (`flutter analyze`, `flutter test`, `firebase deploy`) | `Completed` | `flutter analyze`: `No issues found!`; `flutter test`: `39` tests passed (including new tests in `test/vehicleType_test.dart`); `firebase deploy --only firestore:rules --project trucklink-ai-orignal`: `+ Deploy complete!`. Live multi-role Firebase workflows `NEEDS TESTING` on device. |

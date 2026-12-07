@@ -194,30 +194,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                             ),
                           ),
                           const Spacer(),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {},
-                            child: Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.06),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Icon(
-                                Icons.notifications_none_rounded,
-                                color: Theme.of(context).colorScheme.onSurface,
-                                size: 20,
-                              ),
-                            ),
-                          ),
+                          const SizedBox(width: 42),
                         ],
                       ),
 
@@ -684,66 +661,133 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
 
                       SizedBox(height: isMobile ? 30 : 36),
 
-                      const _SectionLabel("Accepted Amount"),
-                      const SizedBox(height: 10),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 22,
-                          horizontal: 20,
-                        ),
-                        decoration: BoxDecoration(
-                          color: status != "rejected"
-                              ? Appcolors.tertiaryGreen.withValues(alpha: 0.08)
-                              : Colors.red.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: status != "rejected"
-                                ? Appcolors.tertiaryGreen.withValues(alpha: 0.3)
-                                : Colors.red.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                      ...(() {
+                        final String normStatus = status.toLowerCase().trim();
+                        final bool isRejected = normStatus == 'rejected' ||
+                            normStatus == 'rejected_by_broker' ||
+                            normStatus == 'rejected_by_shipper' ||
+                            normStatus == 'cancelled';
+                        final bool isPending = normStatus == 'pending' || normStatus.isEmpty;
+                        final bool isOfferSent = normStatus == 'offer_sent' ||
+                            normStatus == 'quoted' ||
+                            normStatus == 'waiting_for_shipper';
+                        final bool isBrokerAccepted = !isPending && !isRejected && acceptedAmount > 0;
+
+                        if (isPending || (!isRejected && !isOfferSent && !isBrokerAccepted)) {
+                          return <Widget>[
+                            const _SectionLabel("Broker Status"),
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 18),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: Colors.amber.withValues(alpha: 0.35)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.hourglass_top_rounded, color: Colors.amber[700], size: 20),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    "Waiting for Broker Response",
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.amber[800],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ];
+                        }
+
+                        if (isRejected) {
+                          return <Widget>[
+                            const _SectionLabel("Quotation Status"),
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 18),
+                              decoration: BoxDecoration(
+                                color: Colors.red.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.remove_circle_outline_sharp, color: Colors.red, size: 20),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    "Broker rejected your request",
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.red,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ];
+                        }
+
+                        final Color cardColor = isOfferSent
+                            ? Appcolors.primaryBlue
+                            : Appcolors.tertiaryGreen;
+                        final String labelText = isOfferSent
+                            ? "Broker offered quote at"
+                            : "Broker Accepted Your Quote at";
+
+                        return <Widget>[
+                          _SectionLabel(isOfferSent ? "Broker Quote" : "Accepted Amount"),
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
+                            decoration: BoxDecoration(
+                              color: cardColor.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: cardColor.withValues(alpha: 0.3)),
+                            ),
+                            child: Column(
                               children: [
-                                Icon(
-                                  status != "rejected"
-                                      ? Icons.check_circle
-                                      : Icons.remove_circle_outline_sharp,
-                                  color: status != "rejected"
-                                      ? Appcolors.tertiaryGreen
-                                      : Colors.red,
-                                  size: 18,
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      isOfferSent ? Icons.local_offer_rounded : Icons.check_circle,
+                                      color: cardColor,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      labelText,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(height: 8),
                                 Text(
-                                  status != "rejected"
-                                      ? "Broker accepted your quote at"
-                                      : "Broker rejected Your quote",
+                                  "PKR ${_formatCurrency(acceptedAmount)}",
                                   style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey[700],
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w900,
+                                    color: cardColor,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
-                            status != "rejected"
-                                ? Text(
-                                    "PKR ${_formatCurrency(acceptedAmount)}",
-                                    style: const TextStyle(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w900,
-                                      color: Appcolors.tertiaryGreen,
-                                    ),
-                                  )
-                                : const Text(""),
-                          ],
-                        ),
-                      ),
+                          ),
+                        ];
+                      })(),
 
                       SizedBox(height: isMobile ? 30 : 36),
 

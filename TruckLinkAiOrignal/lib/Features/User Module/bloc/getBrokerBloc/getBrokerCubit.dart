@@ -185,9 +185,172 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return false;
   }
 
+  List<Map<String, dynamic>> offlineBrokers = [];
+
+  static DateTime? _parseDriverTimestamp(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    if (raw is int) return DateTime.fromMillisecondsSinceEpoch(raw);
+    if (raw is String && raw.trim().isNotEmpty) {
+      return DateTime.tryParse(raw.trim());
+    }
+    return null;
+  }
+
+  static double? _parseCoord(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString());
+  }
+
+  /// Checks if a driver belongs to the required vehicle type and is not blocked/deleted.
+  static bool isDriverVehicleMatch(
+    Map<String, dynamic> driverData,
+    String requiredVehicleType,
+  ) {
+    final status = (driverData['status'] ?? 'active').toString().toLowerCase().trim();
+    if (status == 'blocked' || status == 'suspended' || status == 'deleted') {
+      return false;
+    }
+
+    final req = requiredVehicleType.trim();
+    if (req.isEmpty) return true;
+
+    final driverVehicle = (driverData['vehicle_type'] ??
+            driverData['vehicleType'] ??
+            driverData['truck_type'] ??
+            driverData['truckType'] ??
+            '')
+        .toString();
+    return matchesVehicleType(driverVehicle, req);
+  }
+
+  /// Strictly verifies that a driver matches the required vehicle type AND is
+  /// genuinely online, available, has valid non-zero GPS coordinates, and a fresh presence.
+  static bool isDriverStrictlyOnlineAndLocated(
+    Map<String, dynamic> driverData,
+    String requiredVehicleType,
+  ) {
+    if (!isDriverVehicleMatch(driverData, requiredVehicleType)) {
+      return false;
+    }
+    if (!isDriverEligible(driverData, requiredVehicleType)) {
+      return false;
+    }
+    if (driverData['manual_offline'] == true) {
+      return false;
+    }
+    final avail = (driverData['availability_status'] ?? '')
+        .toString()
+        .toLowerCase()
+        .trim();
+    if (avail == 'offline' || avail == 'unavailable' || avail == 'busy') {
+      return false;
+    }
+
+    final lat = _parseCoord(
+      driverData['driver_latitude'] ??
+          driverData['latitude'] ??
+          driverData['lat'],
+    );
+    final lng = _parseCoord(
+      driverData['driver_longitude'] ??
+          driverData['longitude'] ??
+          driverData['lng'],
+    );
+    if (lat == null ||
+        lng == null ||
+        !lat.isFinite ||
+        !lng.isFinite ||
+        (lat == 0.0 && lng == 0.0)) {
+      return false;
+    }
+
+    final lastSeen = _parseDriverTimestamp(
+      driverData['last_seen'] ?? driverData['last_location_update'],
+    );
+    if (lastSeen != null) {
+      final ageSeconds = DateTime.now().difference(lastSeen).inSeconds.abs();
+      if (ageSeconds > 120 && avail != 'online') {
+        return false;
+      }
+      if (ageSeconds > 120) {
+        return false;
+      }
+    } else if (avail != 'online' && driverData['is_online'] != true) {
+      return false;
+    }
+
+    return true;
+  }
+
+  /// Inspects all drivers for a broker and returns counts of vehicle-matching
+  /// drivers and strictly online/located matching drivers.
+  static Future<Map<String, int>> inspectBrokerDrivers({
+    required FirebaseFirestore firestore,
+    required String brokerId,
+    required String requiredVehicleType,
+  }) async {
+    int matchingCount = 0;
+    int onlineMatchingCount = 0;
+
+    try {
+      final Map<String, Map<String, dynamic>> mergedDrivers = {};
+
+      final networkSnap = await firestore
+          .collection("Broker")
+          .doc(brokerId)
+          .collection("DriverNetwork")
+          .get();
+      for (final doc in networkSnap.docs) {
+        mergedDrivers[doc.id] = Map<String, dynamic>.from(doc.data());
+      }
+
+      final driversSnap = await firestore
+          .collection("Driver")
+          .where("broker_id", isEqualTo: brokerId)
+          .get();
+      for (final doc in driversSnap.docs) {
+        final data = doc.data();
+        if (mergedDrivers.containsKey(doc.id)) {
+          mergedDrivers[doc.id] = {...mergedDrivers[doc.id]!, ...data};
+        } else {
+          mergedDrivers[doc.id] = Map<String, dynamic>.from(data);
+        }
+      }
+
+      for (final driverData in mergedDrivers.values) {
+        final String linkedBroker =
+            (driverData['broker_id'] ?? driverData['brokerId'] ?? '').toString();
+        if (linkedBroker.isNotEmpty && linkedBroker != brokerId) {
+          continue;
+        }
+        if (isDriverVehicleMatch(driverData, requiredVehicleType)) {
+          matchingCount++;
+          if (isDriverStrictlyOnlineAndLocated(driverData, requiredVehicleType)) {
+            onlineMatchingCount++;
+          }
+        }
+      }
+    } catch (e, stack) {
+      AppLogger.error(
+          "GetBrokerCubit error inspecting broker drivers",
+          e,
+          stack,
+          "GetBrokerCubit");
+    }
+
+    return {
+      'matchingCount': matchingCount,
+      'onlineMatchingCount': onlineMatchingCount,
+    };
+  }
+
   /// Fetches and listens to brokers strictly filtered by:
-  /// 1. Broker account is active (not blocked/suspended) and ONLINE
-  /// 2. Broker has at least ONE active, available driver matching requiredVehicleType
+  /// 1. Broker account is active (not blocked/suspended)
+  /// 2. Broker has at least ONE driver matching requiredVehicleType
+  /// Separates brokers into Online Eligible Brokers and Offline Eligible Brokers.
   void listenToEligibleBrokers(String requiredVehicleType) {
     try {
       if (isClosed) return;
@@ -216,42 +379,58 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
             final targetVehicle =
                 _activeVehicleTypeFilter ?? requiredVehicleType;
 
-            // Resolve eligible brokers in parallel by verifying actual genuine drivers
-            final checkResults = await Future.wait(allBrokers.map((broker) async {
-              // CONDITION 1: Broker must be active (not blocked) and currently Online
-              if (!isBrokerOnline(broker)) {
-                return null;
+            final List<Map<String, dynamic>> onlineList = [];
+            final List<Map<String, dynamic>> offlineList = [];
+
+            await Future.wait(allBrokers.map((broker) async {
+              final st =
+                  (broker['status'] ?? 'active').toString().toLowerCase().trim();
+              if (st == 'blocked' || st == 'suspended' || st == 'deleted') {
+                return;
               }
 
               final String brokerId =
                   (broker['brokerId'] ?? broker['uid'] ?? broker['id'] ?? '')
                       .toString();
-              if (brokerId.isEmpty) return null;
+              if (brokerId.isEmpty) return;
 
-              // CONDITION 2: Verify at least one genuine active & available driver matches vehicle type
-              final bool hasVehicle = await brokerHasRequiredVehicle(
+              final counts = await inspectBrokerDrivers(
                 firestore: _firestore,
                 brokerId: brokerId,
                 requiredVehicleType: targetVehicle,
               );
 
-              if (hasVehicle) {
-                return {
-                  ...broker,
-                  'matched_vehicle_type': targetVehicle,
-                  'is_online': true,
-                };
-              }
+              final int matchingCount = counts['matchingCount'] ?? 0;
+              final int onlineMatchingCount = counts['onlineMatchingCount'] ?? 0;
+              if (matchingCount == 0) return;
 
-              return null;
+              final bool brokerIsOnline = isBrokerOnline(broker);
+              final bool isOnlineEligible =
+                  brokerIsOnline && onlineMatchingCount > 0;
+
+              final enrichedBroker = {
+                ...broker,
+                'matched_vehicle_type': targetVehicle,
+                'matchingDriverCount': matchingCount,
+                'onlineMatchingDriverCount': onlineMatchingCount,
+                'is_online': isOnlineEligible,
+              };
+
+              if (isOnlineEligible) {
+                onlineList.add(enrichedBroker);
+              } else {
+                offlineList.add(enrichedBroker);
+              }
             }));
 
             if (isClosed) return;
 
-            final eligibleBrokers =
-                checkResults.whereType<Map<String, dynamic>>().toList();
-            brokers = eligibleBrokers;
-            emit(GetBrokerLoadedState());
+            brokers = onlineList;
+            offlineBrokers = offlineList;
+            emit(GetBrokerLoadedState(
+              brokers: onlineList,
+              offlineBrokers: offlineList,
+            ));
           });
         },
         onError: (e, stack) {
@@ -292,8 +471,9 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
                 return st != 'blocked' && st != 'suspended';
               })
               .toList();
+          offlineBrokers = [];
 
-          emit(GetBrokerLoadedState());
+          emit(GetBrokerLoadedState(brokers: brokers, offlineBrokers: const []));
         },
         onError: (e) {
           if (!isClosed) emit(GetBrokerErrorState(e.toString()));
@@ -313,6 +493,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     _brokerSubscription?.cancel();
     _brokerSubscription = null;
     brokers.clear();
+    offlineBrokers.clear();
     selectedBroker.clear();
     _activeVehicleTypeFilter = null;
     if (!isClosed) emit(GetBrokerInitialState());

@@ -441,7 +441,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                   ),
 
                   Text(
-                    "All Eligible Online Brokers",
+                    "Eligible Brokers",
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 15,
@@ -476,9 +476,15 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                         );
                       }
 
-                      final brokers = context.read<GetBrokerCubit>().brokers;
+                      final cubit = context.read<GetBrokerCubit>();
+                      final onlineBrokers = state is GetBrokerLoadedState
+                          ? state.brokers
+                          : cubit.brokers;
+                      final offlineBrokers = state is GetBrokerLoadedState
+                          ? state.offlineBrokers
+                          : cubit.offlineBrokers;
 
-                      if (brokers.isEmpty) {
+                      if (onlineBrokers.isEmpty && offlineBrokers.isEmpty) {
                         return Container(
                           width: double.infinity,
                           margin: const EdgeInsets.symmetric(vertical: 20),
@@ -509,7 +515,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                   size: 32,
                                 ),
                               ),
-                              SizedBox(height: 16),
+                              const SizedBox(height: 16),
                               Text(
                                 "No suitable broker available for the selected vehicle type.",
                                 textAlign: TextAlign.center,
@@ -522,8 +528,8 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                               const SizedBox(height: 8),
                               Text(
                                 _effectiveVehicleType.isNotEmpty
-                                    ? "Currently, no broker has an available driver for '$_effectiveVehicleType'. Please try another vehicle type or check again later."
-                                    : "No active online brokers are available at this moment.",
+                                    ? "Currently, no broker has a driver for '$_effectiveVehicleType'. Please try another vehicle type or check again later."
+                                    : "No active brokers are available at this moment.",
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13,
@@ -536,41 +542,147 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                         );
                       }
 
-                      return ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: brokers.length,
-                        itemBuilder: (context, index) {
-                          final broker = brokers[index];
+                      Widget buildBrokerCard(
+                        Map<String, dynamic> broker, {
+                        required bool isOnlineSection,
+                      }) {
+                        final int onlineCount =
+                            (broker['onlineMatchingDriverCount'] as num?)?.toInt() ?? 0;
+                        final int totalCount =
+                            (broker['matchingDriverCount'] as num?)?.toInt() ?? 0;
+                        final String availabilityNote = isOnlineSection
+                            ? "Online • $onlineCount driver${onlineCount == 1 ? '' : 's'} ready"
+                            : "Offline • $totalCount matching driver${totalCount == 1 ? '' : 's'}";
 
-                          return Brokerdetailcontainer(
-                            name: broker["companyName"] ??
-                                broker["name"] ??
-                                broker["broker_name"] ??
-                                "Broker",
-                            location: broker["location"] ??
-                                broker["address"] ??
-                                broker["city"] ??
-                                "Location not specified",
-                            rating: broker["rating"]?.toString() ?? "0.0",
-                            reviews: broker["reviews"]?.toString() ??
-                                broker["total_reviews"]?.toString() ??
-                                "0",
-                            estTime: broker["estimatedTime"] ?? "15-30 mins",
-                            brokerUid:
-                                broker["uid"] ?? broker["brokerId"] ?? broker["id"],
-                            ontap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => BrokerDetailPage(
-                                    brokerData: broker,
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(left: 22, right: 22, bottom: 4),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      color: isOnlineSection
+                                          ? Colors.green
+                                          : Colors.grey,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    availabilityNote,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: isOnlineSection
+                                          ? Colors.green.shade700
+                                          : Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Brokerdetailcontainer(
+                              name: broker["companyName"] ??
+                                  broker["name"] ??
+                                  broker["broker_name"] ??
+                                  "Broker",
+                              location: broker["location"] ??
+                                  broker["address"] ??
+                                  broker["city"] ??
+                                  "Location not specified",
+                              rating: broker["rating"]?.toString() ?? "0.0",
+                              reviews: broker["reviews"]?.toString() ??
+                                  broker["total_reviews"]?.toString() ??
+                                  "0",
+                              estTime: broker["estimatedTime"] ?? "15-30 mins",
+                              brokerUid:
+                                  broker["uid"] ?? broker["brokerId"] ?? broker["id"],
+                              ontap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => BrokerDetailPage(
+                                      brokerData: broker,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        );
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.circle, color: Colors.green, size: 10),
+                              const SizedBox(width: 6),
+                              Text(
+                                "Online Eligible Brokers (${onlineBrokers.length})",
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          if (onlineBrokers.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: Text(
+                                "No eligible brokers are currently online with an active driver for this vehicle type.",
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                            )
+                          else
+                            ListView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: onlineBrokers.length,
+                              itemBuilder: (context, index) => buildBrokerCard(
+                                onlineBrokers[index],
+                                isOnlineSection: true,
+                              ),
+                            ),
+                          if (offlineBrokers.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Icon(Icons.circle, color: Colors.grey[500], size: 10),
+                                const SizedBox(width: 6),
+                                Text(
+                                  "Offline Eligible Brokers (${offlineBrokers.length})",
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              );
-                            },
-                          );
-                        },
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ListView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: offlineBrokers.length,
+                              itemBuilder: (context, index) => buildBrokerCard(
+                                offlineBrokers[index],
+                                isOnlineSection: false,
+                              ),
+                            ),
+                          ],
+                        ],
                       );
                     },
                   ),

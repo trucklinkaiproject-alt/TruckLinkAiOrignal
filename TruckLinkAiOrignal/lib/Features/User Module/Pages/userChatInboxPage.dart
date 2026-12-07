@@ -306,8 +306,10 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                           const SizedBox(width: 8),
                           _buildFilterPill("Drivers"),
                         ],
-                        const SizedBox(width: 8),
-                        _buildFilterPill("Shippers"),
+                        if (widget.isDriverMode) ...[
+                          const SizedBox(width: 8),
+                          _buildFilterPill("Shippers"),
+                        ],
                       ],
                     ),
                   ),
@@ -492,17 +494,26 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                               }
                             }
 
-                            // Apply Category Filter
-                            if (_selectedFilter == "Brokers" && role.toLowerCase() != "broker") {
+                            // In User/Shipper mode, never show conversations with other Shippers/Users
+                            final String roleLower = role.toLowerCase();
+                            if (!widget.isDriverMode &&
+                                (roleLower == "customer" ||
+                                    roleLower == "user" ||
+                                    roleLower == "shipper")) {
                               return const SizedBox.shrink();
                             }
-                            if (_selectedFilter == "Drivers" && role.toLowerCase() != "driver") {
+
+                            // Apply Category Filter
+                            if (_selectedFilter == "Brokers" && roleLower != "broker") {
+                              return const SizedBox.shrink();
+                            }
+                            if (_selectedFilter == "Drivers" && roleLower != "driver") {
                               return const SizedBox.shrink();
                             }
                             if (_selectedFilter == "Shippers" &&
-                                role.toLowerCase() != "customer" &&
-                                role.toLowerCase() != "user" &&
-                                role.toLowerCase() != "shipper") {
+                                roleLower != "customer" &&
+                                roleLower != "user" &&
+                                roleLower != "shipper") {
                               return const SizedBox.shrink();
                             }
 

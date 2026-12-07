@@ -9,6 +9,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Models/savedAddressModel.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
 
 class MapPickerScreen extends StatefulWidget {
   final LatLng? initialLocation;
@@ -869,6 +871,42 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
                     const SizedBox(height: 14),
 
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Appcolors.primaryBlue,
+                          side: BorderSide(
+                            color: Appcolors.primaryBlue.withValues(alpha: 0.45),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                        onPressed: () async {
+                          final navigator = Navigator.of(context);
+                          final picked = await navigator.push<SavedAddressModel>(
+                            MaterialPageRoute(
+                              builder: (_) => const SavedAddressesPage(
+                                isPickerMode: true,
+                                pickerTitle: 'Choose Saved Address',
+                              ),
+                            ),
+                          );
+                          if (picked != null && mounted) {
+                            navigator.pop(picked.toLocationModel());
+                          }
+                        },
+                        icon: const Icon(Icons.bookmark_outline_rounded, size: 18),
+                        label: const Text(
+                          "Choose Saved Address",
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
 
                     SizedBox(
                       width: double.infinity,
