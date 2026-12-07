@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverOfferDetailPage.dart';
@@ -226,10 +227,11 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
     return BlocBuilder<DriverOffersCubit, DriverOffersState>(
       builder: (context, state) {
         if (state is DriverOffersLoadingState) {
-          return const Center(
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: Appcolors.tertiaryGreen,
+          return OrderListSkeleton(
+            count: 5,
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: 4,
             ),
           );
         }

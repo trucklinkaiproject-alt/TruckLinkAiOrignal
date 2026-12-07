@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/brokerDetailpage.dart';
 
@@ -61,8 +62,8 @@ class _BrokerListPageState extends State<BrokerListPage> {
         child: StreamBuilder<QuerySnapshot>(
           stream: _brokersStream,
           builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator(color: Appcolors.primaryBlue));
+            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+              return const EntityListSkeleton(count: 5);
             }
 
             final docs = snapshot.data?.docs ?? [];

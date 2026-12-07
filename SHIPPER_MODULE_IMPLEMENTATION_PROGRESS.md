@@ -287,3 +287,20 @@
 | 2. Add top Search Bar & clickable User/Driver result tiles | `Completed` | Case-insensitive partial name match across `User` and `Driver` collections with role badge, phone, live status (`Online` / `Offline` / `Location Unavailable`), and timestamp |
 | 3. Tile click → focus map marker / "Location Not Available" state | `Completed` | Selected person tracked by actual Firebase UID; User marker rendered in purple when coordinates exist, or `Location Not Available` badge shown when absent; clearing search restores normal view |
 | 4. Build & Verification (`npm run build`) | `Completed` | `admin_panel` `npm run build` (`tsc -b && vite build`) passed in 1.79s; live UI E2E test with Firestore records (`NEEDS TESTING` on Vercel) |
+
+
+---
+
+## APP-WIDE SKELETON LOADING SYSTEM AND SHIPPER ORDER CARD SHADOW REFINEMENT
+
+**Updated:** 2026-12-07
+**Current Stage:** Stage 16 – Inspecting Loading States, Order Details, and Shipper Order Card Hover Shadow (`IN PROGRESS`)
+
+| Task | Status | Notes |
+| :--- | :--- | :--- |
+| 1. Create reusable Skeleton / Shimmer widgets (`appSkeleton.dart`) | `Completed` | Created `ShimmerBox`, `OrderCardSkeleton`, `OrderListSkeleton`, `OrderDetailSkeleton`, `EntityCardSkeleton`, `EntityListSkeleton`, and `NotificationListSkeleton` with Light & Dark Mode support |
+| 2. Shipper Module Skeletons (Home, Orders, Order Details, Brokers, Notifications) | `Completed` | Updated `shipperhomePage.dart`, `shipperorderpage.dart`, `shipperOrderDetailPage.dart`, `brokerListPage.dart`, and `shipperalertpage.dart` |
+| 3. Broker Module Skeletons (Home, Orders, Alerts) | `Completed` | Updated `brokerHomePage.dart`, `brokerOrderPage.dart`, and `brokerAlertPage.dart` |
+| 4. Driver Module Skeletons (My Orders, Offer Details, Find Broker) | `Completed` | Updated `driverOrdersPage.dart`, `driverOfferDetailPage.dart`, and `findBrokerPage.dart` |
+| 5. Shipper Homepage Order Card Hover Shadow Refinement | `Completed` | Moved margin outside `OrderContainer`, applied `BorderRadius.circular(14)` to `Material` + `InkWell` (`clipBehavior: Clip.antiAlias`), and refined hover shadow (`AnimatedContainer` with subtle blur & zero spread) |
+| 6. Run `flutter analyze` & `flutter test` | `Completed` | `flutter analyze` (`No issues found!`); `flutter test` (`36/36` passed including Light/Dark skeleton & `OrderContainer` widget tests); live device visual walkthrough (`NEEDS TESTING`) |

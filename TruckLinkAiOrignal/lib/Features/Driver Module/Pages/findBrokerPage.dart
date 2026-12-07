@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
@@ -558,9 +559,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
     required double horizontalPadding,
   }) {
     if (state is FindBrokerLoadingState) {
-      return const Center(
-        child: CircularProgressIndicator(color: Appcolors.secondaryPurple),
-      );
+      return const EntityListSkeleton(count: 5);
     }
 
     if (state is FindBrokerLoadedState) {

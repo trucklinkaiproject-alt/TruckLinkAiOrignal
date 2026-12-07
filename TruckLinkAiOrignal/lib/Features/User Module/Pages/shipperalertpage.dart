@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationNavigationService.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
@@ -201,7 +202,7 @@ class _ShipperAlertPageState extends State<ShipperAlertPage> {
           stream: _notificationStream ?? const Stream.empty(),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator(color: Appcolors.primaryBlue));
+              return const NotificationListSkeleton(count: 5);
             }
 
             final docs = snapshot.data?.docs ?? [];

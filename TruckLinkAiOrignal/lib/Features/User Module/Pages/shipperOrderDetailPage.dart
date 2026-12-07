@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/builtyPage.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/orderTrackingPage.dart';
@@ -129,6 +130,10 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                   .snapshots()
               : const Stream.empty(),
           builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) {
+              return const OrderDetailSkeleton();
+            }
             Map<String, dynamic> orderDetails = Map.from(widget.orderDetails);
             if (snapshot.hasData && snapshot.data != null && snapshot.data!.exists && snapshot.data!.data() != null) {
               orderDetails.addAll(snapshot.data!.data() as Map<String, dynamic>);

@@ -2,6 +2,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
@@ -418,8 +419,11 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                           );
                         }
                         return const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 40),
-                          child: Center(child: CircularProgressIndicator()),
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: OrderListSkeleton(
+                            count: 3,
+                            padding: EdgeInsets.zero,
+                          ),
                         );
                       },
                     ),

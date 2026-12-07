@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Core/Theme/orderStatusColors.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/ordercontainer.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerSupportPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverSupportPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Services/driverLocationService.dart';
@@ -89,6 +92,65 @@ void main() {
         expect(inTransit, isNot(accepted));
         expect(cancelled, isNot(pending));
       }
+    });
+  });
+
+  group('AppSkeleton & OrderContainer', () {
+    testWidgets('OrderListSkeleton and OrderDetailSkeleton render in Light and Dark themes', (tester) async {
+      for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    OrderListSkeleton(count: 2),
+                    EntityListSkeleton(count: 2),
+                    NotificationListSkeleton(count: 2),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byType(OrderCardSkeleton), findsNWidgets(2));
+        expect(find.byType(EntityCardSkeleton), findsNWidgets(2));
+      }
+    });
+
+    testWidgets('OrderDetailSkeleton renders cleanly in Dark Mode', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(body: OrderDetailSkeleton()),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(ShimmerBox), findsWidgets);
+    });
+
+    testWidgets('OrderContainer uses rounded Material/InkWell and renders order info', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: OrderContainer(
+              onTap: () {},
+              orderNumber: '84',
+              pickupLocation: 'Abbottabad',
+              dropLocation: 'Islamabad',
+              date: '07 Dec 2026',
+              status: 'Pending',
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Order #84'), findsOneWidget);
+      expect(find.text('Pending'), findsOneWidget);
+      final inkWell = tester.widget<InkWell>(find.byType(InkWell));
+      expect(inkWell.borderRadius, BorderRadius.circular(14));
     });
   });
 }

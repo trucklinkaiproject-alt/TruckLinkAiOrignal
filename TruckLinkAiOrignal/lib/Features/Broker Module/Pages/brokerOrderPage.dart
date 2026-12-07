@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/Pages/orderDetailPage.dart';
@@ -203,7 +204,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
   }
 
   Widget _buildLoadingState() {
-    return const Center(child: CircularProgressIndicator(strokeWidth: 2.5));
+    return const OrderListSkeleton(count: 5);
   }
 
   Widget _buildErrorState(String error) {
