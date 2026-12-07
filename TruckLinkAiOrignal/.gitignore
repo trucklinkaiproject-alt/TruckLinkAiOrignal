@@ -49,3 +49,6 @@ android/key.properties
 
 # Vercel
 .vercel
+
+.vercel
+.env*

@@ -49,8 +49,8 @@ class DriverLocationService {
   /// Arrival proximity threshold in meters (250m)
   static const double arrivalThresholdMeters = 250.0;
 
-  /// Real-time interval between Firebase GPS writes (5 minutes / 300 seconds)
-  static const Duration minFirebaseUpdateInterval = Duration(seconds: 300);
+  /// Real-time interval between Firebase GPS writes (5 seconds)
+  static const Duration minFirebaseUpdateInterval = Duration(seconds: 5);
 
   /// Resumes tracking on app startup if the driver has an active in_transit ride (Phase 2.9)
   Future<void> resumeIfActiveRide(String driverId) async {

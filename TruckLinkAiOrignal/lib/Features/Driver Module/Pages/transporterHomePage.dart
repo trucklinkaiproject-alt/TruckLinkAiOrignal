@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/driverThemeCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverOrdersPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverSettingsPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverTruckDetailsPage.dart';
@@ -42,6 +43,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
           .snapshots();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<DriverThemeCubit>().loadTheme(uid: currentDriverUid);
       context.read<DriverCubit>().fetchDriverData();
     });
   }
@@ -69,7 +71,9 @@ class _TransporterHomePageState extends State<TransporterHomePage>
   Widget build(BuildContext context) {
     final String currentDriverUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
-    return Scaffold(
+    return DriverThemeScope(
+      child: Builder(
+        builder: (context) => Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       floatingActionButton: StreamBuilder<QuerySnapshot>(
         stream: _chatStream ?? const Stream.empty(),
@@ -93,7 +97,9 @@ class _TransporterHomePageState extends State<TransporterHomePage>
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const UserChatInboxPage(),
+                  builder: (_) => const DriverThemeScope(
+                    child: UserChatInboxPage(isDriverMode: true),
+                  ),
                 ),
               );
             },
@@ -187,7 +193,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
         selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
         unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12),
         type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).bottomNavigationBarTheme.backgroundColor ?? Theme.of(context).cardColor,
         elevation: 8,
         items: const [
           BottomNavigationBarItem(
@@ -203,6 +209,8 @@ class _TransporterHomePageState extends State<TransporterHomePage>
             label: 'Settings',
           ),
         ],
+      ),
+    ),
       ),
     );
   }

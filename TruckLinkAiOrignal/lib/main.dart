@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/noscrollbehaviour.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/driverThemeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
@@ -75,6 +76,7 @@ void main() async {
         BlocProvider(create: (context) => DriverOffersCubit()),
         BlocProvider(create: (context) => BrokerRecommendationCubit()),
         BlocProvider(create: (context) => ThemeCubit()),
+        BlocProvider(create: (context) => DriverThemeCubit()),
       ],
       child: const TruckLinkApp(),
     ),

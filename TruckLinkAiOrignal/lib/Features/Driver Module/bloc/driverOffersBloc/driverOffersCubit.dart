@@ -16,6 +16,9 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   StreamSubscription<QuerySnapshot>? _offersSubscription;
+  StreamSubscription<QuerySnapshot>? _ordersSubscription;
+  List<Map<String, dynamic>> _receivedOffersCache = [];
+  List<Map<String, dynamic>> _assignedOrdersCache = [];
 
   List<Map<String, dynamic>> _currentOffers = [];
   List<Map<String, dynamic>> get currentOffers => _currentOffers;
@@ -36,11 +39,34 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
     return null;
   }
 
-  /// Subscribes to offers sent strictly to the current Driver in real-time.
+  /// Subscribes to offers sent strictly to the current Driver in real-time
+  /// from both Driver/{driverId}/ReceivedOffers and Orders (assigned_driver_id).
   void listenToOffers({required String driverId}) {
     try {
       if (isClosed) return;
       emit(DriverOffersLoadingState());
+
+      void emitMerged() {
+        if (isClosed) return;
+        final Map<String, Map<String, dynamic>> merged = {};
+        for (final order in _assignedOrdersCache) {
+          final key = (order['order_id'] ?? order['orderId'] ?? order['id'] ?? '').toString();
+          if (key.isNotEmpty) {
+            merged[key] = Map<String, dynamic>.from(order);
+          }
+        }
+        for (final offer in _receivedOffersCache) {
+          final key = (offer['order_id'] ?? offer['orderId'] ?? offer['id'] ?? '').toString();
+          if (key.isNotEmpty) {
+            merged[key] = {
+              ...(merged[key] ?? {}),
+              ...offer,
+            };
+          }
+        }
+        _currentOffers = merged.values.toList();
+        emit(DriverOffersLoadedState(_currentOffers));
+      }
 
       _offersSubscription?.cancel();
       _offersSubscription = _firestore
@@ -51,19 +77,38 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
           .snapshots()
           .listen(
         (snapshot) {
-          if (isClosed) return;
-
-          _currentOffers = snapshot.docs
+          _receivedOffersCache = snapshot.docs
               .map((doc) => {
                     'id': doc.id,
                     ...doc.data(),
                   })
               .toList();
-
-          emit(DriverOffersLoadedState(_currentOffers));
+          emitMerged();
         },
         onError: (error) {
           if (!isClosed) emit(DriverOffersErrorState(error.toString()));
+        },
+      );
+
+      _ordersSubscription?.cancel();
+      _ordersSubscription = _firestore
+          .collection("Orders")
+          .where("assigned_driver_id", isEqualTo: driverId)
+          .limit(50)
+          .snapshots()
+          .listen(
+        (snapshot) {
+          _assignedOrdersCache = snapshot.docs
+              .map((doc) => {
+                    'id': doc.id,
+                    'order_id': doc.id,
+                    ...doc.data(),
+                  })
+              .toList();
+          emitMerged();
+        },
+        onError: (error) {
+          AppLogger.warn("Orders fallback stream notice: $error", "DriverOffersCubit");
         },
       );
     } catch (e) {
@@ -719,11 +764,14 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
   void stopListening() {
     _offersSubscription?.cancel();
     _offersSubscription = null;
+    _ordersSubscription?.cancel();
+    _ordersSubscription = null;
   }
 
   @override
   Future<void> close() {
     _offersSubscription?.cancel();
+    _ordersSubscription?.cancel();
     return super.close();
   }
 }

@@ -56,6 +56,22 @@ const buildUserMarkerIcon = () => {
   });
 };
 
+const PRESENCE_STALE_MS = 120 * 1000; // 2-minute heartbeat threshold
+
+const isDriverGenuinelyOnline = (driver: DriverProfile, nowMs: number): boolean => {
+  const d: any = driver;
+  const statusStr = String(d.status || '').toLowerCase().trim();
+  const availStr = String(d.availabilityStatus || d.availability_status || '').toLowerCase().trim();
+  if (statusStr === 'blocked' || statusStr === 'suspended') return false;
+  if (d.manual_offline === true || availStr === 'offline') return false;
+  if (extractRealDriverCoords(driver) === null) return false;
+  const lastSeenMs = parseTimestampMs(
+    d.last_seen || d.lastLocationUpdate || d.last_location_update || d.updatedAt
+  );
+  if (!lastSeenMs) return false;
+  return nowMs - lastSeenMs <= PRESENCE_STALE_MS;
+};
+
 const parseTimestampMs = (ts: any): number | null => {
   if (!ts) return null;
   if (typeof ts.toMillis === 'function') return ts.toMillis();
@@ -118,8 +134,8 @@ export const Tracking: React.FC = () => {
   const [nowMs, setNowMs] = useState<number>(Date.now());
 
   const driversWithLiveGps = useMemo(
-    () => drivers.filter((d) => extractRealDriverCoords(d) !== null),
-    [drivers]
+    () => drivers.filter((d) => isDriverGenuinelyOnline(d, nowMs)),
+    [drivers, nowMs]
   );
 
   const selectedDriver = useMemo(
@@ -167,9 +183,7 @@ export const Tracking: React.FC = () => {
         const rawTs = d.lastLocationUpdate || d.last_location_update || d.updatedAt;
         const statusStr = !coords
           ? 'Location Unavailable'
-          : d.isAvailable
-          ? 'Online'
-          : d.availabilityStatus === 'on_ride'
+          : isDriverGenuinelyOnline(d, nowMs)
           ? 'Online'
           : 'Offline';
         return {
@@ -244,7 +258,10 @@ export const Tracking: React.FC = () => {
       if (!coords) return;
 
       activeIds.add(driver.id);
-      const rawStatus = (driver.availabilityStatus || driver.status || 'offline').toString();
+      const genuinelyOnline = isDriverGenuinelyOnline(driver, nowMs);
+      const rawStatus = !genuinelyOnline
+        ? 'offline'
+        : (driver.availabilityStatus || driver.status || 'online').toString();
       const isSelected = selectedDriverId === driver.id;
       const icon = buildMarkerIcon(rawStatus, isSelected);
       const addressLine = driver.currentAddress || driver.current_address || 'Address lookup pending';
@@ -261,7 +278,7 @@ export const Tracking: React.FC = () => {
           <p style="margin: 4px 0 0; font-size: 11px; color: #0f172a; font-weight: 500;">${addressLine}</p>
           <p style="margin: 2px 0 0; font-size: 10px; color: #64748b;">GPS: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</p>
           <div style="margin-top: 6px; padding-top: 4px; border-top: 1px solid #e2e8f0; font-size: 10px; font-weight: 600; color: #0369a1;">
-            Status: ${driver.isAvailable ? 'Online / Available' : rawStatus === 'on_ride' ? 'On Active Trip' : 'Offline'} • Updated: ${updatedLabel}
+            Status: ${genuinelyOnline ? (rawStatus === 'on_ride' ? 'On Active Trip' : 'Online / Available') : 'Offline'} • Updated: ${updatedLabel}
           </div>
         </div>
       `;
@@ -615,8 +632,8 @@ export const Tracking: React.FC = () => {
                           {d.vehicleType || 'Vehicle'} • {d.vehicleNumber || 'Reg Pending'}
                         </p>
                       </div>
-                      <Badge variant={d.isAvailable ? 'success' : 'neutral'} size="sm">
-                        {d.isAvailable ? 'Online' : d.availabilityStatus === 'on_ride' ? 'On Trip' : 'Offline'}
+                      <Badge variant={isDriverGenuinelyOnline(d, nowMs) ? 'success' : 'neutral'} size="sm">
+                        {isDriverGenuinelyOnline(d, nowMs) ? (d.availabilityStatus === 'on_ride' ? 'On Trip' : 'Online') : 'Offline'}
                       </Badge>
                     </div>
 

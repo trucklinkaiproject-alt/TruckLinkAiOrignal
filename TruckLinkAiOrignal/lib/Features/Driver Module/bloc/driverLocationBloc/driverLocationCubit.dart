@@ -13,7 +13,7 @@ import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocation
 class DriverLocationCubit extends Cubit<DriverLocationState> {
   DriverLocationCubit() : super(const DriverLocationState());
 
-  static const Duration updateInterval = Duration(seconds: 300);
+  static const Duration updateInterval = Duration(seconds: 5);
 
   FirebaseAuth get _auth => FirebaseAuth.instance;
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
@@ -71,7 +71,7 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
 
     _timer?.cancel();
     _activeUid = uid;
-    emit(state.copyWith(isTracking: true, statusMessage: 'Auto GPS · 5 min'));
+    emit(state.copyWith(isTracking: true, statusMessage: 'Auto GPS · 5s'));
 
     // Fetch once immediately if no coordinates are seeded yet
     if (state.latitude == null || state.longitude == null) {
@@ -93,6 +93,29 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
     _isOnline = false;
     _timer?.cancel();
     _timer = null;
+    try {
+      final uid = _auth.currentUser?.uid ?? _activeUid ?? '';
+      if (uid.isNotEmpty) {
+        final offlinePayload = {
+          'manual_offline': true,
+          'availability_status': 'offline',
+          'vehicle_available': false,
+          'last_seen': FieldValue.serverTimestamp(),
+          'updated_at': FieldValue.serverTimestamp(),
+        };
+        unawaited(_firestore.collection('Driver').doc(uid).set(offlinePayload, SetOptions(merge: true)));
+        final brokerId = _brokerId;
+        if (brokerId != null && brokerId.isNotEmpty) {
+          unawaited(_firestore
+              .collection('Broker')
+              .doc(brokerId)
+              .collection('DriverNetwork')
+              .doc(uid)
+              .set(offlinePayload, SetOptions(merge: true))
+              .catchError((_) {}));
+        }
+      }
+    } catch (_) {}
     if (!isClosed) {
       emit(state.copyWith(
         isTracking: false,
@@ -182,6 +205,10 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
         'driver_latitude': position.latitude,
         'driver_longitude': position.longitude,
         'last_location_update': FieldValue.serverTimestamp(),
+        'last_seen': FieldValue.serverTimestamp(),
+        'manual_offline': false,
+        'availability_status': 'online',
+        'vehicle_available': true,
         'updated_at': FieldValue.serverTimestamp(),
       };
 
@@ -210,7 +237,7 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
           longitude: position.longitude,
           lastUpdated: now,
           isUpdating: false,
-          statusMessage: 'Live GPS active · 5 min',
+          statusMessage: 'Live GPS active · 5s',
         ));
       }
 

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/driverThemeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Theme/orderStatusColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/ordercontainer.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerSupportPage.dart';
@@ -11,12 +14,12 @@ import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocation
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperSupportPage.dart';
 
 void main() {
-  group('Driver 300s GPS Interval & Isolated Cubit', () {
-    test('updateInterval and minFirebaseUpdateInterval are both 300 seconds (5 minutes)', () {
-      expect(DriverLocationCubit.updateInterval, const Duration(seconds: 300));
+  group('Driver 5s GPS Interval & Isolated Cubit', () {
+    test('updateInterval and minFirebaseUpdateInterval are both 5 seconds', () {
+      expect(DriverLocationCubit.updateInterval, const Duration(seconds: 5));
       expect(
         DriverLocationService.minFirebaseUpdateInterval,
-        const Duration(seconds: 300),
+        const Duration(seconds: 5),
       );
     });
 
@@ -38,7 +41,7 @@ void main() {
 
       cubit.startTracking(uid: 'driver_1', brokerId: 'broker_1', isOnline: true);
       expect(cubit.state.isTracking, isTrue);
-      expect(cubit.state.statusMessage, 'Auto GPS · 5 min');
+      expect(cubit.state.statusMessage, 'Auto GPS · 5s');
 
       // Calling startTracking again with the same uid must be a no-op (duplicate timer guard)
       cubit.startTracking(uid: 'driver_1', brokerId: 'broker_1', isOnline: true);
@@ -50,6 +53,25 @@ void main() {
       await cubit.stopTracking();
       expect(cubit.state.isTracking, isFalse);
       expect(cubit.state.latitude, isNull);
+    });
+
+    test('DriverThemeCubit isolates Driver theme from global ThemeCubit', () async {
+      SharedPreferences.setMockInitialValues({});
+      final globalCubit = ThemeCubit();
+      final driverCubit = DriverThemeCubit();
+      addTearDown(() async {
+        await globalCubit.close();
+        await driverCubit.close();
+      });
+
+      await globalCubit.loadTheme(uid: 'shipper_1');
+      await driverCubit.loadTheme(uid: 'driver_1');
+      expect(globalCubit.state, ThemeMode.light);
+      expect(driverCubit.state, ThemeMode.light);
+
+      await driverCubit.setDarkMode(true, uid: 'driver_1');
+      expect(driverCubit.state, ThemeMode.dark);
+      expect(globalCubit.state, ThemeMode.light); // Unchanged for other roles
     });
   });
 

@@ -10,7 +10,8 @@ import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/brokerchatpage.dart';
 
 class UserChatInboxPage extends StatefulWidget {
-  const UserChatInboxPage({super.key});
+  final bool isDriverMode;
+  const UserChatInboxPage({super.key, this.isDriverMode = false});
 
   @override
   State<UserChatInboxPage> createState() => _UserChatInboxPageState();
@@ -19,6 +20,9 @@ class UserChatInboxPage extends StatefulWidget {
 class _UserChatInboxPageState extends State<UserChatInboxPage> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  Color get _accentColor =>
+      widget.isDriverMode ? Appcolors.tertiaryGreen : Appcolors.primaryBlue;
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
@@ -224,7 +228,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: Appcolors.primaryBlue,
+                              color: _accentColor,
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
@@ -250,7 +254,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                   ),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
@@ -298,8 +302,10 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                         _buildFilterPill("All"),
                         const SizedBox(width: 8),
                         _buildFilterPill("Brokers"),
-                        const SizedBox(width: 8),
-                        _buildFilterPill("Drivers"),
+                        if (!widget.isDriverMode) ...[
+                          const SizedBox(width: 8),
+                          _buildFilterPill("Drivers"),
+                        ],
                         const SizedBox(width: 8),
                         _buildFilterPill("Shippers"),
                       ],
@@ -319,11 +325,11 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting &&
                           !snapshot.hasData) {
-                        return const Center(
+                        return Center(
                           child: CircularProgressIndicator(
                             strokeWidth: 2.5,
                             valueColor: AlwaysStoppedAnimation<Color>(
-                              Appcolors.primaryBlue,
+                              _accentColor,
                             ),
                           ),
                         );
@@ -590,16 +596,16 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? Appcolors.primaryBlue : Colors.white,
+          color: isSelected ? _accentColor : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? Appcolors.primaryBlue : Colors.grey.shade300,
+            color: isSelected ? _accentColor : Theme.of(context).dividerColor,
             width: 1,
           ),
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: Appcolors.primaryBlue.withValues(alpha: 0.25),
+                    color: _accentColor.withValues(alpha: 0.25),
                     blurRadius: 6,
                     offset: const Offset(0, 2),
                   )
@@ -611,7 +617,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? Colors.white : Colors.grey[700],
+            color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -633,7 +639,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
   }) {
     final bool hasUnread = unreadCount > 0;
     final bool isDriver = role.toLowerCase() == 'driver';
-    final Color roleColor = isDriver ? Appcolors.secondaryPurple : Appcolors.primaryBlue;
+    final Color roleColor = isDriver ? Appcolors.secondaryPurple : _accentColor;
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -668,18 +674,18 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: hasUnread ? Colors.white : Colors.white.withValues(alpha: 0.95),
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: hasUnread
-                ? Appcolors.primaryBlue.withValues(alpha: 0.35)
-                : Colors.grey.withValues(alpha: 0.12),
+                ? _accentColor.withValues(alpha: 0.35)
+                : Theme.of(context).dividerColor,
             width: hasUnread ? 1.4 : 1.0,
           ),
           boxShadow: [
             BoxShadow(
               color: hasUnread
-                  ? Appcolors.primaryBlue.withValues(alpha: 0.06)
+                  ? _accentColor.withValues(alpha: 0.06)
                   : Colors.black.withValues(alpha: 0.03),
               blurRadius: 10,
               offset: const Offset(0, 3),
@@ -805,7 +811,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
-                    color: hasUnread ? Appcolors.primaryBlue : Colors.grey[400],
+                    color: hasUnread ? _accentColor : Colors.grey[400],
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -813,7 +819,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: Appcolors.primaryBlue,
+                      color: _accentColor,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -850,10 +856,10 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
-                color: Appcolors.primaryBlue.withValues(alpha: 0.08),
+                color: _accentColor.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: Appcolors.primaryBlue, size: 34),
+              child: Icon(icon, color: _accentColor, size: 34),
             ),
             SizedBox(height: 18),
             Text(

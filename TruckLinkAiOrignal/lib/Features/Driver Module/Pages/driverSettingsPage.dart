@@ -5,6 +5,7 @@ import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/roleSelectionPage.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/myReviewsPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverPersonalInfoPage.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverSettingsPreferencesPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverSupportPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverTruckDetailsPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/findBrokerPage.dart';
@@ -270,6 +271,20 @@ class DriverSettingsPage extends StatelessWidget {
                               userRole: 'Driver',
                               userName: driver.name,
                             ),
+                          ),
+                        );
+                      },
+                    ),
+                    Divider(height: 1, color: Colors.grey.shade300),
+                    buildProfileOption(
+                      icon: Icons.settings_outlined,
+                      title: 'Settings',
+                      subtitle: 'Appearance & Theme (Light / Dark)',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const DriverSettingsPreferencesPage(),
                           ),
                         );
                       },

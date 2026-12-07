@@ -320,3 +320,20 @@
 | 3. `BrokerHomePage` (`New Requests` feed) | `Completed` | Added `BrokerIncomingReqSkeleton` / `BrokerIncomingReqListSkeleton` matching `BrokerIcomingReqContainer` (`borderRadius: 18`, 4 rows + two `height: 38` action buttons) |
 | 4. `BrokerListPage` | `Completed` | Added `BrokerListPageSkeleton` preserving Header (`42x42` back button + title) + `height: 48` Search bar + Broker cards for zero layout shift |
 | 5. Build & Test Verification | `Completed` | `flutter analyze` (`No issues found!`); `flutter test` (`36/36` passed); live device visual walkthrough (`NEEDS TESTING`) |
+
+
+---
+
+## DRIVER MODULE SETTINGS, ISOLATED DARK THEME, LIVE PRESENCE, LOCATION TRACKING, MESSAGES AND ORDERS
+
+**Updated:** 2026-12-07
+**Current Stage:** Stage 18 – Inspecting Driver Settings, Module-Scoped Theme, Presence/5s GPS, Messages, Orders & Admin Tracking (`IN PROGRESS`)
+
+| Part | Status | Notes |
+| :--- | :--- | :--- |
+| Part 1: Driver Settings & Module-Scoped Dark Theme | `Completed` | Added `DriverThemeCubit` + `DriverThemeScope` (persisted per Driver UID in `SharedPreferences`), `DriverSettingsPreferencesPage` (Light/Dark Theme), and Settings option in `DriverSettingsPage`; isolated from Shipper/Broker/Auth |
+| Part 2: Driver Online/Offline, Heartbeat, 5s Live Location & Background Permissions | `Completed` | Updated `DriverLocationCubit` & `DriverLocationService` to `5s` active interval with `last_seen` server timestamp heartbeat & `manual_offline` guard; verified `AndroidManifest.xml` permissions (`ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE_LOCATION`) |
+| Part 3: Admin Panel Live Tracking Accuracy (`Tracking.tsx`) | `Completed` | Added `isDriverGenuinelyOnline` requiring valid GPS + `manual_offline !== true` + fresh heartbeat (`<= 120s` stale threshold) |
+| Part 4: Driver Messages (Green Theme + `All`, `Brokers`, `Shippers` tabs) | `Completed` | Added `isDriverMode: true` to `UserChatInboxPage` switching accent to `Appcolors.tertiaryGreen`, hiding `Drivers` tab, and preserving `All`, `Brokers`, `Shippers` |
+| Part 5: Driver Orders Retrieval | `Completed` | Updated `DriverOffersCubit.listenToOffers` to merge `Driver/{driverId}/ReceivedOffers` and `Orders.where('assigned_driver_id', isEqualTo: driverId)` in real time |
+| Verification (`flutter analyze`, `flutter test`, `npm run build`) | `Completed` | `flutter analyze` (`No issues found!`), `flutter test` (`37/37` passed), `admin_panel` `npm run build` (`5.45s`); multi-role device tests (`NEEDS TESTING` on live mobile/web session) |
