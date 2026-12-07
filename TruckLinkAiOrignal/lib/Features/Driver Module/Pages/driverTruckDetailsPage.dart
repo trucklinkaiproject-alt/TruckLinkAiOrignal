@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
@@ -43,7 +44,27 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
   @override
   void initState() {
     super.initState();
+    _verifyEmailGate();
     _loadInitialData();
+  }
+
+  Future<void> _verifyEmailGate() async {
+    if (!widget.isFirstLogin) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      await user.reload();
+      final refreshed = FirebaseAuth.instance.currentUser;
+      if (refreshed != null && !refreshed.emailVerified && mounted) {
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const LogInPage()),
+          (_) => false,
+        );
+      }
+    } catch (_) {}
   }
 
   void _loadInitialData() {
@@ -168,7 +189,9 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<DriverCubit, DriverState>(
+    return PopScope(
+      canPop: !widget.isFirstLogin,
+      child: BlocListener<DriverCubit, DriverState>(
       listener: (context, state) {
         if (state is DriverLoadedState) {
           if (_cachedBrokerName == null) {
@@ -586,6 +609,7 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
           ),
         ),
       ),
+    ),
     );
   }
 }

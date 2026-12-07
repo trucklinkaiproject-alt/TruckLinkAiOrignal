@@ -153,6 +153,15 @@ class _TransporterHomePageState extends State<TransporterHomePage>
         listener: (context, state) {
           if (state is DriverLoadedState) {
             final driver = state.driver;
+            if (!driver.isTruckDetailsComplete) {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const DriverTruckDetailsPage(isFirstLogin: true),
+                ),
+              );
+              return;
+            }
             context.read<DriverLocationCubit>().seedFromDriver(
                   uid: driver.driverId,
                   brokerId: driver.brokerId,
@@ -162,14 +171,6 @@ class _TransporterHomePageState extends State<TransporterHomePage>
                   currentAddress: driver.currentAddress,
                   lastUpdated: driver.lastLocationUpdate,
                 );
-            if (!driver.isTruckDetailsComplete) {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const DriverTruckDetailsPage(isFirstLogin: true),
-                ),
-              );
-            }
           }
         },
         child: IndexedStack(

@@ -55,13 +55,19 @@ class DriverModel {
     this.availabilityStatus = 'offline',
   });
 
-  /// Business rule: Truck details are complete only when both vehicleNumber and vehicleType are present and non-empty.
-  bool get isTruckDetailsComplete =>
-      (truckDetailsCompleted || onboardingCompleted) ||
-      (vehicleNumber != null &&
-          vehicleNumber!.trim().isNotEmpty &&
-          vehicleType != null &&
-          vehicleType!.trim().isNotEmpty);
+  /// Business rule: Truck details are complete only when both vehicleNumber and
+  /// vehicleType are genuinely present and non-empty.
+  bool get isTruckDetailsComplete {
+    final vNum = (vehicleNumber ?? '').trim();
+    final vType = (vehicleType ?? '').trim();
+    final bool hasValidFields = vNum.isNotEmpty &&
+        vNum.toLowerCase() != 'null' &&
+        vNum.toLowerCase() != 'not added' &&
+        vType.isNotEmpty &&
+        vType.toLowerCase() != 'null' &&
+        vType.toLowerCase() != 'not added';
+    return hasValidFields;
+  }
 
   bool get isOnline => availabilityStatus == 'online';
   bool get isOnRide => availabilityStatus == 'on_ride';

@@ -1,22 +1,21 @@
-import { DriverProfile } from '../types/models';
+import { BrokerProfile, DriverProfile } from '../types/models';
 
 export interface EvaluatedDriverStatus {
   isEmailVerified: boolean;
-  verificationLabel: 'Verified' | 'Waiting for Verification';
-  accountStatusLabel: 'Pending Verification' | 'Active' | 'Blocked';
-  isNetworkActive: boolean;
-  networkLabel:
-    | 'Active'
-    | 'Pending Verification'
-    | 'Waiting for Broker Response'
-    | 'Rejected'
-    | 'Removed'
-    | 'Unassigned';
-  vehicleTypeLabel: string;
   isOnboarded: boolean;
-  vehicleOnboardingLabel: 'Completed' | 'Pending';
+  isPendingBrokerApproval: boolean;
+  isNetworkActive: boolean;
+  accountStatusLabel: 'Pending Verification' | 'Active' | 'Blocked';
+  onboardingLabel: 'Waiting for Onboarding' | 'Onboarding Completed';
+  verificationLabel:
+    | 'Driver Verification Pending'
+    | 'Driver Onboarding Pending'
+    | 'Pending from Broker'
+    | 'Verified';
+  vehicleTypeLabel: string;
+  vehicleNumberLabel: string;
+  presenceLabel: 'Online' | 'Offline';
   isOnline: boolean;
-  presenceLabel: 'Online' | 'Offline' | 'On Ride';
   isOnRide: boolean;
   isAvailable: boolean;
   assignmentLabel: 'Available' | 'Unavailable' | 'On Ride';
@@ -51,10 +50,34 @@ function hasValidGpsCoords(d: DriverProfile & Record<string, any>): boolean {
 }
 
 /**
- * Evaluates a Driver's Email Verification, Account Status, Broker Network
- * Membership, Vehicle Onboarding, Online/Offline Presence, and Assignment
- * Availability strictly from authoritative fields — never inventing
- * Verified, Active, Online, or Trailer defaults.
+ * Computes a Broker's own account/presence label for the Broker Network section.
+ * Strictly represents only Broker state (Online / Offline / Active), never Driver state.
+ */
+export function evaluateBrokerNetworkStatus(
+  broker?: BrokerProfile & Record<string, any>
+): { label: 'Online' | 'Offline' | 'Active'; variant: 'success' | 'neutral' | 'info' } {
+  if (!broker) {
+    return { label: 'Active', variant: 'info' };
+  }
+  const st = String(broker.status || '').toLowerCase().trim();
+  const avail = String(
+    broker.availability_status || broker.availabilityStatus || ''
+  ).toLowerCase().trim();
+  if (avail === 'offline' || st === 'offline') {
+    return { label: 'Offline', variant: 'neutral' };
+  }
+  if (avail === 'online' || broker.isOnline === true || broker.is_online === true) {
+    return { label: 'Online', variant: 'success' };
+  }
+  return { label: 'Active', variant: 'info' };
+}
+
+/**
+ * Centralized, independent evaluation of all Admin Panel Driver status categories:
+ * - Onboarding: Waiting for Onboarding / Onboarding Completed
+ * - Verification: Driver Verification Pending / Driver Onboarding Pending / Pending from Broker / Verified
+ * - Presence: Online / Offline ONLY
+ * - Account Status: Pending Verification / Active / Blocked
  */
 export function evaluateAdminDriverStatus(
   driver: DriverProfile & Record<string, any>,
@@ -66,7 +89,7 @@ export function evaluateAdminDriverStatus(
   const reqStr = String(driver.request_status || driver.requestStatus || '').toLowerCase().trim();
   const brokerId = String(driver.brokerId || driver.broker_id || '').trim();
 
-  // 1. Email Verification Status (NEVER convert missing field into Verified)
+  // 1. Email Verification Status (Firebase Auth authoritative; missing != Verified)
   let isEmailVerified = false;
   if (options?.authEmailVerified === true) {
     isEmailVerified = true;
@@ -87,22 +110,7 @@ export function evaluateAdminDriverStatus(
     isEmailVerified = true;
   }
 
-  const verificationLabel = isEmailVerified ? 'Verified' : 'Waiting for Verification';
-
-  // 2. Account Status
-  const isAccountBlocked =
-    accountStatus === 'blocked' ||
-    accountStatus === 'suspended' ||
-    accountStatus === 'deleted' ||
-    accountStatus === 'inactive';
-
-  const accountStatusLabel: EvaluatedDriverStatus['accountStatusLabel'] = isAccountBlocked
-    ? 'Blocked'
-    : !isEmailVerified
-      ? 'Pending Verification'
-      : 'Active';
-
-  // 3. Vehicle Details & Onboarding
+  // 2. Vehicle Details & Onboarding
   const rawVType = String(driver.vehicleType || driver.vehicle_type || '').trim();
   const rawVNum = String(driver.vehicleNumber || driver.vehicle_number || '').trim();
   const hasVehicleType =
@@ -113,65 +121,78 @@ export function evaluateAdminDriverStatus(
   const hasVehicleNumber =
     rawVNum.length > 0 &&
     rawVNum.toLowerCase() !== 'null' &&
+    rawVNum.toLowerCase() !== 'not added' &&
     rawVNum.toLowerCase() !== 'not specified';
 
-  const isOnboarded =
-    driver.truck_details_completed === true ||
-    driver.truckDetailsCompleted === true ||
-    driver.onboarding_completed === true ||
-    driver.onboardingCompleted === true ||
-    (hasVehicleType && hasVehicleNumber);
-
+  const isOnboarded = hasVehicleType && hasVehicleNumber;
   const vehicleTypeLabel = hasVehicleType ? rawVType : 'Not Added';
-  const vehicleOnboardingLabel: EvaluatedDriverStatus['vehicleOnboardingLabel'] = isOnboarded
-    ? 'Completed'
-    : 'Pending';
+  const vehicleNumberLabel = hasVehicleNumber ? rawVNum : 'Not Added';
+  const onboardingLabel: EvaluatedDriverStatus['onboardingLabel'] = isOnboarded
+    ? 'Onboarding Completed'
+    : 'Waiting for Onboarding';
 
-  // 4. Broker Network Membership Status
-  let networkLabel: EvaluatedDriverStatus['networkLabel'];
-  let isNetworkActive = false;
-  if (!isEmailVerified) {
-    networkLabel = 'Pending Verification';
-  } else if (netStr === 'rejected' || reqStr === 'rejected') {
-    networkLabel = 'Rejected';
-  } else if (netStr === 'removed') {
-    networkLabel = 'Removed';
-  } else if (
+  // 3. Broker Approval / Network Membership
+  const isPendingBrokerApproval =
     reqStr === 'pending' ||
     netStr === 'pending_broker_response' ||
-    netStr === 'pending'
-  ) {
-    networkLabel = 'Waiting for Broker Response';
-  } else if (!brokerId) {
-    networkLabel = 'Unassigned';
+    netStr === 'pending';
+  const isRejectedOrRemoved =
+    netStr === 'rejected' || reqStr === 'rejected' || netStr === 'removed';
+  const isNetworkActive =
+    isEmailVerified &&
+    Boolean(brokerId) &&
+    !isPendingBrokerApproval &&
+    !isRejectedOrRemoved;
+
+  // 4. Unified Verification Section Label
+  let verificationLabel: EvaluatedDriverStatus['verificationLabel'];
+  if (!isEmailVerified) {
+    verificationLabel = 'Driver Verification Pending';
+  } else if (!isOnboarded) {
+    verificationLabel = 'Driver Onboarding Pending';
+  } else if (isPendingBrokerApproval) {
+    verificationLabel = 'Pending from Broker';
   } else {
-    networkLabel = 'Active';
-    isNetworkActive = true;
+    verificationLabel = 'Verified';
   }
 
-  if (!isEmailVerified || isAccountBlocked) {
+  // 5. Account Status (Pending Verification | Active | Blocked)
+  const isAccountBlocked =
+    accountStatus === 'blocked' ||
+    accountStatus === 'suspended' ||
+    accountStatus === 'deleted' ||
+    accountStatus === 'inactive';
+
+  const accountStatusLabel: EvaluatedDriverStatus['accountStatusLabel'] = isAccountBlocked
+    ? 'Blocked'
+    : !isEmailVerified || !isOnboarded || isPendingBrokerApproval
+      ? 'Pending Verification'
+      : 'Active';
+
+  if (accountStatusLabel !== 'Active') {
     return {
       isEmailVerified,
-      verificationLabel,
-      accountStatusLabel,
-      isNetworkActive,
-      networkLabel,
-      vehicleTypeLabel,
       isOnboarded,
-      vehicleOnboardingLabel,
-      isOnline: false,
+      isPendingBrokerApproval,
+      isNetworkActive,
+      accountStatusLabel,
+      onboardingLabel,
+      verificationLabel,
+      vehicleTypeLabel,
+      vehicleNumberLabel,
       presenceLabel: 'Offline',
+      isOnline: false,
       isOnRide: false,
       isAvailable: false,
       assignmentLabel: 'Unavailable',
     };
   }
 
+  // 6. Presence (Online | Offline ONLY) and separate Ride/Assignment state
   const availStr = String(driver.availabilityStatus || driver.availability_status || '')
     .toLowerCase()
     .trim();
   const lastSeenMs = parseTimestampMs(driver.last_seen);
-  // Only inspect real location timestamps (never updated_at)
   const lastLocMs = parseTimestampMs(
     driver.last_location_update ?? driver.currentLocation?.updatedAt
   );
@@ -204,33 +225,35 @@ export function evaluateAdminDriverStatus(
         availStr === 'busy');
     return {
       isEmailVerified: true,
-      verificationLabel: 'Verified',
-      accountStatusLabel,
+      isOnboarded: true,
+      isPendingBrokerApproval: false,
       isNetworkActive,
-      networkLabel,
+      accountStatusLabel,
+      onboardingLabel,
+      verificationLabel,
       vehicleTypeLabel,
-      isOnboarded,
-      vehicleOnboardingLabel,
+      vehicleNumberLabel,
+      presenceLabel: isConnectedNow ? 'Online' : 'Offline',
       isOnline: isConnectedNow,
-      presenceLabel: 'On Ride',
       isOnRide: true,
       isAvailable: false,
       assignmentLabel: 'On Ride',
     };
   }
 
-  if (availStr !== 'online' || !hasLivePresence || !isOnboarded || !hasVehicleType) {
+  if (availStr !== 'online' || !hasLivePresence) {
     return {
       isEmailVerified: true,
-      verificationLabel: 'Verified',
-      accountStatusLabel,
+      isOnboarded: true,
+      isPendingBrokerApproval: false,
       isNetworkActive,
-      networkLabel,
+      accountStatusLabel,
+      onboardingLabel,
+      verificationLabel,
       vehicleTypeLabel,
-      isOnboarded,
-      vehicleOnboardingLabel,
-      isOnline: false,
+      vehicleNumberLabel,
       presenceLabel: 'Offline',
+      isOnline: false,
       isOnRide: false,
       isAvailable: false,
       assignmentLabel: 'Unavailable',
@@ -240,15 +263,16 @@ export function evaluateAdminDriverStatus(
   const isAvailable = (driver.vehicleAvailable ?? driver.vehicle_available) !== false;
   return {
     isEmailVerified: true,
-    verificationLabel: 'Verified',
-    accountStatusLabel,
+    isOnboarded: true,
+    isPendingBrokerApproval: false,
     isNetworkActive,
-    networkLabel,
+    accountStatusLabel,
+    onboardingLabel,
+    verificationLabel,
     vehicleTypeLabel,
-    isOnboarded,
-    vehicleOnboardingLabel,
-    isOnline: true,
+    vehicleNumberLabel,
     presenceLabel: 'Online',
+    isOnline: true,
     isOnRide: false,
     isAvailable,
     assignmentLabel: isAvailable ? 'Available' : 'Unavailable',

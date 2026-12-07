@@ -665,3 +665,75 @@
 - `TruckLinkAiOrignal` (`dart analyze`): `No issues found!`.
 - `TruckLinkAiOrignal` (`flutter test`): blocked by local disk space (`OS Error: There is not enough space on the disk, errno = 112` when copying `.dill` to `C:\Users\mrkam\AppData\Local\Temp`).
 - **Remaining / Needs Testing:** Free space on `C:` and run `flutter test`, deploy the updated `admin_panel` build if testing on Vercel, and perform live Firebase Tests A–E (note: any historical test Driver doc created before this fix with `'vehicle_type': 'Trailer'` and `truck_details_completed: false` in Firestore will need to be cleaned up or re-created via the fixed Add Driver flow).
+
+
+---
+
+## BROKER ADD DRIVER VEHICLE DEFAULT REMOVAL
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Removed the hidden `TextEditingController(text: "Trailer")` default in `_AddDriverSheetState` (`brokerDriverNetworkPage.dart`).
+- Newly created Broker-added Drivers initialize with `vehicle_type: null`, `vehicle_number: null`, `truck_details_completed: false`, `onboarding_completed: false`, `email_verified: false`, `availability_status: 'offline'`, `vehicle_available: false`, and `status: 'unverified'`.
+
+---
+
+## DRIVER FIRST LOGIN VEHICLE ONBOARDING
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on device)
+
+- Updated `DriverModel.isTruckDetailsComplete` (`driverModel.dart`) to require genuine non-empty `vehicleNumber` and `vehicleType` (ignoring `'null'` / `'Not Added'`).
+- Updated `DriverTruckDetailsPage` (`driverTruckDetailsPage.dart`) with `PopScope(canPop: !widget.isFirstLogin)` to block Android Back bypass during first-time onboarding and `_verifyEmailGate()` to ensure unverified Drivers cannot access onboarding.
+- Updated `TransporterHomePage` (`transporterHomePage.dart`) to check `driver.isTruckDetailsComplete` before seeding `DriverLocationCubit`, redirecting incomplete Drivers to `DriverTruckDetailsPage(isFirstLogin: true)` where no vehicle type is preselected.
+
+---
+
+## ADMIN PANEL DRIVER INFORMATION RESTRUCTURING
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Restructured `admin_panel/src/pages/Drivers.tsx` table columns and Driver Profile modal into independent sections without duplication:
+  - **Basic Information:** Name, Driver ID, Email
+  - **Onboarding:** `Waiting for Onboarding` | `Onboarding Completed` + actual Vehicle Type / Reg No. (`Not Added` when missing)
+  - **Broker Network:** **Only** Broker Name(s) and Broker Status (`Online` | `Offline` | `Active` via `evaluateBrokerNetworkStatus`) — removed all Driver verification/onboarding/vehicle/presence/account details from this section.
+
+---
+
+## ADMIN PANEL DRIVER VERIFICATION STATUS
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Centralized all Driver & Broker approval statuses in the dedicated **Verification** section (`evaluateAdminDriverStatus` in `admin_panel/src/utils/driverStatus.ts`):
+  - `Driver Verification Pending` (Firebase Auth email not verified)
+  - `Driver Onboarding Pending` (email verified, vehicle details incomplete)
+  - `Pending from Broker` (Driver requested to join Broker, awaiting Broker response)
+  - `Verified` (all required verification and approval steps completed)
+
+---
+
+## ADMIN PANEL ONLINE OFFLINE PRESENCE
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Removed `Unavailable` from the **Presence** section in `admin_panel/src/pages/Drivers.tsx` and `admin_panel/src/utils/driverStatus.ts`; Presence now displays strictly `Online` or `Offline` (with a separate `On Ride` trip badge when an active ride exists).
+- `Online` requires verified email, completed vehicle onboarding + vehicle details, active Broker approval, `manual_offline != true`, `availability_status == 'online'`, valid GPS coordinates, and fresh `last_seen`/`last_location_update` (`<= 120s`).
+
+---
+
+## ADMIN PANEL ACCOUNT STATUS CORRECTION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Simplified **Account Status** in `admin_panel/src/utils/driverStatus.ts` and `admin_panel/src/pages/Drivers.tsx` to `Pending Verification`, `Active`, or `Blocked`.
+- `Active` is shown only when email verification, required Broker approval, and vehicle onboarding are all completed and the account is not blocked.
+
+### Verification Results
+- `admin_panel` (`npm run build` / `tsc -b && vite build`): `✓ built in 2.37s` (0 errors).
+- `TruckLinkAiOrignal` (`dart analyze`): `No issues found!`.
+- `flutter test` remains blocked locally by low `C:` disk space (`errno = 112` on `AppData\Local\Temp`); live multi-account Firebase Tests 1–6 require interactive testing after deploying `admin_panel` / `trucklink-ai-web`.

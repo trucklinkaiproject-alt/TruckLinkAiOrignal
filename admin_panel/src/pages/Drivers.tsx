@@ -14,7 +14,10 @@ import {
   CanonicalVehicleType,
 } from '../services/adminApiService';
 import { BrokerProfile, DriverProfile } from '../types/models';
-import { evaluateAdminDriverStatus } from '../utils/driverStatus';
+import {
+  evaluateAdminDriverStatus,
+  evaluateBrokerNetworkStatus,
+} from '../utils/driverStatus';
 import { useAuth } from '../context/AuthContext';
 import {
   Truck,
@@ -116,6 +119,14 @@ export const Drivers: React.FC = () => {
       window.clearInterval(timer);
     };
   }, []);
+
+  const brokerMap = useMemo(() => {
+    const map = new Map<string, BrokerProfile>();
+    brokers.forEach((b) => {
+      map.set(b.id, b);
+    });
+    return map;
+  }, [brokers]);
 
   const brokerNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -365,20 +376,22 @@ export const Drivers: React.FC = () => {
     },
     {
       key: 'vehicleType',
-      header: 'Vehicle & Onboarding',
+      header: 'Onboarding',
       sortable: true,
       render: (d) => {
         const evalStatus = evaluateAdminDriverStatus(d);
         return (
           <div className="space-y-1">
-            <span className={`font-medium ${evalStatus.vehicleTypeLabel === 'Not Added' ? 'text-slate-400 italic' : 'text-white'}`}>
-              {evalStatus.vehicleTypeLabel}
-            </span>
-            <p className="text-xs font-mono text-cyan-400">{d.vehicleNumber || '—'}</p>
-            <div>
-              <Badge variant={evalStatus.isOnboarded ? 'success' : 'warning'} size="sm">
-                Onboarding: {evalStatus.vehicleOnboardingLabel}
-              </Badge>
+            <Badge variant={evalStatus.isOnboarded ? 'success' : 'warning'} size="sm">
+              {evalStatus.onboardingLabel}
+            </Badge>
+            <div className="text-xs">
+              <span className={evalStatus.vehicleTypeLabel === 'Not Added' ? 'text-slate-400 italic' : 'font-medium text-white'}>
+                {evalStatus.vehicleTypeLabel}
+              </span>
+              {evalStatus.vehicleNumberLabel !== 'Not Added' && (
+                <p className="text-[11px] font-mono text-cyan-400">{evalStatus.vehicleNumberLabel}</p>
+              )}
             </div>
           </div>
         );
@@ -386,29 +399,21 @@ export const Drivers: React.FC = () => {
     },
     {
       key: 'brokerName',
-      header: 'Broker & Network',
+      header: 'Broker Network',
       render: (d) => {
         const bId = d.brokerId || d.broker_id || '';
+        const brokerObj = bId ? brokerMap.get(bId) : undefined;
         const bName = (bId && brokerNameMap.get(bId)) || d.brokerName || d.broker_name;
-        const evalStatus = evaluateAdminDriverStatus(d);
-        const netVariant =
-          evalStatus.networkLabel === 'Active'
-            ? 'success'
-            : evalStatus.networkLabel === 'Rejected' || evalStatus.networkLabel === 'Removed'
-              ? 'danger'
-              : evalStatus.networkLabel === 'Unassigned'
-                ? 'neutral'
-                : 'warning';
+        if (!bId) {
+          return <span className="text-xs text-slate-500">Unassigned</span>;
+        }
+        const brokerNet = evaluateBrokerNetworkStatus(brokerObj);
         return (
           <div className="text-xs space-y-1">
-            {bId ? (
-              <p className="text-purple-300 font-semibold">{bName || 'Assigned Broker'}</p>
-            ) : (
-              <span className="text-slate-500">Unassigned</span>
-            )}
+            <p className="text-purple-300 font-semibold">{bName || 'Assigned Broker'}</p>
             <div>
-              <Badge variant={netVariant} size="sm">
-                {evalStatus.networkLabel}
+              <Badge variant={brokerNet.variant} size="sm">
+                {brokerNet.label}
               </Badge>
             </div>
           </div>
@@ -420,8 +425,10 @@ export const Drivers: React.FC = () => {
       header: 'Verification',
       render: (d) => {
         const evalStatus = evaluateAdminDriverStatus(d);
+        const variant =
+          evalStatus.verificationLabel === 'Verified' ? 'success' : 'warning';
         return (
-          <Badge variant={evalStatus.isEmailVerified ? 'success' : 'warning'}>
+          <Badge variant={variant}>
             {evalStatus.verificationLabel}
           </Badge>
         );
@@ -429,25 +436,21 @@ export const Drivers: React.FC = () => {
     },
     {
       key: 'isAvailable',
-      header: 'Presence & Assignment',
+      header: 'Presence',
       sortable: true,
       render: (d) => {
         void presenceTick;
         const evalStatus = evaluateAdminDriverStatus(d);
-        const assignmentVariant =
-          evalStatus.assignmentLabel === 'On Ride'
-            ? 'warning'
-            : evalStatus.assignmentLabel === 'Available'
-              ? 'info'
-              : 'neutral';
         return (
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant={evalStatus.isOnline ? 'success' : 'neutral'} size="sm">
               {evalStatus.presenceLabel}
             </Badge>
-            <Badge variant={assignmentVariant} size="sm">
-              {evalStatus.assignmentLabel}
-            </Badge>
+            {evalStatus.isOnRide && (
+              <Badge variant="warning" size="sm">
+                On Ride
+              </Badge>
+            )}
           </div>
         );
       },
@@ -1082,23 +1085,12 @@ export const Drivers: React.FC = () => {
           const evalStatus = evaluateAdminDriverStatus(selectedDriver, {
             authEmailVerified: inspectedAuthStatus?.emailVerified,
           });
-          const assignmentVariant =
-            evalStatus.assignmentLabel === 'On Ride'
-              ? 'warning'
-              : evalStatus.assignmentLabel === 'Available'
-                ? 'info'
-                : 'neutral';
-          const netVariant =
-            evalStatus.networkLabel === 'Active'
-              ? 'success'
-              : evalStatus.networkLabel === 'Rejected' || evalStatus.networkLabel === 'Removed'
-                ? 'danger'
-                : evalStatus.networkLabel === 'Unassigned'
-                  ? 'neutral'
-                  : 'warning';
+          const brokerObj = selectedBrokerId ? brokerMap.get(selectedBrokerId) : undefined;
+          const brokerNet = evaluateBrokerNetworkStatus(brokerObj);
 
           return (
           <div className="space-y-6">
+            {/* A. Basic Information */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
               <div className="flex items-center gap-4">
                 <div className="w-16 h-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center font-bold text-2xl text-cyan-400 shrink-0">
@@ -1123,21 +1115,12 @@ export const Drivers: React.FC = () => {
                     >
                       Account: {evalStatus.accountStatusLabel}
                     </Badge>
-                    <Badge variant={evalStatus.isEmailVerified ? 'success' : 'warning'}>
-                      {evalStatus.verificationLabel}
-                    </Badge>
-                    <Badge variant={netVariant}>
-                      Network: {evalStatus.networkLabel}
-                    </Badge>
-                    <Badge variant={evalStatus.isOnline ? 'success' : evalStatus.isOnRide ? 'warning' : 'neutral'}>
+                    <Badge variant={evalStatus.isOnline ? 'success' : 'neutral'}>
                       Presence: {evalStatus.presenceLabel}
                     </Badge>
-                    <Badge variant={assignmentVariant}>
-                      Availability: {evalStatus.assignmentLabel}
-                    </Badge>
-                    <Badge variant={evalStatus.isOnboarded ? 'success' : 'warning'}>
-                      Onboarding: {evalStatus.vehicleOnboardingLabel}
-                    </Badge>
+                    {evalStatus.isOnRide && (
+                      <Badge variant="warning">On Ride</Badge>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1158,25 +1141,55 @@ export const Drivers: React.FC = () => {
                 <p className="text-slate-200 font-medium">{selectedDriver.phone || '—'}</p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
-                <span className="text-slate-500 font-semibold uppercase flex items-center gap-1.5 mb-1">
-                  <Car className="w-3.5 h-3.5 text-slate-400" /> Vehicle Type & Reg
+              {/* B. Onboarding Section */}
+              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
+                <span className="text-slate-500 font-semibold uppercase flex items-center gap-1.5">
+                  <Car className="w-3.5 h-3.5 text-slate-400" /> Onboarding & Vehicle
                 </span>
-                <p className="text-slate-200 font-medium">
-                  {evalStatus.vehicleTypeLabel} ({selectedDriver.vehicleNumber || 'No Plate'})
-                </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Onboarding: {evalStatus.vehicleOnboardingLabel}
+                <div>
+                  <Badge variant={evalStatus.isOnboarded ? 'success' : 'warning'} size="sm">
+                    {evalStatus.onboardingLabel}
+                  </Badge>
+                </div>
+                <p className="text-slate-200 font-medium pt-0.5">
+                  Type: {evalStatus.vehicleTypeLabel} • Reg: {evalStatus.vehicleNumberLabel}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
-                <span className="text-slate-500 font-semibold uppercase flex items-center gap-1.5 mb-1">
-                  <Building className="w-3.5 h-3.5 text-slate-400" /> Assigned Broker
+              {/* C. Broker Network Section (Broker info ONLY) */}
+              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
+                <span className="text-slate-500 font-semibold uppercase flex items-center gap-1.5">
+                  <Building className="w-3.5 h-3.5 text-slate-400" /> Broker Network
                 </span>
-                <p className="text-purple-300 font-medium">
-                  {selectedBrokerId ? `${selectedBrokerName || 'Broker'} (${selectedBrokerId.substring(0, 10)}...)` : 'Independent / Unassigned'}
-                </p>
+                {selectedBrokerId ? (
+                  <>
+                    <p className="text-purple-300 font-medium">
+                      {selectedBrokerName || 'Broker'}
+                    </p>
+                    <div>
+                      <Badge variant={brokerNet.variant} size="sm">
+                        {brokerNet.label}
+                      </Badge>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-slate-400">Unassigned</p>
+                )}
+              </div>
+
+              {/* D. Verification Section (All Driver & Broker approval details) */}
+              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 sm:col-span-2 space-y-1">
+                <span className="text-slate-500 font-semibold uppercase flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-400" /> Verification & Approvals
+                </span>
+                <div>
+                  <Badge
+                    variant={evalStatus.verificationLabel === 'Verified' ? 'success' : 'warning'}
+                    size="sm"
+                  >
+                    {evalStatus.verificationLabel}
+                  </Badge>
+                </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
