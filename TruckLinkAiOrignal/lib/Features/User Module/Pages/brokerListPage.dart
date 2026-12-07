@@ -63,7 +63,7 @@ class _BrokerListPageState extends State<BrokerListPage> {
           stream: _brokersStream,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-              return const EntityListSkeleton(count: 5);
+              return const BrokerListPageSkeleton();
             }
 
             final docs = snapshot.data?.docs ?? [];

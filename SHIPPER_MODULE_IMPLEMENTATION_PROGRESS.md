@@ -304,3 +304,19 @@
 | 4. Driver Module Skeletons (My Orders, Offer Details, Find Broker) | `Completed` | Updated `driverOrdersPage.dart`, `driverOfferDetailPage.dart`, and `findBrokerPage.dart` |
 | 5. Shipper Homepage Order Card Hover Shadow Refinement | `Completed` | Moved margin outside `OrderContainer`, applied `BorderRadius.circular(14)` to `Material` + `InkWell` (`clipBehavior: Clip.antiAlias`), and refined hover shadow (`AnimatedContainer` with subtle blur & zero spread) |
 | 6. Run `flutter analyze` & `flutter test` | `Completed` | `flutter analyze` (`No issues found!`); `flutter test` (`36/36` passed including Light/Dark skeleton & `OrderContainer` widget tests); live device visual walkthrough (`NEEDS TESTING`) |
+
+
+---
+
+## PIXEL-ACCURATE SKELETON LAYOUT AND ZERO LAYOUT SHIFT REFINEMENT
+
+**Updated:** 2026-12-07
+**Current Stage:** Stage 17 – Auditing Exact Loaded UI Layouts & Rebuilding Matching Skeletons (`IN PROGRESS`)
+
+| Screen / Component | Status | Audit Findings & Structural Fixes |
+| :--- | :--- | :--- |
+| 1. `ShipperOrderDetailPage` (`_profilesFuture` & outer `OrderDetailSkeleton`) | `Completed` | Replaced generic `EntityListSkeleton(count: 2)` with exact `ShipperOrderProfilesSkeleton` (Broker card `48x48` circle avatar, rating, Broker ID, `height: 44` Chat button + Customer `_InfoCard`) |
+| 2. `OrderDetailsPage` (Broker) & `DriverOfferDetailPage` | `Completed` | Added `BrokerInfoCardSkeleton` (`borderRadius: 18`, `36x36` icon box + label/value rows) for Customer Info and Driver Info `FutureBuilder`s |
+| 3. `BrokerHomePage` (`New Requests` feed) | `Completed` | Added `BrokerIncomingReqSkeleton` / `BrokerIncomingReqListSkeleton` matching `BrokerIcomingReqContainer` (`borderRadius: 18`, 4 rows + two `height: 38` action buttons) |
+| 4. `BrokerListPage` | `Completed` | Added `BrokerListPageSkeleton` preserving Header (`42x42` back button + title) + `height: 48` Search bar + Broker cards for zero layout shift |
+| 5. Build & Test Verification | `Completed` | `flutter analyze` (`No issues found!`); `flutter test` (`36/36` passed); live device visual walkthrough (`NEEDS TESTING`) |

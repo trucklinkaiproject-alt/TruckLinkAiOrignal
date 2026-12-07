@@ -525,10 +525,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                               !snapshot.hasData)
                             const Padding(
                               padding: EdgeInsets.symmetric(vertical: 8),
-                              child: OrderListSkeleton(
-                                count: 3,
-                                padding: EdgeInsets.zero,
-                              ),
+                              child: BrokerIncomingReqListSkeleton(count: 3),
                             )
                           else if (pendingList.isEmpty)
                             Container(

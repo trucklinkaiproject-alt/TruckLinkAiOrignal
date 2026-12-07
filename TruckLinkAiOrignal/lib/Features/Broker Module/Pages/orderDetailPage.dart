@@ -189,7 +189,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting &&
                           !snapshot.hasData) {
-                        return const EntityCardSkeleton();
+                        return const BrokerInfoCardSkeleton();
                       }
                       String customerName = "Loading...";
                       String phone = "Loading...";
@@ -1538,7 +1538,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
-          return const EntityCardSkeleton();
+          return const BrokerInfoCardSkeleton();
         }
         String driverName = fallbackName;
         String phone = fallbackPhone;

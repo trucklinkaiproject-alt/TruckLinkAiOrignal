@@ -352,10 +352,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                           if (profileSnapshot.connectionState ==
                                   ConnectionState.waiting &&
                               !profileSnapshot.hasData) {
-                            return const EntityListSkeleton(
-                              count: 2,
-                              padding: EdgeInsets.zero,
-                            );
+                            return const ShipperOrderProfilesSkeleton();
                           }
                           final p = profileSnapshot.data ?? {};
                           final String brokerRealName = p['brokerName'] ?? 'Broker';
