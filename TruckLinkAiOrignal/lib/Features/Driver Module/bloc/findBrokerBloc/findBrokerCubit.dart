@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Models/driverModel.dart';
@@ -12,35 +13,91 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
   List<Map<String, dynamic>> _allBrokers = [];
   Set<String> _requestedBrokerIds = {};
   String _currentQuery = '';
+  bool _isFetching = false;
 
-  /// Fetches available brokers from existing "Broker" collection and checks for pending join requests.
-  /// Optimized (Phase 2.12): uses a single collectionGroup('DriverRequests') query instead of N individual doc reads.
+  /// Fetches eligible brokers from "Broker" collection and resolves pending join requests
+  /// with strict timeouts and bounded error handling so the UI never hangs on a loading skeleton.
   Future<void> fetchBrokers({required String driverId}) async {
+    if (_isFetching) return;
+    _isFetching = true;
     try {
       if (isClosed) return;
       emit(FindBrokerLoadingState());
 
-      // Fetch all brokers from the existing Broker collection
-      final QuerySnapshot snapshot = await _firestore.collection("Broker").get();
+      final String effectiveDriverId = driverId.trim().isNotEmpty
+          ? driverId.trim()
+          : (FirebaseAuth.instance.currentUser?.uid ?? '');
 
-      _allBrokers = snapshot.docs
-          .map((doc) => {
-                "id": doc.id,
-                ...doc.data() as Map<String, dynamic>,
-              })
-          .toList();
+      if (effectiveDriverId.isEmpty) {
+        emit(FindBrokerErrorState("Unable to identify your driver session. Please try again."));
+        return;
+      }
 
-      // Check which brokers have pending requests using single collectionGroup query
+      // 1. Fetch brokers from the existing "Broker" collection with timeout
+      final QuerySnapshot snapshot = await _firestore
+          .collection("Broker")
+          .get()
+          .timeout(const Duration(seconds: 15));
+
+      final Set<String> seenIds = {};
+      final List<Map<String, dynamic>> eligibleBrokers = [];
+
+      for (final doc in snapshot.docs) {
+        if (seenIds.contains(doc.id)) continue;
+        final data = doc.data() as Map<String, dynamic>? ?? {};
+
+        // Exclude current driver from appearing as a broker
+        if (doc.id == effectiveDriverId || data['uid']?.toString() == effectiveDriverId) {
+          continue;
+        }
+
+        // Preserve existing eligibility: exclude blocked/suspended/unverified accounts
+        final status = (data['status'] ?? '').toString().trim().toLowerCase();
+        if (status == 'blocked' || status == 'suspended') continue;
+        if (data['email_verified'] == false &&
+            (status == 'unverified' || status == 'waiting_for_email_verification')) {
+          continue;
+        }
+
+        seenIds.add(doc.id);
+        eligibleBrokers.add({
+          "id": doc.id,
+          ...data,
+        });
+      }
+
+      _allBrokers = eligibleBrokers;
       _requestedBrokerIds = {};
+
+      // 2. Resolve pending join requests safely without blocking forever
+      try {
+        final driverDoc = await _firestore
+            .collection('Driver')
+            .doc(effectiveDriverId)
+            .get()
+            .timeout(const Duration(seconds: 6));
+        final dData = driverDoc.data();
+        if (dData != null) {
+          final reqStatus = (dData['request_status'] ?? '').toString().trim().toLowerCase();
+          final activeBrokerId = (dData['active_request_broker_id'] ?? '').toString().trim();
+          if ((reqStatus == 'pending' || reqStatus == 'requested') && activeBrokerId.isNotEmpty) {
+            _requestedBrokerIds.add(activeBrokerId);
+          }
+        }
+      } catch (e) {
+        AppLogger.warn("FindBrokerCubit driver doc check warning: $e", "FindBrokerCubit");
+      }
+
       try {
         final requestsSnap = await _firestore
             .collectionGroup('DriverRequests')
-            .where('driver_id', isEqualTo: driverId)
-            .get();
+            .where('driver_id', isEqualTo: effectiveDriverId)
+            .get()
+            .timeout(const Duration(seconds: 6));
 
         for (final doc in requestsSnap.docs) {
           final data = doc.data();
-          final status = (data['status'] ?? '').toString();
+          final status = (data['status'] ?? '').toString().trim().toLowerCase();
           if (status == 'pending' || status == 'requested') {
             final bId = (data['broker_id'] ?? data['brokerId'] ?? doc.reference.parent.parent?.id)?.toString();
             if (bId != null && bId.isNotEmpty) {
@@ -49,36 +106,49 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
           }
         }
       } catch (err) {
-        AppLogger.warn("FindBrokerCubit collectionGroup failed, using fallback: $err", "FindBrokerCubit");
-        // Safe fallback in case composite index is still propagating
-        for (var broker in _allBrokers) {
-          final String brokerId = broker["id"] as String;
-          try {
-            final requestDoc = await _firestore
-                .collection("Broker")
-                .doc(brokerId)
-                .collection("DriverRequests")
-                .doc(driverId)
-                .get();
+        AppLogger.warn("FindBrokerCubit collectionGroup failed, using bounded parallel fallback: $err", "FindBrokerCubit");
+        try {
+          await Future.wait(
+            _allBrokers.map((broker) async {
+              final String brokerId = broker["id"] as String;
+              try {
+                final requestDoc = await _firestore
+                    .collection("Broker")
+                    .doc(brokerId)
+                    .collection("DriverRequests")
+                    .doc(effectiveDriverId)
+                    .get()
+                    .timeout(const Duration(seconds: 5));
 
-            if (requestDoc.exists) {
-              final data = requestDoc.data();
-              if (data != null && (data['status'] == 'pending' || data['status'] == 'requested')) {
-                _requestedBrokerIds.add(brokerId);
-              }
-            }
-          } catch (e) {
-            AppLogger.error("FindBrokerCubit fallback error for $brokerId", e, null, "FindBrokerCubit");
-          }
-        }
+                if (requestDoc.exists) {
+                  final data = requestDoc.data();
+                  final st = (data?['status'] ?? '').toString().trim().toLowerCase();
+                  if (st == 'pending' || st == 'requested') {
+                    _requestedBrokerIds.add(brokerId);
+                  }
+                }
+              } catch (_) {}
+            }),
+          ).timeout(const Duration(seconds: 8));
+        } catch (_) {}
       }
 
       _applyFilter();
+    } on FirebaseException catch (e, stack) {
+      AppLogger.error("Firestore error loading brokers", e, stack, "FindBrokerCubit");
+      if (!isClosed) {
+        final msg = e.code == 'permission-denied'
+            ? "Permission denied while loading brokers. Please verify your account and try again."
+            : (e.message ?? "Failed to load brokers.");
+        emit(FindBrokerErrorState(msg));
+      }
     } catch (e, stack) {
       AppLogger.error("Failed to load brokers", e, stack, "FindBrokerCubit");
       if (!isClosed) {
-        emit(FindBrokerErrorState("Failed to load brokers: ${e.toString()}"));
+        emit(FindBrokerErrorState("Unable to load brokers right now. Please check your connection and retry."));
       }
+    } finally {
+      _isFetching = false;
     }
   }
 
@@ -119,6 +189,7 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
       emit(FindBrokerErrorState(
         "Please complete your truck details before joining a Broker.",
       ));
+      if (_allBrokers.isNotEmpty) _applyFilter();
       return;
     }
 
@@ -127,12 +198,14 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
       emit(FindBrokerErrorState(
         "You are already connected to a Broker network. You cannot request another Broker.",
       ));
+      if (_allBrokers.isNotEmpty) _applyFilter();
       return;
     }
 
     // RULE 2: Validate Broker ID
     if (brokerId.isEmpty) {
       emit(FindBrokerErrorState("Invalid Broker ID."));
+      if (_allBrokers.isNotEmpty) _applyFilter();
       return;
     }
 
@@ -140,12 +213,14 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
       final brokerDoc = await _firestore.collection("Broker").doc(brokerId).get();
       if (!brokerDoc.exists) {
         emit(FindBrokerErrorState("Broker does not exist or has an invalid ID."));
+        if (_allBrokers.isNotEmpty) _applyFilter();
         return;
       }
 
       // RULE 3: Driver cannot select himself as a Broker
       if (brokerId == driver.uid || brokerId == driver.driverId) {
         emit(FindBrokerErrorState("You cannot select yourself as a Broker."));
+        if (_allBrokers.isNotEmpty) _applyFilter();
         return;
       }
 
@@ -155,6 +230,7 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
         emit(FindBrokerErrorState(
           "You already have a pending join request sent to $pendingName. You cannot send another request while a request is pending.",
         ));
+        if (_allBrokers.isNotEmpty) _applyFilter();
         return;
       }
 
@@ -207,6 +283,7 @@ class FindBrokerCubit extends Cubit<FindBrokerState> {
       _applyFilter();
     } catch (e) {
       emit(FindBrokerErrorState("Failed to send join request: ${e.toString()}"));
+      if (_allBrokers.isNotEmpty) _applyFilter();
     }
   }
 }

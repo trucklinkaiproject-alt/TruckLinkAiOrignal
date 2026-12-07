@@ -59,7 +59,9 @@ class _SignUpPageState extends State<SignUpPage> {
             context,
             MaterialPageRoute(
               builder: (context) => VerifyEmailPage(
-                email: emailController.text,
+                email: state.email.isNotEmpty
+                    ? state.email
+                    : emailController.text.trim(),
               ),
             ),
           );

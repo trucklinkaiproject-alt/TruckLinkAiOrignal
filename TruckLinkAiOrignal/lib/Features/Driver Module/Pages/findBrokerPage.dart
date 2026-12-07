@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -24,13 +25,21 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final driverState = context.read<DriverCubit>().state;
-      String driverId = '';
-      if (driverState is DriverLoadedState) {
-        driverId = driverState.driver.uid;
-      }
-      context.read<FindBrokerCubit>().fetchBrokers(driverId: driverId);
+      _loadBrokers();
     });
+  }
+
+  void _loadBrokers() {
+    if (!mounted) return;
+    final driverState = context.read<DriverCubit>().state;
+    String driverId = '';
+    if (driverState is DriverLoadedState) {
+      driverId = driverState.driver.uid;
+    }
+    if (driverId.isEmpty) {
+      driverId = FirebaseAuth.instance.currentUser?.uid ?? '';
+    }
+    context.read<FindBrokerCubit>().fetchBrokers(driverId: driverId);
   }
 
   @override
@@ -508,7 +517,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                                 )
                               : null,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: Theme.of(context).cardColor,
                           contentPadding: const EdgeInsets.symmetric(vertical: 14),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
@@ -558,8 +567,55 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
     required DriverModel? driver,
     required double horizontalPadding,
   }) {
-    if (state is FindBrokerLoadingState) {
+    if (state is FindBrokerInitialState || state is FindBrokerLoadingState) {
       return const EntityListSkeleton(count: 5);
+    }
+
+    if (state is FindBrokerErrorState) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.cloud_off_rounded,
+                size: 52,
+                color: Colors.redAccent.withValues(alpha: 0.8),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                "Could Not Load Brokers",
+                style: TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                state.errorMessage,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton.icon(
+                onPressed: _loadBrokers,
+                icon: const Icon(Icons.refresh_rounded, size: 18, color: Colors.white),
+                label: const Text("Retry", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Appcolors.secondaryPurple,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     if (state is FindBrokerLoadedState) {
@@ -567,6 +623,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
       final requestedIds = state.requestedBrokerIds;
 
       if (brokers.isEmpty) {
+        final bool isSearchEmpty = state.allBrokers.isNotEmpty && state.searchQuery.isNotEmpty;
         return Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -574,24 +631,37 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.search_off_rounded,
+                  isSearchEmpty ? Icons.search_off_rounded : Icons.business_outlined,
                   size: 48,
                   color: Colors.grey[400],
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  "No Brokers Found",
+                  isSearchEmpty ? "No Brokers Found" : "No Eligible Brokers Available",
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Colors.grey[700],
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "Try a different search term or clear the filter.",
+                  isSearchEmpty
+                      ? "Try a different search term or clear the filter."
+                      : "There are currently no registered brokers available to join.",
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: isSearchEmpty
+                      ? () {
+                          _searchController.clear();
+                          context.read<FindBrokerCubit>().searchBrokers('');
+                        }
+                      : _loadBrokers,
+                  icon: Icon(isSearchEmpty ? Icons.clear_rounded : Icons.refresh_rounded, size: 17),
+                  label: Text(isSearchEmpty ? "Clear Search" : "Refresh"),
                 ),
               ],
             ),
@@ -599,40 +669,42 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
         );
       }
 
-      return ListView.separated(
-        padding: EdgeInsets.fromLTRB(
-          horizontalPadding,
-          8,
-          horizontalPadding,
-          24,
-        ),
-        itemCount: brokers.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          final broker = brokers[index];
-          final String brokerId = (broker['id'] ?? broker['uid'] ?? '').toString();
-          final String brokerName = (broker['name'] ?? 'Broker').toString();
-          final String brokerEmail = (broker['email'] ?? '').toString();
-          final String brokerPhone = (broker['phone'] ?? '').toString();
+      return RefreshIndicator(
+        onRefresh: () async => _loadBrokers(),
+        child: ListView.separated(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            8,
+            horizontalPadding,
+            24,
+          ),
+          itemCount: brokers.length,
+          separatorBuilder: (context, index) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final broker = brokers[index];
+            final String brokerId = (broker['id'] ?? broker['uid'] ?? '').toString();
+            final String brokerName = (broker['name'] ?? broker['company_name'] ?? 'Broker').toString();
+            final String brokerEmail = (broker['email'] ?? '').toString();
+            final String brokerPhone = (broker['phone'] ?? '').toString();
 
-          final bool isRequested = requestedIds.contains(brokerId);
-          final bool isConnectedToThis =
-              driver != null && driver.brokerId == brokerId;
+            final bool isRequested = requestedIds.contains(brokerId);
+            final bool isConnectedToThis =
+                driver != null && driver.brokerId == brokerId;
 
-          return Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
+            return Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -777,7 +849,8 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
               ],
             ),
           );
-        },
+          },
+        ),
       );
     }
 

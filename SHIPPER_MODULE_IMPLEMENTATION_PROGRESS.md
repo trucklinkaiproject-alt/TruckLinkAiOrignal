@@ -881,3 +881,60 @@
 - `TruckLinkAiOrignal`: `dart analyze lib/Core/Services/reviewService.dart` passed with `No issues found!`.
 - `admin_panel`: `npx tsc --noEmit` passed with 0 errors; `npm run build` verified; `Ratings.tsx` and `firestoreService.ts` synchronized with `Driver`, `Broker`, `Reviews`, and `DriverNetwork`.
 - Official production Vercel projects preserved: `trucklinkai-adminpanal` (`https://trucklinkai-adminpanal.vercel.app/`) and `trucklinkaiorignal` (`https://trucklinkaiorignal.vercel.app/`).
+
+---
+
+## EMAIL VERIFICATION SESSION EXPIRATION FIX
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Static analysis verified; live Firebase Auth email-link E2E `NEEDS TESTING`)
+
+- **Root Cause:**
+  1. `AuthCubit.signUp` (`authCubit.dart`) called `await _auth.signOut()` right after creating the user and Firestore document, causing `_auth.currentUser` to become `null`. Consequently, clicking `"I Have Verified"` (`checkEmailVerified`) or `"Resend email"` (`resendVerificationEmail`) immediately failed with `"Session expired. Please sign up again."`.
+  2. `AuthCubit.logIn` (`authCubit.dart`) also signed out unverified non-Broker accounts before emitting `AuthEmailNotVerified`.
+  3. `checkEmailVerified` lacked a concurrency guard, called `await _auth.signOut()` even after `emailVerified == true`, and routed back to `LogInPage` instead of refreshing the ID token (`getIdToken(true)`), syncing Firestore (`email_verified: true`, `verification_status`, `status: 'active'`), and continuing into the user's onboarding/workspace.
+- **Changes Implemented:**
+  - Removed premature `_auth.signOut()` calls in `signUp` and unverified `logIn` in `authCubit.dart`.
+  - Updated `checkEmailVerified` with `_isCheckingVerification` concurrency guard, `authStateChanges()` fallback, `user.reload().timeout(12s)`, `getIdToken(true)`, shared `_syncVerifiedProfileToFirestore` helper, `_resolveUserRole`, `FcmTokenService` registration, separate network-error vs. session-ended handling, and `AuthSuccess(role: resolvedRole)` emission without signing out.
+  - Updated `VerifyEmailPage` (`verifyEmailPage.dart`) with `"I Have Verified"` button text, `WidgetsBindingObserver` resume auto-check, direct role navigation (`TransporterHomePage`, `BrokerBottomNavBar`, `ShipperBottomNavBar`), `"Sign In"` recovery action when genuinely unauthenticated, and Light/Dark theme support.
+  - Updated `SignUpPage` (`signUpPage.dart`) to pass `state.email` cleanly to `VerifyEmailPage`.
+
+---
+
+## FIRST TIME PROFILE COMPLETION UI IMPROVEMENT
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Root Cause:** `DriverTruckDetailsPage` (`driverTruckDetailsPage.dart`) placed a red `IconButton(Icons.logout_rounded)` in the top-left back-button slot on `isFirstLogin == true`, hardcoded `Colors.white` on form inputs/cards (breaking Dark Mode contrast), showed an `"Assigned Broker / Linked"` badge even when no Broker was assigned, and lacked a max-width desktop/tablet constraint.
+- **Changes Implemented:**
+  - Moved **Log Out** to a compact, secondary `OutlinedButton.icon` (`Icons.logout_rounded` + `"Log Out"`) on the top-right of a clean `AppBar` while preserving `_handleLogout` and its confirmation dialog.
+  - Added a `ConstrainedBox(maxWidth: 640)` responsive layout, Theme-aware surfaces (`theme.cardColor`, `theme.scaffoldBackgroundColor`, `theme.colorScheme`), clear onboarding progress banner (`Step 2 of 2 • Vehicle Information`), conditional Broker Network card (only shown when linked), and grouped **Vehicle Details** form card.
+
+---
+
+## DRIVER BROKER NETWORK LIST LOADING FIX
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live Driver Settings navigation)
+
+- **Root Cause:**
+  1. `FindBrokerCubit.fetchBrokers` (`findBrokerCubit.dart`) had no fetch timeout, no `FirebaseAuth.instance.currentUser?.uid` fallback when `DriverCubit` had not yet loaded `driverId`, and fell back to sequential per-broker Firestore reads on `DriverRequests`.
+  2. `FindBrokerPage._buildBrokerList` (`findBrokerPage.dart`) had no `FindBrokerErrorState` UI (returning `SizedBox.shrink()`), and `sendJoinRequest` errors wiped the loaded Broker list without re-emitting `FindBrokerLoadedState`.
+- **Changes Implemented:**
+  - Added `_isFetching` concurrency guard, `FirebaseAuth` UID fallback, `15s` / `6s` Firestore timeouts, Broker eligibility/duplicate/self-exclusion filters, O(1) `Driver` pending-request check + bounded parallel fallback, and `_applyFilter()` recovery after `sendJoinRequest` errors in `FindBrokerCubit`.
+  - Added explicit Loading (`EntityListSkeleton`), Error-With-Retry (`"Could Not Load Brokers"` + `"Retry"`), Empty (`"No Eligible Brokers Available"` / `"No Brokers Found"`), `RefreshIndicator`, and Theme-aware Broker cards in `FindBrokerPage`.
+
+---
+
+## AUTHENTICATION AND BROKER NETWORK REGRESSION TESTING
+
+**Date:** 2026-12-08  
+**Status:** `Partial` (Static analysis passed; live Firebase E2E `NEEDS TESTING`)
+
+- **Executed Checks:**
+  - `dart analyze lib` (`TruckLinkAiOrignal`): `No issues found!`.
+  - Verified existing `.vercel/project.json` links (`trucklinkaiorignal` / `prj_LdUsttv7LQXO2WUm2QfaFL1YrMCg`; only Flutter App files changed, so Admin Panel Vercel project was not redeployed).
+- **Remaining / Needs Testing on Live Production (`https://trucklinkaiorignal.vercel.app/`):**
+  - Test A/B/C: Real Firebase Auth signup -> inbox email link -> `"I Have Verified"` -> `DriverTruckDetailsPage` -> dashboard & returning login.
+  - Test D/E: Real Driver login -> Driver Settings -> Broker Network list load, join request creation, and error/retry paths.

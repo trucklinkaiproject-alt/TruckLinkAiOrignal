@@ -22,6 +22,7 @@ class AuthCubit extends Cubit<AuthState> {
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore firebaseFirestore = FirebaseFirestore.instance;
+  bool _isCheckingVerification = false;
   String selectedRole = '';
 
   Future<void> getRoleName(String roleName) async {
@@ -136,9 +137,9 @@ class AuthCubit extends Cubit<AuthState> {
           .doc(userCredential.user!.uid)
           .set(userData);
 
-      await _auth.signOut();
-
-      emit(AuthEmailNotVerified(email));
+      // Keep the newly created user authenticated so "I Have Verified" and
+      // "Resend email" can reload the live Firebase Auth session without "Session Expired".
+      emit(AuthEmailNotVerified(email.trim()));
     } on FirebaseAuthException catch (e) {
       emit(AuthFailure(e.message ?? "Auth error"));
     } catch (e) {
@@ -175,14 +176,14 @@ class AuthCubit extends Cubit<AuthState> {
       await user.reload();
       final refreshedUser = _auth.currentUser;
       if (refreshedUser != null && !refreshedUser.emailVerified) {
+        selectedRole = role;
         if (role == 'Broker') {
           emit(AuthFailure(
             "Your email is not verified yet. Please verify your email to access your Broker account.",
           ));
-        } else {
-          await _auth.signOut();
         }
-        emit(AuthEmailNotVerified(email));
+        // Keep session active so the user can verify & tap "I Have Verified" without Session Expired.
+        emit(AuthEmailNotVerified(email.trim()));
         return;
       }
 
@@ -209,69 +210,11 @@ class AuthCubit extends Cubit<AuthState> {
 
       // Sync genuine Firebase Auth emailVerified status to Broker or Driver profile
       if (refreshedUser != null && refreshedUser.emailVerified) {
-        if (role == 'Broker') {
-          final bool needsSync = roleData['email_verified'] != true ||
-              status == 'unverified' ||
-              status == 'waiting_for_email_verification' ||
-              status.isEmpty;
-          if (needsSync) {
-            final Map<String, dynamic> syncData = {
-              'email_verified': true,
-              'verification_status': 'Email Verified',
-            };
-            if (status == 'unverified' ||
-                status == 'waiting_for_email_verification' ||
-                status.isEmpty) {
-              syncData['status'] = 'active';
-            }
-            await firebaseFirestore
-                .collection('Broker')
-                .doc(user.uid)
-                .set(syncData, SetOptions(merge: true));
-          }
-        } else if (role == 'Driver') {
-          final String netStatus =
-              (roleData['network_status'] ?? '').toString().toLowerCase();
-          final String brokerId =
-              (roleData['broker_id'] ?? roleData['brokerId'] ?? '').toString();
-          final bool needsSync = roleData['email_verified'] != true ||
-              status == 'unverified' ||
-              status == 'waiting_for_email_verification' ||
-              netStatus == 'pending_verification';
-
-          if (needsSync) {
-            // Refresh ID token so request.auth.token.email_verified is true in Firestore rules.
-            await refreshedUser.getIdToken(true);
-            final Map<String, dynamic> syncData = {
-              'email_verified': true,
-              'verification_status': 'Verified',
-              'updated_at': FieldValue.serverTimestamp(),
-            };
-            if (status == 'unverified' ||
-                status == 'waiting_for_email_verification' ||
-                status.isEmpty) {
-              syncData['status'] = 'active';
-            }
-            if (netStatus == 'pending_verification' && brokerId.isNotEmpty) {
-              syncData['network_status'] = 'active';
-            }
-            await firebaseFirestore
-                .collection('Driver')
-                .doc(user.uid)
-                .set(syncData, SetOptions(merge: true));
-
-            if (brokerId.isNotEmpty) {
-              try {
-                await firebaseFirestore
-                    .collection('Broker')
-                    .doc(brokerId)
-                    .collection('DriverNetwork')
-                    .doc(user.uid)
-                    .set(syncData, SetOptions(merge: true));
-              } catch (_) {}
-            }
-          }
-        }
+        await _syncVerifiedProfileToFirestore(
+          refreshedUser: refreshedUser,
+          role: role,
+          existingRoleData: roleData,
+        );
       }
 
       selectedRole = role;
@@ -311,31 +254,187 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  /// Syncs verified status to Firestore for Broker, Driver, or User profiles.
+  Future<void> _syncVerifiedProfileToFirestore({
+    required User refreshedUser,
+    required String role,
+    Map<String, dynamic>? existingRoleData,
+  }) async {
+    Map<String, dynamic> roleData = existingRoleData ?? {};
+    if (roleData.isEmpty && role.isNotEmpty) {
+      try {
+        final doc = await firebaseFirestore.collection(role).doc(refreshedUser.uid).get();
+        roleData = doc.data() ?? {};
+      } catch (_) {}
+    }
+
+    final status = (roleData['status'] ?? '').toString().toLowerCase();
+
+    if (role == 'Broker') {
+      final bool needsSync = roleData['email_verified'] != true ||
+          status == 'unverified' ||
+          status == 'waiting_for_email_verification' ||
+          status.isEmpty;
+      if (needsSync) {
+        final Map<String, dynamic> syncData = {
+          'email_verified': true,
+          'verification_status': 'Email Verified',
+          'updated_at': FieldValue.serverTimestamp(),
+        };
+        if (status == 'unverified' ||
+            status == 'waiting_for_email_verification' ||
+            status.isEmpty) {
+          syncData['status'] = 'active';
+        }
+        await firebaseFirestore
+            .collection('Broker')
+            .doc(refreshedUser.uid)
+            .set(syncData, SetOptions(merge: true));
+      }
+    } else if (role == 'Driver') {
+      final String netStatus =
+          (roleData['network_status'] ?? '').toString().toLowerCase();
+      final String brokerId =
+          (roleData['broker_id'] ?? roleData['brokerId'] ?? '').toString();
+      final bool needsSync = roleData['email_verified'] != true ||
+          status == 'unverified' ||
+          status == 'waiting_for_email_verification' ||
+          netStatus == 'pending_verification';
+
+      if (needsSync) {
+        final Map<String, dynamic> syncData = {
+          'email_verified': true,
+          'verification_status': 'Verified',
+          'updated_at': FieldValue.serverTimestamp(),
+        };
+        if (status == 'unverified' ||
+            status == 'waiting_for_email_verification' ||
+            status.isEmpty) {
+          syncData['status'] = 'active';
+        }
+        if (netStatus == 'pending_verification' && brokerId.isNotEmpty) {
+          syncData['network_status'] = 'active';
+        }
+        await firebaseFirestore
+            .collection('Driver')
+            .doc(refreshedUser.uid)
+            .set(syncData, SetOptions(merge: true));
+
+        if (brokerId.isNotEmpty) {
+          try {
+            await firebaseFirestore
+                .collection('Broker')
+                .doc(brokerId)
+                .collection('DriverNetwork')
+                .doc(refreshedUser.uid)
+                .set(syncData, SetOptions(merge: true));
+          } catch (_) {}
+        }
+      }
+    } else if (role == 'User') {
+      if (roleData['email_verified'] != true) {
+        await firebaseFirestore.collection('User').doc(refreshedUser.uid).set({
+          'email_verified': true,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    }
+  }
+
+  /// Resolves the user's role from memory or Firestore collections.
+  Future<String> _resolveUserRole(String uid, String preferredRole) async {
+    if (['User', 'Broker', 'Driver'].contains(preferredRole)) {
+      return preferredRole;
+    }
+    if (['User', 'Broker', 'Driver'].contains(selectedRole)) {
+      return selectedRole;
+    }
+    final results = await Future.wait([
+      firebaseFirestore.collection('Driver').doc(uid).get(),
+      firebaseFirestore.collection('Broker').doc(uid).get(),
+      firebaseFirestore.collection('User').doc(uid).get(),
+    ]);
+    if (results[0].exists) return 'Driver';
+    if (results[1].exists) return 'Broker';
+    if (results[2].exists) return 'User';
+    return 'User';
+  }
+
   /// Checks email verification status using the already signed-in user.
-  /// No password needed — the user is still authenticated from signUp.
+  /// Keeps the authenticated session intact and transitions straight into onboarding/home.
   Future<void> checkEmailVerified({
     required String role,
   }) async {
+    if (_isCheckingVerification) return;
+    _isCheckingVerification = true;
     try {
       emit(AuthLoading());
-      final user = _auth.currentUser;
+
+      User? user = _auth.currentUser;
+      user ??= await _auth
+          .authStateChanges()
+          .first
+          .timeout(
+            const Duration(seconds: 2),
+            onTimeout: () => _auth.currentUser,
+          );
+
       if (user == null) {
-        emit(AuthFailure("Session expired. Please sign up again."));
+        emit(AuthFailure(
+          "Your verification session is no longer active. Please sign in with your email and password to continue.",
+        ));
         return;
       }
-      await user.reload();
+
+      await user.reload().timeout(const Duration(seconds: 12));
       final refreshedUser = _auth.currentUser;
 
       if (refreshedUser != null && refreshedUser.emailVerified) {
-        await _auth.signOut(); // sign out — user must log in properly
-        emit(AuthEmailVerified(refreshedUser.email ?? ''));
+        // Refresh the ID token so Firestore rules immediately see email_verified == true.
+        await refreshedUser.getIdToken(true);
+
+        final resolvedRole = await _resolveUserRole(refreshedUser.uid, role);
+        selectedRole = resolvedRole;
+
+        await _syncVerifiedProfileToFirestore(
+          refreshedUser: refreshedUser,
+          role: resolvedRole,
+        );
+
+        try {
+          await FcmTokenService().registerToken(
+            uid: refreshedUser.uid,
+            role: resolvedRole,
+          );
+        } catch (_) {}
+
+        emit(AuthSuccess(role: resolvedRole));
       } else {
-        emit(AuthEmailNotVerified(user.email ?? ''));
+        emit(AuthEmailNotVerified(refreshedUser?.email ?? user.email ?? ''));
       }
     } on FirebaseAuthException catch (e) {
-      emit(AuthFailure(e.message ?? "An unknown error occurred"));
+      if (e.code == 'network-request-failed') {
+        emit(AuthFailure(
+          "Temporary network error while checking verification. Please check your internet connection and try again.",
+        ));
+      } else if (e.code == 'user-token-expired' || e.code == 'user-disabled') {
+        emit(AuthFailure(
+          "Your verification session has expired. Please sign in with your email and password to continue.",
+        ));
+      } else {
+        emit(AuthFailure(e.message ?? "Unable to check verification status."));
+      }
     } catch (e) {
-      emit(AuthFailure("An unknown error occurred"));
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('timeout') || msg.contains('network') || msg.contains('socket')) {
+        emit(AuthFailure(
+          "Temporary network error while checking verification. Please check your connection and try again.",
+        ));
+      } else {
+        emit(AuthFailure("Unable to verify email status right now. Please try again."));
+      }
+    } finally {
+      _isCheckingVerification = false;
     }
   }
 
@@ -344,18 +443,22 @@ Future<void> cancelSignUp({
   required String password,
 }) async {
   try {
-    final userCredential = await _auth.signInWithEmailAndPassword(
-      email: email,
-      password: password,
-    );
+    User? currentUser = _auth.currentUser;
+    if (currentUser == null && password.isNotEmpty) {
+      final userCredential = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      currentUser = userCredential.user;
+    }
 
-    final uid = userCredential.user?.uid;
+    final uid = currentUser?.uid;
 
     if (uid != null && selectedRole.isNotEmpty) {
       await firebaseFirestore.collection(selectedRole).doc(uid).delete();
     }
 
-    await userCredential.user?.delete();
+    await currentUser?.delete();
 
     emit(AuthInitial());
   } on FirebaseAuthException catch (e) {
