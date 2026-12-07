@@ -1131,11 +1131,118 @@ export const subscribeAllReviews = (callback: (reviews: ReviewRating[]) => void)
   };
 };
 
+/**
+ * Recomputes exact rating aggregates on a Driver or Broker document (and DriverNetwork mirror)
+ * from its Reviews subcollection so edits, deletions, and new Admin reviews stay synchronized.
+ */
+export const recomputeReviewAggregates = async (
+  revieweeRole: 'driver' | 'broker',
+  revieweeId: string
+) => {
+  if (!revieweeId) return;
+  const colName = revieweeRole === 'driver' ? 'Driver' : 'Broker';
+  const subSnap = await getDocs(collection(db, colName, revieweeId, 'Reviews'));
+
+  let ratingSum = 0;
+  const stars = { star_1: 0, star_2: 0, star_3: 0, star_4: 0, star_5: 0 };
+  subSnap.forEach((d) => {
+    const r = Number(d.data().rating) || 0;
+    ratingSum += r;
+    const bucket = Math.min(5, Math.max(1, Math.round(r))) as 1 | 2 | 3 | 4 | 5;
+    stars[`star_${bucket}`]++;
+  });
+
+  const count = subSnap.size;
+  const avgRating = count > 0 ? Number((ratingSum / count).toFixed(1)) : 0;
+
+  const targetRef = doc(db, colName, revieweeId);
+  const aggregatePayload: Record<string, any> = {
+    rating: avgRating,
+    overall_rating: avgRating,
+    rating_sum: ratingSum,
+    total_reviews: count,
+    reviews: count,
+    review_count: count,
+    ...stars,
+    updated_at: serverTimestamp(),
+  };
+  if (revieweeRole === 'driver') {
+    aggregatePayload.driver_rating = avgRating;
+  } else {
+    aggregatePayload.broker_rating = avgRating;
+  }
+
+  await setDoc(targetRef, aggregatePayload, { merge: true });
+
+  if (revieweeRole === 'driver') {
+    const driverSnap = await getDoc(targetRef);
+    const driverData = driverSnap.data();
+    const brokerId = driverData?.broker_id || driverData?.brokerId;
+    if (brokerId) {
+      await setDoc(
+        doc(db, 'Broker', brokerId, 'DriverNetwork', revieweeId),
+        {
+          rating: avgRating,
+          driver_rating: avgRating,
+          total_reviews: count,
+          reviews: count,
+          review_count: count,
+          updated_at: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+  }
+};
+
+export const submitAdminReview = async (
+  revieweeRole: 'driver' | 'broker',
+  revieweeId: string,
+  revieweeName: string,
+  rating: number,
+  comment: string,
+  adminEmail: string
+) => {
+  const safeRating = Math.min(5, Math.max(1, Number(rating) || 5));
+  const reviewId = `review_admin_${Date.now()}_${revieweeRole}_${revieweeId}`;
+  const colName = revieweeRole === 'driver' ? 'Driver' : 'Broker';
+
+  const payload = {
+    review_id: reviewId,
+    order_id: 'admin_review',
+    reviewer_id: 'admin',
+    reviewer_name: 'TruckLink Admin',
+    reviewer_role: 'admin',
+    reviewee_id: revieweeId,
+    reviewee_name: revieweeName,
+    reviewee_role: revieweeRole,
+    rating: safeRating,
+    comment: comment.trim(),
+    created_at: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'Reviews', reviewId), payload);
+  batch.set(doc(db, colName, revieweeId, 'Reviews', reviewId), payload);
+  await batch.commit();
+
+  await recomputeReviewAggregates(revieweeRole, revieweeId);
+
+  await logAdminAction('admin', adminEmail, 'REVIEW_CREATED', 'Reviews', reviewId, {
+    revieweeId,
+    revieweeName,
+    revieweeRole,
+    rating: safeRating,
+  });
+};
+
 export const deleteReviewDoc = async (
   review: ReviewRating,
   adminEmail: string
 ) => {
   const batch = writeBatch(db);
+  const isDriver = review.reviewee_role === 'driver' || review.targetType === 'driver';
 
   // 1. Delete from root Reviews collection
   const rootRef = doc(db, 'Reviews', review.id);
@@ -1143,7 +1250,7 @@ export const deleteReviewDoc = async (
 
   // 2. Delete from subcollection if target is known
   if (review.reviewee_id) {
-    if (review.reviewee_role === 'driver' || review.targetType === 'driver') {
+    if (isDriver) {
       const driverRevRef = doc(db, 'Driver', review.reviewee_id, 'Reviews', review.id);
       batch.delete(driverRevRef);
     } else {
@@ -1153,6 +1260,10 @@ export const deleteReviewDoc = async (
   }
 
   await batch.commit();
+
+  if (review.reviewee_id) {
+    await recomputeReviewAggregates(isDriver ? 'driver' : 'broker', review.reviewee_id);
+  }
 
   await logAdminAction('admin', adminEmail, 'REVIEW_DELETED', 'Reviews', review.id, {
     reviewer: review.reviewer_name,
@@ -1168,28 +1279,33 @@ export const updateReviewDoc = async (
   adminEmail: string
 ) => {
   const batch = writeBatch(db);
+  const isDriver = review.reviewee_role === 'driver' || review.targetType === 'driver';
   const updatePayload = {
     rating: newRating,
     comment: newComment,
     updated_at: serverTimestamp(),
   };
 
-  // 1. Update root Reviews collection
+  // 1. Update root Reviews collection (merge so missing root doc won't throw)
   const rootRef = doc(db, 'Reviews', review.id);
-  batch.update(rootRef, updatePayload);
+  batch.set(rootRef, updatePayload, { merge: true });
 
   // 2. Update subcollection
   if (review.reviewee_id) {
-    if (review.reviewee_role === 'driver' || review.targetType === 'driver') {
+    if (isDriver) {
       const driverRevRef = doc(db, 'Driver', review.reviewee_id, 'Reviews', review.id);
-      batch.update(driverRevRef, updatePayload);
+      batch.set(driverRevRef, updatePayload, { merge: true });
     } else {
       const brokerRevRef = doc(db, 'Broker', review.reviewee_id, 'Reviews', review.id);
-      batch.update(brokerRevRef, updatePayload);
+      batch.set(brokerRevRef, updatePayload, { merge: true });
     }
   }
 
   await batch.commit();
+
+  if (review.reviewee_id) {
+    await recomputeReviewAggregates(isDriver ? 'driver' : 'broker', review.reviewee_id);
+  }
 
   await logAdminAction('admin', adminEmail, 'REVIEW_MODERATED', 'Reviews', review.id, {
     oldRating: review.rating,

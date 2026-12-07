@@ -205,44 +205,61 @@ class ReviewService {
         'created_at': FieldValue.serverTimestamp(),
       };
 
-      // 1. Save the review
+      // 1. Save the review in subcollection & root Reviews
       await reviewRef.set(reviewData);
-
-      // Also store in root Reviews collection
       await _firestore.collection("Reviews").doc(reviewDocId).set(reviewData, SetOptions(merge: true));
 
-      // 2. Incremental aggregate in transaction (Phase 2.3)
-      double avgRating = rating;
-      int count = 1;
+      // 2. Recompute exact aggregate from Driver/{driverId}/Reviews (idempotent)
+      final reviewsSnap = await _firestore
+          .collection("Driver")
+          .doc(driverId)
+          .collection("Reviews")
+          .get();
 
-      await _firestore.runTransaction((txn) async {
-        final driverSnap = await txn.get(driverRef);
+      double newTotalRating = 0.0;
+      int count = reviewsSnap.docs.length;
+      final Map<String, int> stars = {'star_1': 0, 'star_2': 0, 'star_3': 0, 'star_4': 0, 'star_5': 0};
+      for (final d in reviewsSnap.docs) {
+        final r = (d.data()['rating'] as num?)?.toDouble() ?? 0.0;
+        newTotalRating += r;
+        final bucket = r.round().clamp(1, 5);
+        stars['star_$bucket'] = (stars['star_$bucket'] ?? 0) + 1;
+      }
+      final double avgRating = count > 0
+          ? double.parse((newTotalRating / count).toStringAsFixed(1))
+          : 0.0;
+
+      String targetBrokerId = brokerId ?? '';
+      String driverName = '';
+      try {
+        final driverSnap = await driverRef.get();
         final driverData = driverSnap.data() ?? {};
+        driverName = (driverData['full_name'] ?? driverData['name'] ?? '').toString();
+        if (targetBrokerId.isEmpty) {
+          targetBrokerId = (driverData['broker_id'] ?? driverData['brokerId'] ?? '').toString();
+        }
+      } catch (e) {
+        debugPrint("ReviewService: Could not read driver doc: $e");
+      }
 
-        final int prevCount = (driverData['total_reviews'] as num?)?.toInt() ??
-            (driverData['reviews'] as num?)?.toInt() ??
-            0;
-        final double prevTotalRating = (driverData['rating_sum'] as num?)?.toDouble() ??
-            (((driverData['driver_rating'] as num?)?.toDouble() ??
-                (driverData['rating'] as num?)?.toDouble() ??
-                0.0) * prevCount);
+      await driverRef.set({
+        'driver_rating': avgRating,
+        'rating': avgRating,
+        'overall_rating': avgRating,
+        'rating_sum': newTotalRating,
+        'total_reviews': count,
+        'reviews': count,
+        'review_count': count,
+        ...stars,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
 
-        count = prevCount + 1;
-        final double newTotalRating = prevTotalRating + rating;
-        avgRating = double.parse((newTotalRating / count).toStringAsFixed(1));
-
-        txn.set(driverRef, {
-          'driver_rating': avgRating,
-          'rating': avgRating,
-          'rating_sum': newTotalRating,
-          'total_reviews': count,
-          'reviews': count,
-          'updated_at': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      });
+      if (driverName.isNotEmpty) {
+        await reviewRef.set({'reviewee_name': driverName}, SetOptions(merge: true));
+        await _firestore.collection("Reviews").doc(reviewDocId).set({'reviewee_name': driverName}, SetOptions(merge: true));
+      }
 
       // 3. Sync rating to Broker's DriverNetwork mirror (Phase 2.3)
-      String targetBrokerId = brokerId ?? '';
       if (targetBrokerId.isEmpty) {
         try {
           final orderSnap = await _firestore.collection("Orders").doc(orderId).get();
@@ -264,6 +281,7 @@ class ReviewService {
             'rating': avgRating,
             'total_reviews': count,
             'reviews': count,
+            'review_count': count,
             'updated_at': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
         } catch (e) {

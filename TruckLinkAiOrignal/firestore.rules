@@ -164,6 +164,18 @@ service cloud.firestore {
               'total_orders_completed',
               'accepted_requests',
               'cancelled_requests',
+              'rating',
+              'overall_rating',
+              'broker_rating',
+              'rating_sum',
+              'total_reviews',
+              'reviews',
+              'review_count',
+              'star_1',
+              'star_2',
+              'star_3',
+              'star_4',
+              'star_5',
               'updated_at'
             ]))
         || isAdmin();
@@ -183,6 +195,15 @@ service cloud.firestore {
         allow read:   if isOwner(brokerId) || isAuthenticated();
         allow create, delete: if isOwner(brokerId) || isAdmin();
         allow update: if isOwner(brokerId) || isAdmin()
+          || (isAuthenticated()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'rating',
+                'driver_rating',
+                'total_reviews',
+                'reviews',
+                'review_count',
+                'updated_at'
+              ]))
           || (isOwner(driverId)
               && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email_verified', 'verification_status'])
                   || request.resource.data.email_verified != true
@@ -242,6 +263,22 @@ service cloud.firestore {
                 || request.auth.token.email_verified == true))
         || (isAuthenticated()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['broker_id', 'brokerId', 'broker_name', 'network_status', 'request_status', 'updated_at']))
+        || (isAuthenticated()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'rating',
+              'driver_rating',
+              'overall_rating',
+              'rating_sum',
+              'total_reviews',
+              'reviews',
+              'review_count',
+              'star_1',
+              'star_2',
+              'star_3',
+              'star_4',
+              'star_5',
+              'updated_at'
+            ]))
         || isAdmin();
       allow delete: if isAdmin();
 
@@ -365,6 +402,9 @@ service cloud.firestore {
     }
     match /{path=**}/ReceivedOffers/{offerId} {
       allow read: if isAdmin();
+    }
+    match /{path=**}/Reviews/{reviewId} {
+      allow read: if true;
     }
 
     // ─── NO catch-all rule. Anything not matched above is denied. ───────

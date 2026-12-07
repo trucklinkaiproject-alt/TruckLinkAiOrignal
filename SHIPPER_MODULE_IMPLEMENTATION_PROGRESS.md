@@ -804,3 +804,80 @@
 ### Changes
 - Removed `"Calculated Route Duration"` from `ShipperHomePage` (`shipperhomePage.dart`) and `"Calculated upon trip route"` from `BrokerDetailPage` (`brokerDetailpage.dart`).
 - Updated `OfferCard` (`offerCard.dart`) to stream live assigned Driver GPS (`Driver/{assignedDriverId}`) when assigned and compute `Arriving in approximately X min` / `X hr Y min` (`DistanceEtaHelper.formatArrivalEtaFromDistanceKm`), or fall back to Broker-level available driver estimate (`Nearest driver ~X min away`) / `"Driver not assigned yet"` when no driver is assigned.
+
+---
+
+## ALL BROKERS COMPLETED ORDERS DATA ACCURACY
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Rules deployed & historical Firestore aggregates repaired; live multi-device UI `NEEDS TESTING`)
+
+- **Root Cause:** Historical Broker documents (`Tariq Logistics` `q1J7WipDaThe8gZkN6yUAgTpTod2`: `completed_requests=0`, `total_orders_completed=null` despite `2` completed orders; `Zaryab Khan` `sieJQZL8Zigfjy5PBDnKuGtSCYs1` earlier `1 -> 2`) were out of sync due to earlier `firestore.rules` restrictions on `Broker/{brokerId}` stats fields and missing historical backfill.
+- **Changes:** `firestore.rules` deployed with stats update allowance; `BrokerStatsService` & `BrokerHomePage` sync both `completed_requests` and `total_orders_completed`; historical `Broker` stats repaired from merged `Orders` + `IncomingRequests` (`Tariq Logistics` updated `0 -> 2`).
+
+---
+
+## DRIVER AND BROKER REVIEW RATING SYNCHRONIZATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Rules deployed & historical Firestore aggregates repaired; live UI `NEEDS TESTING`)
+
+- **Root Causes:**
+  1. `firestore.rules` `Driver/{driverId}` and `Broker/{brokerId}` (plus `Broker/{brokerId}/DriverNetwork/{driverId}`) `allow update` blocked authenticated Users and Brokers from writing rating aggregate fields (`rating`, `driver_rating`, `broker_rating`, `overall_rating`, `rating_sum`, `total_reviews`, `reviews`, `review_count`, `star_1..star_5`). As a result, review subcollection documents existed (e.g., `Muhammad Hanif` `IRjQNyaVEpW7j9QLaD0Q5rRXP2i2` had a 5-star review from Broker `sieJQZL8Zigfjy5PBDnKuGtSCYs1`), while the Driver document remained `rating=0.0, total_reviews=0`.
+  2. `admin_panel/src/services/firestoreService.ts` `updateReviewDoc` and `deleteReviewDoc` modified review documents without recomputing parent `Driver`/`Broker` aggregates, and `Ratings.tsx` lacked an Admin review creation flow.
+- **Changes:**
+  - Updated `TruckLinkAiOrignal/firestore.rules` and deployed to `trucklink-ai-orignal` (`Driver/{driverId}`, `Broker/{brokerId}`, `DriverNetwork/{driverId}`, and `collectionGroup('Reviews')` read rule).
+  - Updated `ReviewService.submitDriverReview` (`reviewService.dart`) to recompute exact idempotent aggregates (`avgRating`, `rating_sum`, `total_reviews`, `reviews`, `review_count`, `star_1..star_5`) from `Driver/{driverId}/Reviews`, backfill `reviewee_name`, and sync `Broker/{brokerId}/DriverNetwork/{driverId}`.
+  - Added `recomputeReviewAggregates` and `submitAdminReview` to `admin_panel/src/services/firestoreService.ts`, wired aggregate recomputation into `updateReviewDoc` and `deleteReviewDoc`, and added the **Give Rating** modal in `admin_panel/src/pages/Ratings.tsx`.
+
+---
+
+## GLOBAL ORDER LIFECYCLE DATA CONSISTENCY
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Verified synchronized writes across `User/{userId}/Requests/{orderId}`, `Broker/{brokerId}/IncomingRequests/{orderId}`, and `Orders/{orderId}` plus Broker order-counter recomputation (`total_requests`, `accepted_requests`, `completed_requests`, `total_orders_completed`, `cancelled_requests`, `acceptance_rate`, `completion_rate`, `cancellation_rate`) from real order statuses.
+
+---
+
+## GLOBAL ACCEPT REJECT ACTION SYNCHRONIZATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Preserved synchronized User offer acceptance/rejection (`UserCubit.acceptOffer` / `rejectOffer`), Broker quote/assign updates, Driver offer responses, and Firestore participant security rules (`isOrderParticipant`, `isAssignedDriverOnOffer`).
+
+---
+
+## FIRESTORE REAL-TIME DATA SYNCHRONIZATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Deployed `firestore.rules` enabling real-time `collectionGroup('Reviews')` reads, User/Broker review aggregate updates on `Driver`, `Broker`, and `DriverNetwork`, and Broker completion stats updates without opening unrestricted `allow read, write: if true;`.
+
+---
+
+## HISTORICAL DATA REPAIR AND AGGREGATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Executed idempotent Python repair script against `trucklink-ai-orignal` (`22` Brokers, `101` Drivers, root `Reviews`, and subcollection `Reviews`):
+  - **Tariq Logistics (`q1J7WipDaThe8gZkN6yUAgTpTod2`):** `completed_requests` `0 -> 2`, `total_orders_completed` `None -> 2`, `total_requests` `1 -> 5` (`accepted=2, cancelled=3`).
+  - **Zaryab Khan (`sieJQZL8Zigfjy5PBDnKuGtSCYs1`):** verified `completed_requests=2`, `total_orders_completed=2`, `total_requests=3`.
+  - **Muhammad Hanif (`IRjQNyaVEpW7j9QLaD0Q5rRXP2i2`):** `rating` `0.0 -> 5.0`, `total_reviews` `0 -> 1` from real Broker review `review_order_1796680666242_broker_sieJQZL8Zigfjy5PBDnKuGtSCYs1_driver_IRjQNyaVEpW7j9QLaD0Q5rRXP2i2`.
+  - **Rana Naveed (`xYpV2iVVvTNd0YhsENeGDeZ5Cai2`):** verified `0` real reviews in Firestore (`rating=0.0, total_reviews=0`; no dummy reviews created).
+  - Synced `3` orphaned root `Reviews` docs into `Driver/{id}/Reviews` and cleared stale `rating=5, total_reviews=0` mismatches on `hamza`, `Shoaib`, and `rauf`.
+
+---
+
+## ADMIN PANEL AND FLUTTER APP DATA CONSISTENCY
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live production after deploy)
+
+- `TruckLinkAiOrignal`: `dart analyze lib/Core/Services/reviewService.dart` passed with `No issues found!`.
+- `admin_panel`: `npx tsc --noEmit` passed with 0 errors; `npm run build` verified; `Ratings.tsx` and `firestoreService.ts` synchronized with `Driver`, `Broker`, `Reviews`, and `DriverNetwork`.
+- Official production Vercel projects preserved: `trucklinkai-adminpanal` (`https://trucklinkai-adminpanal.vercel.app/`) and `trucklinkaiorignal` (`https://trucklinkaiorignal.vercel.app/`).
