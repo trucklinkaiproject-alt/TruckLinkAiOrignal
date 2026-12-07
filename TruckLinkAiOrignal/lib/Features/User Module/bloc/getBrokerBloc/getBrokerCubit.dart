@@ -417,8 +417,14 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     double? pickupLat,
     double? pickupLng,
   }) async {
+    int totalDriverCount = 0;
+    int onlineDriverCount = 0;
+    int offlineDriverCount = 0;
+    int availableDriverCount = 0;
+    int onRideDriverCount = 0;
     int matchingCount = 0;
     int onlineMatchingCount = 0;
+    final Set<String> vehicleTypes = {};
     double? nearestDistanceKm;
     double? nearestOfflineDistanceKm;
 
@@ -454,7 +460,62 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         if (linkedBroker.isNotEmpty && linkedBroker != brokerId) {
           continue;
         }
+        final String dStatus = (driverData['status'] ?? 'active').toString().toLowerCase().trim();
+        if (dStatus == 'blocked' || dStatus == 'suspended' || dStatus == 'deleted') {
+          continue;
+        }
         brokerDrivers.add(driverData);
+        totalDriverCount++;
+
+        final String vType = (driverData['vehicle_type'] ??
+                driverData['vehicleType'] ??
+                driverData['truck_type'] ??
+                driverData['truckType'] ??
+                '')
+            .toString()
+            .trim();
+        if (vType.isNotEmpty) {
+          vehicleTypes.add(vType);
+        }
+
+        final String avail = (driverData['availability_status'] ?? '')
+            .toString()
+            .toLowerCase()
+            .trim();
+        final bool isOnRide = avail == 'on_ride' ||
+            avail == 'onride' ||
+            avail == 'on_trip' ||
+            avail == 'ontrip' ||
+            avail == 'busy' ||
+            driverData['has_active_ride'] == true ||
+            (driverData['current_order_id'] ?? '').toString().trim().isNotEmpty;
+        if (isOnRide) {
+          onRideDriverCount++;
+        }
+
+        final bool isStrictlyOnline = isDriverStrictlyOnlineAndLocated(driverData, '');
+        final DateTime? lastSeen = _parseDriverTimestamp(
+          driverData['last_seen'] ?? driverData['last_location_update'],
+        );
+        final bool isFreshOnline = driverData['manual_offline'] != true &&
+            avail != 'offline' &&
+            (avail == 'online' || driverData['is_online'] == true) &&
+            (lastSeen == null ||
+                DateTime.now().difference(lastSeen).inSeconds.abs() <= 120);
+
+        if (isStrictlyOnline || isFreshOnline) {
+          onlineDriverCount++;
+        } else {
+          offlineDriverCount++;
+        }
+
+        if ((isStrictlyOnline || isFreshOnline) &&
+            !isOnRide &&
+            driverData['vehicle_available'] != false &&
+            driverData['is_available'] != false) {
+          availableDriverCount++;
+        }
+
         if (isDriverVehicleMatch(driverData, requiredVehicleType)) {
           matchingCount++;
           if (isDriverStrictlyOnlineAndLocated(driverData, requiredVehicleType)) {
@@ -484,8 +545,14 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     }
 
     return {
+      'totalDriverCount': totalDriverCount,
+      'onlineDriverCount': onlineDriverCount,
+      'offlineDriverCount': offlineDriverCount,
+      'availableDriverCount': availableDriverCount,
+      'onRideDriverCount': onRideDriverCount,
       'matchingCount': matchingCount,
       'onlineMatchingCount': onlineMatchingCount,
+      'driverVehicleTypes': vehicleTypes.toList(),
       'nearestDistanceKm': nearestDistanceKm,
       'nearestOfflineDistanceKm': nearestOfflineDistanceKm,
     };
@@ -550,6 +617,21 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
                 pickupLng: pickupLng,
               );
 
+              final int totalDriverCount =
+                  (inspection['totalDriverCount'] as num?)?.toInt() ?? 0;
+              final int onlineDriverCount =
+                  (inspection['onlineDriverCount'] as num?)?.toInt() ?? 0;
+              final int offlineDriverCount =
+                  (inspection['offlineDriverCount'] as num?)?.toInt() ?? 0;
+              final int availableDriverCount =
+                  (inspection['availableDriverCount'] as num?)?.toInt() ?? 0;
+              final int onRideDriverCount =
+                  (inspection['onRideDriverCount'] as num?)?.toInt() ?? 0;
+              final List<String> driverVehicleTypes =
+                  (inspection['driverVehicleTypes'] as List?)
+                          ?.map((e) => e.toString())
+                          .toList() ??
+                      const [];
               final int matchingCount = (inspection['matchingCount'] as num?)?.toInt() ?? 0;
               final int onlineMatchingCount =
                   (inspection['onlineMatchingCount'] as num?)?.toInt() ?? 0;
@@ -557,7 +639,6 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
                   inspection['nearestDistanceKm'] as double?;
               final double? nearestOfflineDistanceKm =
                   inspection['nearestOfflineDistanceKm'] as double?;
-              if (matchingCount == 0) return;
 
               final bool brokerIsOnline = isBrokerOnline(broker);
               final bool isOnlineEligible =
@@ -566,10 +647,17 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
               final enrichedBroker = {
                 ...broker,
                 'matched_vehicle_type': targetVehicle,
+                'totalDriverCount': totalDriverCount,
+                'onlineDriverCount': onlineDriverCount,
+                'offlineDriverCount': offlineDriverCount,
+                'availableDriverCount': availableDriverCount,
+                'onRideDriverCount': onRideDriverCount,
+                'driverVehicleTypes': driverVehicleTypes,
                 'matchingDriverCount': matchingCount,
                 'onlineMatchingDriverCount': onlineMatchingCount,
                 'nearestDriverDistanceKm': nearestDistanceKm,
                 'nearestOfflineDriverDistanceKm': nearestOfflineDistanceKm,
+                'broker_presence_online': brokerIsOnline,
                 'is_online': isOnlineEligible,
               };
 

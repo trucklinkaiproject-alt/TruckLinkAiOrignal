@@ -581,13 +581,31 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                         Map<String, dynamic> broker, {
                         required bool isOnlineSection,
                       }) {
-                        final int onlineCount =
+                        final int onlineMatchingCount =
                             (broker['onlineMatchingDriverCount'] as num?)?.toInt() ?? 0;
-                        final int totalCount =
-                            (broker['matchingDriverCount'] as num?)?.toInt() ?? 0;
+                        final int totalDrivers =
+                            (broker['totalDriverCount'] as num?)?.toInt() ?? 0;
+                        final int onlineDrivers =
+                            (broker['onlineDriverCount'] as num?)?.toInt() ?? 0;
+                        final int offlineDrivers =
+                            (broker['offlineDriverCount'] as num?)?.toInt() ?? 0;
+                        final int availableDrivers =
+                            (broker['availableDriverCount'] as num?)?.toInt() ?? 0;
+                        final int onRideDrivers =
+                            (broker['onRideDriverCount'] as num?)?.toInt() ?? 0;
+                        final bool brokerPresenceOnline =
+                            broker['broker_presence_online'] == true;
+                        final List<String> vehicleTypes =
+                            (broker['driverVehicleTypes'] as List?)
+                                    ?.map((e) => e.toString())
+                                    .toList() ??
+                                const [];
+
                         final String availabilityNote = isOnlineSection
-                            ? "Online • $onlineCount driver${onlineCount == 1 ? '' : 's'} ready"
-                            : "Offline • $totalCount matching driver${totalCount == 1 ? '' : 's'}";
+                            ? "Online • $onlineMatchingCount eligible driver${onlineMatchingCount == 1 ? '' : 's'} ready"
+                            : (brokerPresenceOnline
+                                ? "Broker Online • Not eligible for immediate assignment"
+                                : "Broker Offline • Not available for immediate assignment");
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -602,24 +620,63 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                     decoration: BoxDecoration(
                                       color: isOnlineSection
                                           ? Colors.green
-                                          : Colors.grey,
+                                          : (brokerPresenceOnline ? Colors.orange : Colors.grey),
                                       shape: BoxShape.circle,
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  Text(
-                                    availabilityNote,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: isOnlineSection
-                                          ? Colors.green.shade700
-                                          : Colors.grey.shade600,
+                                  Expanded(
+                                    child: Text(
+                                      availabilityNote,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isOnlineSection
+                                            ? Colors.green.shade700
+                                            : (brokerPresenceOnline
+                                                ? Colors.orange.shade700
+                                                : Colors.grey.shade600),
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            if (!isOnlineSection)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 22, right: 22, bottom: 6),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text(
+                                      "Drivers: $totalDrivers total",
+                                      style: TextStyle(fontSize: 11, color: Colors.grey[600], fontWeight: FontWeight.w600),
+                                    ),
+                                    Text(
+                                      "• Online: $onlineDrivers",
+                                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                                    ),
+                                    Text(
+                                      "• Offline: $offlineDrivers",
+                                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                                    ),
+                                    Text(
+                                      "• Available: $availableDrivers",
+                                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                                    ),
+                                    Text(
+                                      "• On Ride: $onRideDrivers",
+                                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                                    ),
+                                    if (vehicleTypes.isNotEmpty)
+                                      Text(
+                                        "• Vehicles: ${vehicleTypes.join(', ')}",
+                                        style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             Brokerdetailcontainer(
                               name: broker["companyName"] ??
                                   broker["name"] ??

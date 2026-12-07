@@ -502,7 +502,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  "Find a Broker",
+                                  hasConnectedBroker ? "Broker Network" : "Find a Broker",
                                   style: TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.w800,
@@ -511,7 +511,9 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                                 ),
                                 SizedBox(height: 2),
                                 Text(
-                                  "Discover registered Brokers to join network",
+                                  hasConnectedBroker
+                                      ? "Manage your current Broker or leave to join another"
+                                      : "Discover registered Brokers to join network",
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     color: Colors.grey,
@@ -593,7 +595,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: const Text(
-                                      "Connected",
+                                      "Accepted • Connected",
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
@@ -603,6 +605,45 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                                   ),
                                 ],
                               ),
+                              if (state is FindBrokerLoadedState) ...[
+                                Builder(
+                                  builder: (_) {
+                                    final match = state.allBrokers.where(
+                                      (b) => (b['id'] ?? b['uid'] ?? '').toString() == currentDriver!.brokerId,
+                                    );
+                                    if (match.isEmpty) return const SizedBox.shrink();
+                                    final b = match.first;
+                                    final email = (b['email'] ?? '').toString();
+                                    final phone = (b['phone'] ?? '').toString();
+                                    if (email.isEmpty && phone.isEmpty) return const SizedBox.shrink();
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 10),
+                                      child: Wrap(
+                                        spacing: 14,
+                                        runSpacing: 4,
+                                        children: [
+                                          if (email.isNotEmpty)
+                                            Text(
+                                              email,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          if (phone.isNotEmpty)
+                                            Text(
+                                              phone,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
                               const SizedBox(height: 12),
                               SizedBox(
                                 width: double.infinity,
@@ -616,7 +657,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                                   ),
                                   icon: const Icon(Icons.logout_rounded, size: 17, color: Colors.redAccent),
                                   label: const Text(
-                                    "Leave Broker Network",
+                                    "Leave Current Broker",
                                     style: TextStyle(
                                       color: Colors.redAccent,
                                       fontWeight: FontWeight.w700,

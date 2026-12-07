@@ -1014,3 +1014,82 @@
 
 - Verified real-time Firestore listeners across `BrokerDriverRequestsCubit`, `BrokerBottomNavBar`, `FindBrokerCubit`, `GetBrokerCubit`, and `ReviewService`.
 - Static analysis: `dart analyze lib` running/verified across all modified modules.
+
+---
+
+## DRIVER LEAVE CURRENT BROKER FUNCTIONALITY
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live multi-account flow)
+
+- Updated `DriverSettingsPage` (`driverSettingsPage.dart`) `Broker Network` subtitle to clearly surface `"Leave or change Broker"` when connected.
+- Updated `FindBrokerPage` (`findBrokerPage.dart`) to show the **Current Broker Network** card with `"Accepted • Connected"`, Broker details (`email`, `phone` when available), and a prominent **`Leave Current Broker`** button + confirmation dialog.
+- `FindBrokerCubit.leaveBrokerNetwork` atomically checks for active trips/orders (`has_active_ride`, `on_ride`, `current_order_id`), clears `broker_id`/`brokerId`/`broker_name`/`network_status: 'unassigned'`, deletes `Broker/{oldBrokerId}/DriverNetwork/{driverId}`, marks `DriverRequests/{driverId}` as `'left'`, notifies the old Broker, and preserves historical orders and trips.
+
+---
+
+## DRIVER FIND AND JOIN ANOTHER BROKER
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- After leaving the previous Broker, the eligible Broker list immediately unlocks `"Send Request"` for other eligible Brokers, creating `Broker/{newBrokerId}/DriverRequests/{driverId}` (`status: 'pending'`), setting `Driver.request_status = 'pending'`, and notifying the target Broker. Membership activates only upon Broker acceptance.
+
+---
+
+## DRIVER BROKER MEMBERSHIP DATA CONSISTENCY
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Enforced single-active-Broker integrity across `FindBrokerCubit` (transactional leave + pending/connected guards), `BrokerDriverRequestsCubit.acceptRequest` (checks `existingBrokerId` and writes `Driver/{driverId}` + `Broker/{brokerId}/DriverNetwork/{driverId}` atomically), and `firestore.rules`.
+
+---
+
+## USER ELIGIBLE ONLINE BROKERS FILTERING
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Verified `GetBrokerCubit.listenToEligibleBrokers` (`getBrokerCubit.dart`) places Brokers in the default Online Eligible list ONLY when `isBrokerOnline(broker) && onlineMatchingCount > 0` (active Broker, genuinely Online Broker presence, and >= 1 strictly online, available, vehicle-matched, non-on-ride Driver with fresh GPS `<= 120s`).
+- Removed `"Browse All Brokers Directory"` from `BrokerSelectionPage` (`brokerselectionpage.dart`).
+
+---
+
+## USER SHOW OFFLINE BROKERS FUNCTIONALITY
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Updated `GetBrokerCubit.listenToEligibleBrokers` so active Brokers not qualifying for the default Online Eligible list (including Offline Brokers or Brokers with 0 online/matching Drivers) are placed in `offlineBrokers` instead of being dropped (`if (matchingCount == 0) return;` removed).
+- `BrokerSelectionPage` keeps Offline Brokers collapsed by default behind the `Show Offline Brokers` / `Hide Offline Brokers` toggle and deduplicates all Brokers by unique Broker document ID (`uid`/`brokerId`/`id`).
+
+---
+
+## USER BROKER DRIVER COUNTS AND DISTANCE
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Updated `GetBrokerCubit.inspectBrokerDrivers` to compute real Firestore Driver counts (`totalDriverCount`, `onlineDriverCount`, `offlineDriverCount`, `availableDriverCount`, `onRideDriverCount`, `driverVehicleTypes`) and nearest Driver distance (`nearestDriverDistanceKm` / `nearestOfflineDriverDistanceKm`, falling back to `"Distance Unavailable"` when coordinates are missing or stale).
+- Updated `BrokerSelectionPage` Offline Broker cards to display `"Broker Online • Not eligible for immediate assignment"` / `"Broker Offline • Not available for immediate assignment"` along with all real Driver counts and vehicle types.
+
+---
+
+## REAL-TIME BROKER DRIVER AVAILABILITY SYNCHRONIZATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Real-time `snapshots()` streams in `DriverCubit`, `BrokerDriverRequestsCubit`, `BrokerBottomNavBar`, and `GetBrokerCubit` keep Driver membership, Broker eligibility, Driver counts, and Online/Offline separation synchronized without manual refreshes.
+
+---
+
+## FIRESTORE SECURITY AND REGRESSION TESTING
+
+**Date:** 2026-12-08  
+**Status:** `Partial` (Static analysis & rules deployment passed; live E2E `NEEDS TESTING`)
+
+- `dart analyze lib` (`TruckLinkAiOrignal`): verified clean (`No issues found!`).
+- `firebase deploy --only firestore:rules --project trucklink-ai-orignal`: `+ Deploy complete!`.
+- Live E2E Driver Broker switching and User Online/Offline Broker selection require multi-account verification on https://trucklinkaiorignal.vercel.app/.

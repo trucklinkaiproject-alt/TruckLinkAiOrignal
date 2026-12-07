@@ -245,7 +245,9 @@ class DriverSettingsPage extends StatelessWidget {
                     buildProfileOption(
                       icon: Icons.business_outlined,
                       title: 'Broker Network',
-                      subtitle: state.brokerName ?? (driver.brokerId != null ? 'Connected (${driver.brokerId})' : 'Not Connected'),
+                      subtitle: (driver.brokerId != null && driver.brokerId!.trim().isNotEmpty)
+                          ? 'Connected to ${state.brokerName ?? driver.brokerName ?? 'Broker'} • Leave or change Broker'
+                          : 'Not Connected • Tap to find & join a Broker',
                       onTap: () {
                         Navigator.push(
                           context,
