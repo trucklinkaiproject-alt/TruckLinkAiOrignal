@@ -23,6 +23,7 @@ if ML_ROOT not in sys.path:
 load_dotenv()
 
 from training.feature_engineering import CANONICAL_VEHICLE_TYPES
+from config.ranking_weights import get_ranking_weights_percent
 from inference.recommender import BrokerRecommender
 from api.schemas import (
     RecommendationRequest,
@@ -76,7 +77,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="TruckLink AI - Broker Recommendation & Admin Engine",
     description="FOSS AI Broker Recommendation & Secure Admin Management Microservice for TruckLink AI",
-    version="1.1.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -98,13 +99,17 @@ init_services()
 
 @app.get("/health", response_model=HealthResponse)
 def health_check():
-    """Returns service health, model version, and Firestore connectivity."""
+    """Returns service health, model version, active weights, and Firestore connectivity."""
     return HealthResponse(
         status="healthy",
         model_loaded=recommender is not None and recommender.model is not None,
-        model_version=recommender.metadata.get("version", "1.0.0") if recommender else "unknown",
+        model_version=recommender.metadata.get("version", "2.0.0") if recommender else "unknown",
+        model_type=recommender.metadata.get("model_type", "RandomForestClassifier") if recommender else None,
         firestore_connected=repository.is_connected if repository else False,
         canonical_vehicle_types=CANONICAL_VEHICLE_TYPES,
+        ranking_weights_percent=get_ranking_weights_percent(
+            recommender.ranking_weights if recommender else None
+        ),
     )
 
 
@@ -122,7 +127,8 @@ def readiness_check():
     return {
         "status": "ready",
         "model_loaded": True,
-        "model_version": recommender.metadata.get("version", "1.0.0"),
+        "model_version": recommender.metadata.get("version", "2.0.0"),
+        "model_type": recommender.metadata.get("model_type", "RandomForestClassifier"),
         "firestore_connected": repository.is_connected if repository else False,
     }
 
@@ -185,6 +191,9 @@ def recommend_brokers(
             brokers_data=brokers,
             broker_drivers_map=broker_drivers_map,
             cargo_type=req.cargo_type,
+            weight=req.weight,
+            drop_lat=req.drop_lat,
+            drop_lng=req.drop_lng,
         )
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(ve))
@@ -210,7 +219,8 @@ def recommend_brokers(
         total_eligible_brokers=total_eligible,
         ai_executed=ai_executed,
         recommendations=items,
-        model_version=recommender.metadata.get("version", "1.0.0"),
+        model_version=recommender.metadata.get("version", "2.0.0"),
+        ranking_weights_percent=get_ranking_weights_percent(recommender.ranking_weights),
         message=message,
     )
 

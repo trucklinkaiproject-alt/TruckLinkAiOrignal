@@ -109,7 +109,18 @@ class FirestoreRepository:
                 is_online = data.get("is_online")
                 is_online_camel = data.get("isOnline")
 
-                if status in ("blocked", "suspended", "inactive", "offline"):
+                if status in (
+                    "blocked",
+                    "suspended",
+                    "inactive",
+                    "offline",
+                    "deleted",
+                    "pending",
+                    "unverified",
+                    "waiting_for_email_verification",
+                ):
+                    continue
+                if data.get("email_verified") is False:
                     continue
                 if avail == "offline" or is_online is False or is_online_camel is False:
                     continue

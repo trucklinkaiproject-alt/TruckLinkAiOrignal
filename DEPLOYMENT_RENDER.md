@@ -11,8 +11,9 @@ All configuration files have been prepared:
 - `requirements.txt`: Root and `ml/` Python dependencies pinned for cloud deployment.
 - `Dockerfile`: Portable container configuration (optional alternative to native Python runtime).
 - `.gitignore`: Hardened against leaking credentials, `.env` files, or service account keys.
-- `ml/models/broker_recommender.pkl`: Pre-trained ML model artifact (~475 KB, packaged directly in repo).
-- `ml/api/main.py`: Configured to dynamically bind to `0.0.0.0:$PORT` with `/health` and `/ready` endpoints and CORS enabled.
+- `ml/models/broker_recommender.pkl`: Pre-trained ML model artifact (~4.6 MB compressed `RandomForestClassifier` v2.0.0, packaged directly in repo).
+- `ml/config/ranking_weights.py`: Validated priority ranking weights (`25/20/15/15/10/7/4/2/2` summing to `100%`).
+- `ml/api/main.py`: Configured to dynamically bind to `0.0.0.0:$PORT` with `/health`, `/ready`, `/recommend`, and `/admin/*` endpoints and CORS enabled.
 - `ml/api/firestore_repository.py`: Configured to read Firebase credentials from the `FIREBASE_CREDENTIALS_JSON` environment variable.
 
 ---
@@ -83,7 +84,8 @@ Expected response:
 {
   "status": "healthy",
   "model_loaded": true,
-  "model_version": "1.0.0",
+  "model_version": "2.0.0",
+  "model_type": "RandomForestClassifier",
   "firestore_connected": true,
   "canonical_vehicle_types": [
     "Truck",
@@ -94,7 +96,18 @@ Expected response:
     "Shahzore",
     "Loader Rickshaw",
     "Other"
-  ]
+  ],
+  "ranking_weights_percent": {
+    "matching_driver_availability": 25.0,
+    "distance": 20.0,
+    "broker_rating": 15.0,
+    "completion_rate": 15.0,
+    "customer_reviews": 10.0,
+    "cancellation_rate": 7.0,
+    "acceptance_rate": 4.0,
+    "response_time": 2.0,
+    "experience_and_other": 2.0
+  }
 }
 ```
 
@@ -107,10 +120,19 @@ Expected response:
 {
   "status": "ready",
   "model_loaded": true,
-  "model_version": "1.0.0",
+  "model_version": "2.0.0",
+  "model_type": "RandomForestClassifier",
   "firestore_connected": true
 }
 ```
+
+### 3. Authenticated Recommendation Verification (`POST /recommend`)
+Send a valid Firebase ID token (`Authorization: Bearer <FIREBASE_ID_TOKEN>`) with `pickup_lat`, `pickup_lng`, and `required_vehicle_type`.
+Verify response contains:
+- `"model_version": "2.0.0"`
+- `"ranking_weights_percent"` matching `25/20/15/15/10/7/4/2/2`
+- `"distance_metric": "straight_line_haversine_km"`
+- `"ranking_explanation"` and `"score_breakdown"` on each returned broker (up to Top 3 genuine eligible matches).
 
 ### 3. Interactive Swagger Documentation
 Open in your browser:

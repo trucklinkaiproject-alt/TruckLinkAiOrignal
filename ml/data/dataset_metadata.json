@@ -1,0 +1,55 @@
+{
+  "dataset_version": "2.0.0",
+  "generated_at_utc": "2026-12-08T13:53:28.573051+00:00",
+  "random_seed": 42,
+  "source": "synthetic_simulation",
+  "is_synthetic": true,
+  "synthetic_records_count": 81126,
+  "genuine_records_count": 0,
+  "genuine_firestore_audit": {
+    "checked": true,
+    "genuine_training_pairs_usable": 0,
+    "reason": "Inspected live Firestore read-only (22 brokers, 102 drivers, 41 orders, 26 completed, 11 reviews). Insufficient historical multi-broker competition logs & point-in-time driver GPS snapshots for standalone model training; synthetic simulation is required and kept strictly separate.",
+    "live_brokers_count": 22,
+    "live_drivers_count": 102,
+    "live_orders_count": 41,
+    "live_completed_orders_count": 26,
+    "live_reviews_count": 11
+  },
+  "unique_brokers": 300,
+  "unique_drivers": 2400,
+  "unique_requests": 12500,
+  "candidate_evaluation_rows": 81126,
+  "positive_outcomes": 20447,
+  "negative_outcomes": 60679,
+  "positive_rate_percent": 25.2,
+  "relevance_grade_distribution": {
+    "0": 60679,
+    "1": 4783,
+    "2": 8397,
+    "3": 7267
+  },
+  "eligibility_distribution": {
+    "eligible": 26525,
+    "no_matching_driver": 25843,
+    "broker_offline": 10740,
+    "driver_unavailable": 10627,
+    "driver_too_far": 7391
+  },
+  "generation_parameters": {
+    "num_brokers": 300,
+    "num_drivers": 2400,
+    "num_requests": 12500,
+    "candidates_per_request_range": [
+      5,
+      8
+    ],
+    "hubs_count": 12
+  },
+  "files": {
+    "brokers_csv_bytes": 53825,
+    "drivers_csv_bytes": 365132,
+    "requests_csv_bytes": 1956130,
+    "history_csv_bytes": 15222981
+  }
+}

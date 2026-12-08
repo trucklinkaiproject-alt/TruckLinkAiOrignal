@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0",
   "canonical_vehicle_types": [
     "Truck",
     "Van",
@@ -10,29 +10,95 @@
     "Loader Rickshaw",
     "Other"
   ],
+  "canonical_cargo_types": [
+    "Furniture",
+    "Plastic",
+    "Glass",
+    "Iron",
+    "Machinery",
+    "Other"
+  ],
   "numeric_features": [
-    "nearest_driver_distance_km",
     "active_drivers_count",
+    "nearest_driver_distance_km",
+    "avg_driver_distance_km",
     "broker_rating",
+    "total_reviews",
+    "verified_reviews_count",
+    "total_requests",
+    "accepted_requests",
+    "completed_requests",
+    "cancelled_requests",
     "broker_acceptance_rate",
     "broker_completion_rate",
     "broker_cancellation_rate",
-    "total_requests"
+    "avg_response_time_minutes",
+    "broker_tenure_days",
+    "is_verified",
+    "shipment_weight_kg",
+    "estimated_trip_distance_km"
+  ],
+  "availability_flag_features": [
+    "has_reviews",
+    "has_response_time",
+    "has_history"
+  ],
+  "priority_component_features": [
+    "availability_score",
+    "distance_score",
+    "rating_score",
+    "completion_score",
+    "review_score",
+    "cancellation_score",
+    "acceptance_score",
+    "response_time_score",
+    "experience_score"
   ],
   "engineered_features": [
-    "distance_decay_score",
-    "broker_quality_index"
+    "has_reviews",
+    "has_response_time",
+    "has_history",
+    "availability_score",
+    "distance_score",
+    "rating_score",
+    "completion_score",
+    "review_score",
+    "cancellation_score",
+    "acceptance_score",
+    "response_time_score",
+    "experience_score"
   ],
   "model_features": [
-    "nearest_driver_distance_km",
     "active_drivers_count",
+    "nearest_driver_distance_km",
+    "avg_driver_distance_km",
     "broker_rating",
+    "total_reviews",
+    "verified_reviews_count",
+    "total_requests",
+    "accepted_requests",
+    "completed_requests",
+    "cancelled_requests",
     "broker_acceptance_rate",
     "broker_completion_rate",
     "broker_cancellation_rate",
-    "total_requests",
-    "distance_decay_score",
-    "broker_quality_index",
+    "avg_response_time_minutes",
+    "broker_tenure_days",
+    "is_verified",
+    "shipment_weight_kg",
+    "estimated_trip_distance_km",
+    "has_reviews",
+    "has_response_time",
+    "has_history",
+    "availability_score",
+    "distance_score",
+    "rating_score",
+    "completion_score",
+    "review_score",
+    "cancellation_score",
+    "acceptance_score",
+    "response_time_score",
+    "experience_score",
     "vehicle_truck",
     "vehicle_van",
     "vehicle_trailer",
@@ -40,8 +106,17 @@
     "vehicle_pickup_truck",
     "vehicle_shahzore",
     "vehicle_loader_rickshaw",
-    "vehicle_other"
+    "vehicle_other",
+    "cargo_furniture",
+    "cargo_plastic",
+    "cargo_glass",
+    "cargo_iron",
+    "cargo_machinery",
+    "cargo_other"
   ],
-  "feature_count": 17,
-  "target_column": "is_successful"
+  "feature_count": 44,
+  "target_columns": [
+    "is_successful",
+    "relevance_grade"
+  ]
 }

@@ -24,9 +24,16 @@ class AiRecommendationCard extends StatelessWidget {
       case 'TOP_RATED_BROKER':
         return 'Top Rated';
       case 'MULTIPLE_VEHICLES_AVAILABLE':
+      case 'MATCHING_DRIVERS_AVAILABLE':
         return 'Fleet Available';
+      case 'VERIFIED_CUSTOMER_REVIEWS':
+        return 'Verified Reviews';
+      case 'LOW_CANCELLATION_RATE':
+        return 'Reliable';
       case 'HIGH_ACCEPTANCE_RATE':
         return 'Fast Response';
+      case 'REQUIRED_VEHICLE_VERIFIED':
+        return 'Vehicle Ready';
       default:
         return 'Verified Fleet';
     }
@@ -304,7 +311,7 @@ class AiRecommendationCard extends StatelessWidget {
                       return Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: Colors.grey[100],
+                          color: AppTheme.nestedSurface(context),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: Colors.grey.withValues(alpha: 0.25),
@@ -315,11 +322,25 @@ class AiRecommendationCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
-                            color: Colors.grey[700],
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       );
                     }).toList(),
+                  ),
+                ],
+
+                if (recommendation.rankingExplanation.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    recommendation.rankingExplanation.take(2).join(' '),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      height: 1.3,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
 

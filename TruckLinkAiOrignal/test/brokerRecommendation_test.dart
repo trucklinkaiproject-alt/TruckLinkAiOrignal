@@ -74,6 +74,42 @@ void main() {
       expect(model.brokerRating, 0.0);
       expect(model.nearestDriverDistanceKm, 0.0);
       expect(model.reasonCodes, isEmpty);
+      expect(model.rankingExplanation, isEmpty);
+      expect(model.distanceMetric, 'straight_line_haversine_km');
+    });
+
+    test('parses v2 explainability fields cleanly while remaining backward compatible', () {
+      final json = {
+        'rank': 1,
+        'broker_id': 'broker_v2',
+        'broker_name': 'Khyber Haulage',
+        'broker_rating': 4.7,
+        'total_reviews': 14,
+        'nearest_driver_distance_km': 6.4,
+        'avg_driver_distance_km': 9.8,
+        'active_drivers_count': 3,
+        'recommendation_score': 0.8912,
+        'ml_score': 0.91,
+        'priority_score': 0.878,
+        'required_vehicle_type': 'Truck',
+        'reason_codes': ['MULTIPLE_VEHICLES_AVAILABLE', 'DRIVER_CLOSE_PROXIMITY'],
+        'ranking_explanation': ['Online broker with 3 available Truck driver(s).'],
+        'score_breakdown': {'final_score': 0.8912},
+        'distance_metric': 'straight_line_haversine_km',
+        'model_version': '2.0.0',
+        'cancellation_rate': 4.5,
+        'avg_response_time_minutes': 12.0,
+      };
+
+      final model = BrokerRecommendationModel.fromJson(json);
+      expect(model.modelVersion, '2.0.0');
+      expect(model.avgDriverDistanceKm, 9.8);
+      expect(model.mlScore, 0.91);
+      expect(model.priorityScore, 0.878);
+      expect(model.cancellationRate, 4.5);
+      expect(model.avgResponseTimeMinutes, 12.0);
+      expect(model.rankingExplanation.length, 1);
+      expect(model.scoreBreakdown['final_score'], 0.8912);
     });
   });
 

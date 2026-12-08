@@ -6,7 +6,7 @@ Admin-Managed Broker & Driver Account API.
 """
 
 import re
-from typing import List, Optional, Literal
+from typing import List, Optional, Literal, Dict, Any
 from pydantic import BaseModel, Field, field_validator
 from training.feature_engineering import CANONICAL_VEHICLE_TYPES, CANONICAL_CARGO_TYPES
 from inference.feature_builder import normalize_vehicle_string
@@ -52,23 +52,31 @@ class RecommendationRequest(BaseModel):
 
 
 class BrokerRecommendationItem(BaseModel):
-    rank: int = Field(..., ge=1, le=3, description="1-indexed recommendation position")
+    rank: int = Field(..., ge=1, le=10, description="1-indexed recommendation position")
     broker_id: str
     broker_name: str
     broker_phone: Optional[str] = ""
     broker_rating: float = Field(..., ge=0.0, le=5.0)
     total_reviews: int = Field(default=0)
-    nearest_driver_distance_km: float = Field(..., description="Distance in km to nearest available eligible driver")
+    nearest_driver_distance_km: float = Field(..., description="Straight-line Haversine distance (km) to nearest available eligible driver")
+    avg_driver_distance_km: Optional[float] = Field(default=None, description="Straight-line Haversine average distance (km) across available matching drivers")
     active_drivers_count: int = Field(..., description="Count of eligible online drivers in broker fleet")
-    recommendation_score: float = Field(..., ge=0.0, le=1.0, description="AI predicted success/suitability score")
+    recommendation_score: float = Field(..., ge=0.0, le=1.0, description="Combined AI + priority suitability score")
+    ml_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="ML model predicted suitability probability")
+    priority_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Configured multi-factor priority weighted score")
     required_vehicle_type: str
     reason_codes: List[str] = Field(default_factory=list, description="Machine explainable reason codes")
+    ranking_explanation: List[str] = Field(default_factory=list, description="Human-readable grounded ranking reasons")
+    score_breakdown: Dict[str, Any] = Field(default_factory=dict, description="Factor-by-factor normalized weights and contributions")
+    distance_metric: str = Field(default="straight_line_haversine_km", description="Explicit distance calculation method")
     model_version: str
     is_verified: bool = Field(default=False, description="Whether the broker is a verified partner")
     completed_requests: int = Field(default=0, description="Broker completed shipment count")
     total_requests: int = Field(default=0, description="Broker total shipment count")
     completion_rate: float = Field(default=0.0, description="Broker historical completion rate percentage")
     acceptance_rate: float = Field(default=0.0, description="Broker historical acceptance rate percentage")
+    cancellation_rate: Optional[float] = Field(default=None, description="Broker historical cancellation rate percentage")
+    avg_response_time_minutes: Optional[float] = Field(default=None, description="Average broker response time in minutes if tracked")
 
 
 class RecommendationResponse(BaseModel):
@@ -81,6 +89,7 @@ class RecommendationResponse(BaseModel):
     )
     recommendations: List[BrokerRecommendationItem]
     model_version: str
+    ranking_weights_percent: Optional[Dict[str, float]] = None
     message: Optional[str] = None
 
 
@@ -88,8 +97,10 @@ class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
     model_version: str
+    model_type: Optional[str] = None
     firestore_connected: bool
     canonical_vehicle_types: List[str]
+    ranking_weights_percent: Optional[Dict[str, float]] = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────

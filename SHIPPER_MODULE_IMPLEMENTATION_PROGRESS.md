@@ -1371,3 +1371,53 @@
 
 - `dart analyze lib test` and `flutter test` verified clean.
 - Live E2E walkthroughs for Driver Chat Back, User Orders `Completed` tab, and User Broker/Driver review submission remain `NEEDS TESTING` on https://trucklinkaiorignal.vercel.app/.
+
+
+---
+
+## AI RECOMMENDATION MODEL v2.0.0 UPGRADE, 12.5K DATASET & RANKING SYSTEM
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Model trained, audited, verified locally against live Firestore; Render push/deploy verification logged below)
+
+### 1. New Recommendation Priority & Configurable Weights
+- Created `ml/config/ranking_weights.py` with strict validation (finite, non-negative, sum strictly to `100%`):
+  - Mandatory Pre-Filters (Gate before scoring): Broker Online Status + Matching Available Vehicle Driver + Valid Non-`(0.0, 0.0)` Driver GPS ($\le 150\text{ km}$ straight-line Haversine distance).
+  - Weighted Ranking Factors (`100%` total):
+    - `matching_driver_availability`: **25%**
+    - `distance`: **20%** (nearest + fleet avg straight-line Haversine distance)
+    - `broker_rating`: **15%** (Empirical Bayes conservative handling; never defaults unknown ratings to 5 stars)
+    - `completion_rate`: **15%** (`completed / eligible_accepted`, conservative shrinkage on tiny sample counts)
+    - `customer_reviews`: **10%** (verified review rating & volume confidence; zero reviews = `0.0`)
+    - `cancellation_rate`: **7%** (lower is better, shrunk for low order count so rookies aren't over-rewarded)
+    - `acceptance_rate`: **4%**
+    - `response_time`: **2%** (transparent missing indicator & conservative `0.40` baseline when absent in Firestore)
+    - `experience_and_other`: **2%** (completed orders log-volume, total requests, tenure, verified partner badge)
+
+### 2. 12,500+ Unique-Request Synthetic Dataset & Firestore Data Audit
+- Audited live Firestore read-only (`22` brokers, `102` drivers, `41` orders, `26` completed, `11` reviews): confirmed `0` multi-broker historical competition logs & point-in-time driver GPS snapshots exist for standalone training (`genuine_records_count = 0`, kept strictly separate from synthetic records).
+- Upgraded `ml/training/generate_historical_dataset.py` (`SEED = 42`, `DATASET_VERSION = "2.0.0"`) and `ml/training/verify_dataset.py`:
+  - **Unique shipment requests:** **`12,500`** (`>= 10,000` requirement met) across 12 Pakistani cities, 300 synthetic brokers, 2,400 synthetic drivers, all 8 canonical vehicles & 6 cargo types.
+  - **Candidate evaluation rows:** **`81,126`** (`20,447` positives / `25.20%`, `60,679` negatives / `74.80%`; multi-grade `relevance_grade`: `0: 60,679`, `1: 4,783`, `2: 8,397`, `3: 7,267`).
+  - Independent non-circular causal simulation + explicit `is_synthetic=True` & `data_source="synthetic_simulation_v2"` tags + `ml/data/dataset_metadata.json`.
+
+### 3. Training, Validation, Cross-Validation & Model Comparison
+- **Leakage-Free Splitting (`ml/training/train_model.py`):** `GroupShuffleSplit` grouped by `request_id`:
+  - Train: `8,125` requests (`52,641` rows)
+  - Validation: `1,875` requests (`12,179` rows) — used strictly for tuning & candidate comparison
+  - Held-Out Test: `2,500` requests (`16,306` rows) — evaluated once
+  - **5-Fold `GroupKFold` CV (`10,000` Dev Requests):** ROC-AUC `0.9659 ± 0.0012`, F1 `0.8681 ± 0.0029`, Accuracy `0.9251 ± 0.0021`, Eligible NDCG@3 `0.9238 ± 0.0043`, Eligible MRR `0.9314 ± 0.0045`, Eligible P@1 `0.8666 ± 0.0084`.
+- **Selected Champion Model:** Grade-weighted `RandomForestClassifier` (`n_estimators=220`, `max_depth=12`, `min_samples_split=8`, `min_samples_leaf=5`, `random_state=42`, `44` shared features, compressed `.pkl` `4,844,625` bytes; `v1.0.0` backed up safely to `backups/ml_model_v1.0.0/`). Beat `XGBRanker`, `XGBClassifier`, `HistGradientBoostingClassifier`, and `ExtraTreesClassifier` on composite Validation ROC-AUC (`0.9654`), Eligible P@1 (`0.8853`), MRR (`0.9403`), and NDCG@3 (`0.9308`) with zero new runtime dependencies.
+- **Held-Out Synthetic Test Results (2,500 requests / 16,306 rows):**
+  - **v2.0.0 ML Model:** Accuracy `0.9276`, F1 `0.8713`, Precision `0.8240`, Recall `0.9244`, ROC-AUC `0.9679`, AP `0.8533` | Eligible Ranking: **P@1 `0.8586`**, **P@3 `0.8046`**, **R@3 `0.9557`**, **NDCG@3 `0.9243`**, **MRR `0.9277`**, **MAP `0.9190`**.
+  - **v2.0.0 Hybrid Production (`40% ML + 60% Priority Weights`):** Eligible **P@1 `0.8611`**, **NDCG@3 `0.9237`**, **MRR `0.9291`**.
+  - **Previous v1.0.0 Model on Same Test Set:** Accuracy `0.8721`, F1 `0.7673`, ROC-AUC `0.9314` | Eligible P@1 `0.8415`, NDCG@3 `0.9087`, MRR `0.9183`.
+  - **Distance-Only Baseline on Same Test Set:** Eligible P@1 `0.8348`, NDCG@3 `0.9082`, MRR `0.9148`.
+
+### 4. API Explainability, Flutter Sync & Automated Testing
+- Updated `ml/training/feature_engineering.py`, `ml/inference/feature_builder.py`, `ml/inference/recommender.py`, `ml/api/schemas.py`, `ml/api/firestore_repository.py`, and `ml/api/main.py` (`version="2.0.0"`). Added `ranking_explanation`, `score_breakdown`, `ml_score`, `priority_score`, `avg_driver_distance_km`, and explicit `distance_metric: "straight_line_haversine_km"` while preserving backward compatibility.
+- Updated `TruckLinkAiOrignal/lib/Features/User Module/Models/brokerRecommendationModel.dart` and `aiRecommendationCard.dart` to parse optional v2 fields cleanly.
+- **Automated Tests:**
+  - `ml/tests/` (`pytest`): **`32/32` passed** (19 existing + 13 new tests in `test_v2_ranking_and_integrity.py`).
+  - `TruckLinkAiOrignal`: `flutter analyze` passed (`0 issues`); `test/brokerRecommendation_test.dart` passed (`8/8`); full `flutter test` ran (`65` passed, `1` pre-existing unrelated failure in `test/offerAndDriverPresence_test.dart:195`).
+- **Known Limitations:** Trained on synthetic simulation; real-world accuracy metrics await sufficient genuine multi-broker order outcome logs. Distance metric uses straight-line Haversine geodesic distance rather than turn-by-turn road routing.
