@@ -123,12 +123,55 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     _evaluateAiRecommendations(brokers);
   }
 
+  Map<String, dynamic> _buildNonPiiBrokerSnapshot({
+    Map<String, dynamic>? brokerMap,
+    BrokerRecommendationModel? aiRec,
+  }) {
+    final map = brokerMap ?? const <String, dynamic>{};
+    return {
+      'active_drivers_count': aiRec?.activeDriversCount ??
+          (map['onlineMatchingDriverCount'] as num?)?.toInt() ??
+          0,
+      'nearest_driver_distance_km': aiRec?.nearestDriverDistanceKm ??
+          (map['nearestDriverDistanceKm'] as num?)?.toDouble(),
+      'avg_driver_distance_km': aiRec?.avgDriverDistanceKm,
+      'broker_rating': aiRec?.brokerRating ??
+          (map['rating'] as num?)?.toDouble() ??
+          (map['overall_rating'] as num?)?.toDouble() ??
+          0.0,
+      'total_reviews': aiRec?.totalReviews ??
+          (map['total_reviews'] as num?)?.toInt() ??
+          (map['reviews'] as num?)?.toInt() ??
+          0,
+      'total_requests': aiRec?.totalRequests ??
+          (map['total_requests'] as num?)?.toInt(),
+      'completed_requests': aiRec?.completedRequests ??
+          (map['completed_requests'] as num?)?.toInt() ??
+          0,
+      'accepted_requests': (map['accepted_requests'] as num?)?.toInt() ?? 0,
+      'cancelled_requests': (map['cancelled_requests'] as num?)?.toInt() ?? 0,
+      'acceptance_rate': aiRec?.acceptanceRate ??
+          (map['acceptance_rate'] as num?)?.toDouble() ??
+          0.0,
+      'completion_rate': aiRec?.completionRate ??
+          (map['completion_rate'] as num?)?.toDouble() ??
+          0.0,
+      'cancellation_rate': aiRec?.cancellationRate ??
+          (map['cancellation_rate'] as num?)?.toDouble() ??
+          0.0,
+      'avg_response_time_minutes': aiRec?.avgResponseTimeMinutes,
+      'is_verified': aiRec?.isVerified ?? (map['isVerified'] == true),
+      if (aiRec != null) ...{
+        'ml_score': aiRec.mlScore,
+        'priority_score': aiRec.priorityScore,
+        'recommendation_score': aiRec.recommendationScore,
+        'model_version': aiRec.modelVersion,
+      },
+    };
+  }
+
   void _openBrokerDetailFromAi(BrokerRecommendationModel rec) {
     final currentReq = context.read<CreateReqCubit>().currentRequest;
-    if (currentReq != null) {
-      currentReq.brokerId = rec.brokerId;
-    }
-
     final allBrokers = context.read<GetBrokerCubit>().brokers;
     final matchIndex = allBrokers.indexWhere(
       (b) => _brokerUniqueId(b) == rec.brokerId.trim(),
@@ -153,6 +196,19 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
             'isVerified': rec.isVerified,
           };
 
+    if (currentReq != null) {
+      currentReq.brokerId = rec.brokerId;
+      currentReq.recommendedBrokerId = rec.brokerId;
+      currentReq.candidateBrokerIds = allBrokers
+          .map(_brokerUniqueId)
+          .where((id) => id.isNotEmpty)
+          .toList();
+      currentReq.recommendationSnapshot = _buildNonPiiBrokerSnapshot(
+        brokerMap: matchIndex != -1 ? allBrokers[matchIndex] : null,
+        aiRec: rec,
+      );
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -166,6 +222,19 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     final currentReq = context.read<CreateReqCubit>().currentRequest;
     if (currentReq != null && brokerId.isNotEmpty) {
       currentReq.brokerId = brokerId;
+      final onlineBrokers = context.read<GetBrokerCubit>().brokers;
+      final topRec = context.read<BrokerRecommendationCubit>().topRecommendation;
+      currentReq.recommendedBrokerId = topRec?.brokerId;
+      currentReq.candidateBrokerIds = onlineBrokers
+          .map(_brokerUniqueId)
+          .where((id) => id.isNotEmpty)
+          .toList();
+      currentReq.recommendationSnapshot = _buildNonPiiBrokerSnapshot(
+        brokerMap: broker,
+        aiRec: (topRec != null && topRec.brokerId.trim() == brokerId)
+            ? topRec
+            : null,
+      );
     }
     Navigator.push(
       context,

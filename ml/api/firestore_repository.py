@@ -285,3 +285,46 @@ class FirestoreRepository:
         except Exception as e:
             logger.error(f"Error fetching drivers for broker {broker_id}: {e}")
             return []
+
+    def log_recommendation_event(
+        self,
+        *,
+        request_id: Optional[str],
+        user_uid: str,
+        pickup_lat: float,
+        pickup_lng: float,
+        drop_lat: Optional[float],
+        drop_lng: Optional[float],
+        required_vehicle_type: str,
+        cargo_type: Optional[str],
+        weight: Optional[float],
+        quantity: Optional[int],
+        model_version: str,
+        candidates: List[Dict[str, Any]],
+        ranked_results: List[Dict[str, Any]],
+    ) -> Optional[str]:
+        """Logs anonymized point-in-time broker candidate snapshots to MLRecommendationEvents."""
+        if not self.is_connected or self.db is None or not request_id:
+            return None
+        try:
+            from training.real_data_collector import log_recommendation_event_to_firestore
+
+            return log_recommendation_event_to_firestore(
+                self.db,
+                request_id=request_id,
+                user_uid=user_uid,
+                pickup_lat=pickup_lat,
+                pickup_lng=pickup_lng,
+                drop_lat=drop_lat,
+                drop_lng=drop_lng,
+                required_vehicle_type=required_vehicle_type,
+                cargo_type=cargo_type,
+                weight=weight,
+                quantity=quantity,
+                model_version=model_version,
+                candidates=candidates,
+                ranked_results=ranked_results,
+            )
+        except Exception as exc:
+            logger.warning(f"Non-blocking MLRecommendationEvents log notice: {exc}")
+            return None

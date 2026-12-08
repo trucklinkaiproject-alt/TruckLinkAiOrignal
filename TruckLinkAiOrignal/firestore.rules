@@ -75,6 +75,43 @@ service cloud.firestore {
       allow write: if false; // All writes go through Cloud Functions
     }
 
+    // ─── ML Continuous Learning & Governance Collections ────────────────
+    match /MLPipelineState/{docId} {
+      allow read:  if isAdmin();
+      allow write: if false; // Server-side Firebase Admin SDK only
+    }
+    match /MLTrainingRuns/{runId} {
+      allow read:  if isAdmin();
+      allow write: if false;
+    }
+    match /MLModelRegistry/{versionId} {
+      allow read:  if isAdmin();
+      allow write: if false;
+    }
+    match /MLModelArtifacts/{versionId} {
+      allow read:  if false;
+      allow write: if false;
+      match /chunks/{chunkId} {
+        allow read, write: if false;
+      }
+    }
+    match /MLDatasetSnapshots/{snapshotId} {
+      allow read:  if isAdmin();
+      allow write: if false;
+    }
+    match /MLTrainingOutcomes/{outcomeId} {
+      allow read:  if isAdmin();
+      allow write: if false;
+    }
+    match /MLRecommendationEvents/{eventId} {
+      allow read:  if isAdmin();
+      allow write: if false; // Written exclusively by FastAPI /recommend Admin SDK
+    }
+    match /MLDeploymentHistory/{entryId} {
+      allow read:  if isAdmin();
+      allow write: if false;
+    }
+
     // ─── AuditLogs ─────────────────────────────────────────────────────
     match /AuditLogs/{logId} {
       allow read:   if isAdmin();

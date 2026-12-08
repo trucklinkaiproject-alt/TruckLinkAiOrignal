@@ -18,6 +18,9 @@ class UserRequestDataModel {
   double pickupLng;
   double dropLat;
   double dropLng;
+  Map<String, dynamic>? recommendationSnapshot;
+  List<String>? candidateBrokerIds;
+  String? recommendedBrokerId;
 
   UserRequestDataModel({
     required this.userUid,
@@ -39,6 +42,9 @@ class UserRequestDataModel {
     this.brokerId = '',
     required this.status,
     required this.date,
+    this.recommendationSnapshot,
+    this.candidateBrokerIds,
+    this.recommendedBrokerId,
   });
 
   Map<String, dynamic> toMap() {
@@ -79,8 +85,17 @@ class UserRequestDataModel {
       'order_no': orderNo,
       'brokerId': brokerId,
       'broker_id': brokerId,
+      'selected_broker_id': brokerId,
       'status': status,
       'date': date,
+      if (recommendationSnapshot != null)
+        'recommendation_snapshot': recommendationSnapshot,
+      if (candidateBrokerIds != null && candidateBrokerIds!.isNotEmpty)
+        'candidate_broker_ids': candidateBrokerIds,
+      if (recommendedBrokerId != null && recommendedBrokerId!.isNotEmpty) ...{
+        'recommended_broker_id': recommendedBrokerId,
+        'was_ai_recommended': recommendedBrokerId == brokerId,
+      },
     };
   }
 }

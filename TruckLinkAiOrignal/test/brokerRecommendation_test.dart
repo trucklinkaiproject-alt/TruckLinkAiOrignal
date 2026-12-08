@@ -216,5 +216,21 @@ void main() {
       final state = cubit.state as BrokerRecommendationEmptyState;
       expect(state.message, contains('No suitable broker available'));
     });
+
+    test('UserRequestDataModel serializes non-PII recommendation snapshot fields cleanly', () {
+      testRequest.brokerId = 'brk_selected';
+      testRequest.recommendedBrokerId = 'brk_selected';
+      testRequest.candidateBrokerIds = ['brk_selected', 'brk_alt'];
+      testRequest.recommendationSnapshot = {
+        'active_drivers_count': 2,
+        'nearest_driver_distance_km': 4.5,
+        'broker_rating': 4.8,
+      };
+      final map = testRequest.toMap();
+      expect(map['selected_broker_id'], 'brk_selected');
+      expect(map['was_ai_recommended'], isTrue);
+      expect(map['candidate_broker_ids'], ['brk_selected', 'brk_alt']);
+      expect(map['recommendation_snapshot']['nearest_driver_distance_km'], 4.5);
+    });
   });
 }

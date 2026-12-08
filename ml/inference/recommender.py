@@ -327,6 +327,7 @@ class BrokerRecommender:
         weight: Optional[float] = None,
         drop_lat: Optional[float] = None,
         drop_lng: Optional[float] = None,
+        include_candidate_snapshots: bool = False,
     ) -> Dict[str, Any]:
         """
         Pre-filters brokers by strict online status, vehicle compatibility, active driver
@@ -531,11 +532,19 @@ class BrokerRecommender:
             item.pop("_tie_rating", None)
             item["rank"] = rank
 
-        return {
+        response_payload: Dict[str, Any] = {
             "recommendations": top_recommendations,
             "total_eligible_brokers": total_eligible,
             "ai_executed": True,
         }
+        if include_candidate_snapshots:
+            for item in results:
+                item.pop("_tie_rating", None)
+            response_payload["candidate_rows"] = [
+                {k: v for k, v in cand.items() if k != "original_broker"} for cand in candidates
+            ]
+            response_payload["all_ranked_results"] = results
+        return response_payload
 
     def recommend_brokers(
         self,

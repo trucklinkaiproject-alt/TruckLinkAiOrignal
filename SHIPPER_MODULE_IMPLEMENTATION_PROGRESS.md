@@ -1519,3 +1519,74 @@
 - **Full Flutter Suite (`flutter test`):** **`75 passed`**, **`1` pre-existing unrelated failure** (`test/offerAndDriverPresence_test.dart:195`).
 - **Python ML Tests (`python -m pytest ml/tests -p no:cacheprovider -v`):** **`39/39 passed`**.
 - **Admin Panel & Cloud Functions (`node --check admin_panel/functions/index.js` & `npm --prefix admin_panel run build`):** Passed cleanly (`tsc -b && vite build`).
+
+---
+
+## AUTOMATED ML RETRAINING & CONTINUOUS LEARNING PIPELINE
+
+**Date:** 2026-12-08  
+**Status:** `Implemented` (52/52 Python ML tests, Admin Panel TypeScript/Vite build, and Flutter analysis/shipper tests verified; waiting on live Render/GitHub secret setup & `firestore.rules` deploy)
+
+### 1. Continuous Learning Architecture & Workflow
+
+```mermaid
+flowchart TD
+    A["Shipper Calls POST /recommend"] -->|"Logs non-PII candidate features"| B["Firestore: MLRecommendationEvents"]
+    C["Shipper Submits Order (CreateReqCubit)"] -->|"Attaches recommendation_snapshot"| D["Firestore: Orders/{orderId}"]
+    D -->|"Terminal outcome (completed/rejected/cancelled)"| E["real_data_collector.py (Deduplicated & Anonymized)"]
+    B --> E
+    E -->|"Writes unique (request_id, broker_id)"| F["Firestore: MLTrainingOutcomes"]
+    F -->|"Scheduled Cron / GitHub Actions / Admin Trigger"| G{"Acquire Distributed Lock & Check New Outcomes >= Threshold (500)"}
+    G -->|"< Threshold or Locked"| H["Skip / Keep Active Model Unchanged"]
+    G -->|">= Threshold"| I["dataset_builder.py: GroupShuffleSplit by request_id + Versioned Snapshot"]
+    I -->|"Class Diversity / Size < Min"| J["Postpone Promotion (Keep Active Model)"]
+    I -->|"Valid Splits"| K["Train Isolated Candidate (RandomForestClassifier by default)"]
+    K -->|"Same Held-Out Real Test Split"| L{"Compare Candidate vs Active Model (ROC-AUC, PR-AUC, F1, P@1, NDCG@1, Sanity Gates)"}
+    L -->|"Regresses or Below Threshold"| M["Save as rejected; Keep Active Model Unchanged"]
+    L -->|"Clears All Gates"| N["Artifact Store: Upload SHA-256 Chunked Model -> Atomic Swap Active Model -> Hot-Reload FastAPI"]
+    N -->|"Optional Admin Intervention"| O["Rollback to Previous Version (v001 / v00N)"]
+```
+
+### 2. Data Collection & Genuine Outcome Labeling Strategy
+- **Non-PII Recommendation Event Logging (`POST /recommend` -> `MLRecommendationEvents/{request_id}` & Flutter `CreateReqCubit`):** Records `required_vehicle_type`, cargo, weight, trip distance, `candidate_broker_ids`, and point-in-time `candidate_snapshots` (`active_drivers_count`, `nearest_driver_distance_km`, `broker_rating`, rates, response time) keyed with one-way `user_hash` (never storing names, emails, or phone numbers).
+- **Genuine Outcome Collector (`ml/training/real_data_collector.py`):**
+  - Strictly excludes synthetic records (`is_synthetic=True`, `syn_*` prefixes) and open/in-progress orders (`pending`, `fare_offered`, `accepted`, `driver_offer_sent`, `accepted_by_driver`, `in_transit`, `arrived_at_pickup`, `heading_to_drop`).
+  - `is_successful = 1` **only** when genuinely completed (`status` in `{'completed', 'delivered'}` cleanly).
+  - `is_successful = 0` strictly for actual rejections, cancellations, or failed assignments (`rejected`, `cancelled`, `canceled`, `failed`, `rejected_by_driver`, `declined`).
+  - **Never** labels unselected candidate brokers as `0`.
+  - Deduplicates globally by `outcome_id = "{request_id}__{broker_id}"` in Firestore `MLTrainingOutcomes` so duplicate webhooks or re-scans never double-count records.
+
+### 3. Dataset Snapshot Builder & Threshold Configuration
+- **Dataset Builder (`ml/training/dataset_builder.py`):** Reuses `ml/training/feature_engineering.py` identically (`44` features, zero train-serving skew), enforces non-synthetic / null / missingness gates, splits strictly by `request_id` via `GroupShuffleSplit` (`65% Train / 15% Validation / 20% Test`), and persists snapshots under `ml/data/production_snapshots/prod_<timestamp>/` (`outcomes.csv` + SHA-256 `manifest.json`) strictly separated from synthetic `ml/data/history.csv`.
+- **Configurable Retraining Settings (`ml/config/retraining_config.py` + Firestore `MLPipelineState/config`):**
+  - `ML_RETRAIN_THRESHOLD=500` (new eligible outcomes required before auto-retraining triggers)
+  - `ML_MIN_TOTAL_OUTCOMES=500`, `ML_MIN_EVAL_SAMPLES=100`, `ML_MIN_EVAL_POSITIVE=15`, `ML_MIN_EVAL_NEGATIVE=15`
+  - `ML_CANDIDATE_ESTIMATOR=random_forest` (defaults to `RandomForestClassifier`, also supports `hist_gradient_boosting` or `auto`)
+  - `ML_TRAINING_TIMEOUT_SECONDS=600`, `ML_TRAINING_LOCK_TTL_SECONDS=1200`
+  - Multi-metric Promotion Gates (`ML_MIN_ROC_AUC=0.65`, `ML_MIN_PR_AUC=0.50`, `ML_MIN_F1=0.55`, `ML_MIN_PRECISION=0.50`, `ML_MIN_RECALL=0.50`, `ML_MIN_PRECISION_AT_1=0.50`, `ML_MIN_NDCG_AT_1=0.50`, `ML_MAX_METRIC_REGRESSION=0.005`, `ML_MIN_PRIMARY_IMPROVEMENT=0.001`) plus business-eligibility & ranking sanity validation.
+
+### 4. Versioning, Atomic Activation, Rollback & Render Persistence
+- **Versioned Artifact Registry (`ml/models/artifact_store.py`):**
+  - Preserves repo-bundled `ml/models/broker_recommender.pkl` (`v2.0.0`, `HistGradientBoostingClassifier`) as registered baseline `v001`.
+  - Stores new candidates in isolated `ml/models/versions/<version>/broker_recommender_<version>.pkl` (never overwriting active production during training).
+  - Persists model bytes across ephemeral Render Free-Tier container restarts using SHA-256 verified chunked blobs in Firestore (`MLModelRegistry/{version}` + `MLModelArtifacts/{version}/chunks/{idx}` <= 420 KB raw per chunk).
+  - Swaps active files atomically (`tempfile.NamedTemporaryFile` + `fsync` + `os.replace`) and swaps FastAPI in-memory `recommender` safely under `threading.RLock()` (`ML_ACTIVE_MODEL_POLL_SECONDS=60` sync + `/admin/ml/reload`).
+  - Supports authenticated rollback (`POST /admin/ml/rollback`) without deleting prior versions.
+
+### 5. Operating, Triggering & Verifying the Pipeline
+- **Manual CLI Modes (`PYTHONPATH=.`):**
+  - Inspect status: `python -m ml.training.retrain_pipeline --mode status`
+  - Sync Firestore outcomes: `python -m ml.training.retrain_pipeline --mode sync`
+  - Threshold-guarded run: `python -m ml.training.retrain_pipeline --mode auto`
+  - Admin-forced evaluation run (still enforces data & comparison gates): `python -m ml.training.retrain_pipeline --mode force`
+  - Roll back model: `python -m ml.training.retrain_pipeline --mode rollback --reason "manual_rollback"`
+- **Automated Scheduling Options:**
+  1. GitHub Actions cron workflow (`.github/workflows/ml_retraining.yml`, every 6 hours) using GitHub Secret `FIREBASE_CREDENTIALS_JSON` and repository variable `ENABLE_ML_AUTO_RETRAIN=true`.
+  2. External cron webhook calling `POST /internal/ml/scheduled-check` with header `X-ML-Cron-Secret: <ML_CRON_SECRET>`.
+- **Authenticated Admin Monitoring (`GET /admin/ml/status` & Admin Panel `/ml-pipeline`):**
+  - React Admin Panel integrates `MlPipeline.tsx` (protected by `ProtectedRoute` and Firebase Admin custom claim `admin: true` + `Admins/{uid}`), plus `verify_admin_token` guards all `/admin/ml/*` endpoints.
+- **How to Verify Active Model Changes:** Check `GET /health` (`model_version` & `artifact_version`), `GET /admin/ml/status` (`active_model_version` & `last_deployment_status`), or the Admin Panel's `AI Model Pipeline` page.
+
+### 6. Known Limitations & Remaining Manual Deployment Steps
+- Live production Firestore currently holds insufficient eligible finalized outcome orders with point-in-time candidate snapshots (`< 500`), so `v001` (`v2.0.0` `HistGradientBoostingClassifier`) intentionally remains active until genuine usage meets threshold & label diversity requirements.
+- To enable fully automated scheduled runs in cloud CI/CD: add `FIREBASE_CREDENTIALS_JSON` (and optional `ML_CRON_SECRET`) to GitHub Actions Secrets, set GitHub Variable `ENABLE_ML_AUTO_RETRAIN=true`, set `ML_CRON_SECRET` on Render, deploy updated Firestore rules (`firebase deploy --only firestore:rules`), and redeploy Admin Panel (`admin_panel/`) to Vercel.

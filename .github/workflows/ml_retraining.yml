@@ -1,0 +1,62 @@
+name: TruckLink AI Continuous ML Retraining
+
+on:
+  schedule:
+    # Check every 6 hours for >= threshold (default 500) new genuine Firestore outcomes
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Pipeline execution mode (auto respects threshold; sync only updates counters)'
+        required: true
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - sync
+
+jobs:
+  retrain-check:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_ML_AUTO_RETRAIN == 'true'
+    env:
+      PYTHONPATH: .
+      ML_RETRAIN_THRESHOLD: ${{ vars.ML_RETRAIN_THRESHOLD || '500' }}
+      ML_CANDIDATE_ESTIMATOR: ${{ vars.ML_CANDIDATE_ESTIMATOR || 'random_forest' }}
+      ML_MIN_ROC_AUC: ${{ vars.ML_MIN_ROC_AUC || '0.65' }}
+      FIREBASE_CREDENTIALS_JSON: ${{ secrets.FIREBASE_CREDENTIALS_JSON }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.9'
+          cache: 'pip'
+
+      - name: Install ML dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify Firebase Admin credentials secret
+        run: |
+          if [ -z "$FIREBASE_CREDENTIALS_JSON" ]; then
+            echo "FIREBASE_CREDENTIALS_JSON secret is not configured in GitHub Actions; exiting cleanly."
+            exit 0
+          fi
+
+      - name: Run threshold-guarded ML retraining check
+        if: env.FIREBASE_CREDENTIALS_JSON != ''
+        run: |
+          MODE="${{ github.event.inputs.mode || 'auto' }}"
+          python -m ml.training.retrain_pipeline --mode "$MODE"
+
+      - name: Trigger live Render worker hot-reload if promoted
+        if: env.FIREBASE_CREDENTIALS_JSON != '' && secrets.ML_CRON_SECRET != ''
+        env:
+          RENDER_URL: ${{ vars.RENDER_API_URL || 'https://trucklink-ai-recommendations.onrender.com' }}
+          CRON_SECRET: ${{ secrets.ML_CRON_SECRET }}
+        run: |
+          curl -fsS -m 55 "${RENDER_URL}/health" || true

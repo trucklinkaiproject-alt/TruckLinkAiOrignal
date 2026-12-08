@@ -173,3 +173,22 @@ If your Render service has a custom name (e.g., `https://my-trucklink-api.onrend
 3. **Option 3 (Runtime API configuration):**
    Call `RecommendationApiService.configureProductionUrl('https://your-service.onrender.com');` at app initialization.
 
+---
+
+## 7. Continuous Learning & Automated Retraining Environment Variables
+
+To enable persistent model registry, threshold-guarded retraining, and rollback across Render Free Tier restarts (without losing state on container spin-down):
+
+1. **Render Service Environment Variables (`trucklink-ai-recommendations`):**
+   - `FIREBASE_CREDENTIALS_JSON`: *(already required)* Stores persistent outcome records (`MLTrainingOutcomes`), candidate event logs (`MLRecommendationEvents`), pipeline lock/checkpoints (`MLPipelineState`), and SHA-256 verified chunked models (`MLModelRegistry` / `MLModelArtifacts`).
+   - `ML_RETRAIN_THRESHOLD`: `500` (configurable number of new genuine outcomes required before automatic retraining runs).
+   - `ML_CANDIDATE_ESTIMATOR`: `random_forest` (`random_forest`, `hist_gradient_boosting`, or `auto`).
+   - `ML_ACTIVE_MODEL_POLL_SECONDS`: `60` (non-disruptive TTL polling so promotions by external CI workers reload cleanly in-memory).
+   - `ML_AUTO_CHECK_INTERVAL_SECONDS`: `3600` (hourly background outcome sync & threshold check triggered automatically during production service activity via persistent Firestore cooldowns).
+   - `ML_CRON_SECRET`: *(optional)* Long random secret protecting external `POST /internal/ml/scheduled-check` triggers.
+
+2. **GitHub Actions Scheduled Trainer (`.github/workflows/ml_retraining.yml`):**
+   - Runs outside the Render web container on a 6-hour cron schedule (`workflow_dispatch` also supported) so Render free-tier sleep never misses or blocks retraining.
+   - Set GitHub Repository Secret `FIREBASE_CREDENTIALS_JSON` and Repository Variable `ENABLE_ML_AUTO_RETRAIN=true` to activate automated scheduled checks.
+
+

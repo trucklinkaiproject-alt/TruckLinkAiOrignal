@@ -8,9 +8,12 @@ Runs 100% locally / Render Free Tier with FOSS Python packages.
 
 import os
 import sys
+import time
 import logging
+import threading
 from contextlib import asynccontextmanager
-from typing import Dict, Any, List
+from datetime import datetime, timezone
+from typing import Dict, Any, List, Optional
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -34,43 +37,194 @@ from api.schemas import (
 from api.auth import verify_firebase_token
 from api.firestore_repository import FirestoreRepository
 from api.admin_routes import router as admin_router
+from api.ml_admin_routes import (
+    ml_admin_router,
+    ml_internal_router,
+    configure_ml_routes,
+)
+from config.retraining_config import RetrainingConfig
+from models.artifact_store import ModelArtifactStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("trucklink.api")
 
-# Initialize singletons
+# Thread-safe hot-reload guard and singletons
+_model_lock = threading.RLock()
+_auto_check_lock = threading.Lock()
+_last_registry_poll_monotonic: float = 0.0
+_last_auto_check_monotonic: float = 0.0
 recommender: BrokerRecommender = None
 repository: FirestoreRepository = None
 
 
+def _get_recommender_snapshot() -> Optional[BrokerRecommender]:
+    with _model_lock:
+        return recommender
+
+
+def _build_recommender_instance() -> BrokerRecommender:
+    model_path = os.getenv("MODEL_ARTIFACT_PATH", os.path.join(ML_ROOT, "models", "broker_recommender.pkl"))
+    schema_path = os.getenv("FEATURE_SCHEMA_PATH", os.path.join(ML_ROOT, "models", "feature_schema.json"))
+    meta_path = os.getenv("MODEL_METADATA_PATH", os.path.join(ML_ROOT, "models", "model_metadata.json"))
+
+    max_dist = float(os.getenv("MAX_ACCEPTABLE_DRIVER_DISTANCE_KM", "150.0"))
+    top_k = min(1, max(1, int(os.getenv("TOP_K_RECOMMENDATIONS", "1"))))
+
+    return BrokerRecommender(
+        model_path=model_path,
+        schema_path=schema_path,
+        meta_path=meta_path,
+        max_driver_distance_km=max_dist,
+        top_k=top_k,
+    )
+
+
+def reload_active_recommender(active_record: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Safely downloads (if remote changed) and atomically hot-swaps the active model instance."""
+    global recommender
+    db = repository.db if (repository is not None and repository.is_connected) else None
+    try:
+        store = ModelArtifactStore(db=db)
+        if db is not None:
+            store.sync_active_version_to_local()
+        new_rec = _build_recommender_instance()
+        if new_rec.model is None:
+            raise RuntimeError("Reloaded model object is None.")
+        with _model_lock:
+            recommender = new_rec
+        return {
+            "reloaded": True,
+            "model_version": new_rec.metadata.get("version", "2.0.0"),
+            "artifact_version": new_rec.metadata.get("artifact_version", "v001"),
+            "model_type": new_rec.metadata.get("model_type", "RandomForestClassifier"),
+        }
+    except Exception as exc:
+        logger.error(f"Safe model hot-reload failed; keeping current model active: {exc}")
+        cur = _get_recommender_snapshot()
+        return {
+            "reloaded": False,
+            "error": str(exc),
+            "model_version": cur.metadata.get("version", "2.0.0") if cur else "unknown",
+        }
+
+
+def _maybe_refresh_recommender_from_registry() -> None:
+    """Throttled non-disruptive check so external worker promotions propagate to Render workers."""
+    global _last_registry_poll_monotonic
+    if repository is None or not repository.is_connected or getattr(repository, "db", None) is None:
+        return
+    poll_interval = float(os.getenv("ML_ACTIVE_MODEL_POLL_SECONDS", "60"))
+    now_mono = time.monotonic()
+    if (now_mono - _last_registry_poll_monotonic) < poll_interval:
+        return
+    _last_registry_poll_monotonic = now_mono
+    try:
+        store = ModelArtifactStore(db=repository.db)
+        updated = store.sync_active_version_to_local()
+        if updated:
+            logger.info(f"Detected newly active model '{updated.get('active_version')}'; hot-reloading...")
+            reload_active_recommender()
+    except Exception as exc:
+        logger.debug(f"Registry poll notice: {exc}")
+
+
+def _schedule_auto_outcome_check_in_background(*, require_production: bool = True) -> bool:
+    """
+    Triggers a non-blocking periodic background sync & threshold-guarded retraining check
+    using persistent Firestore timestamps/locks so automatic retraining operates without
+    manual cron configuration when the Render service handles traffic.
+    """
+    global _last_auto_check_monotonic
+    if require_production and os.getenv("ENVIRONMENT", "development").lower() != "production":
+        return False
+    if repository is None or not repository.is_connected or getattr(repository, "db", None) is None:
+        return False
+    if os.getenv("ML_AUTO_RETRAIN_ENABLED", "true").strip().lower() not in ("1", "true", "yes", "on"):
+        return False
+
+    cooldown_secs = float(os.getenv("ML_AUTO_CHECK_INTERVAL_SECONDS", "3600"))
+    now_mono = time.monotonic()
+    if _last_auto_check_monotonic > 0.0 and (now_mono - _last_auto_check_monotonic) < cooldown_secs:
+        return False
+    if not _auto_check_lock.acquire(blocking=False):
+        return False
+
+    _last_auto_check_monotonic = now_mono
+    db = repository.db
+
+    def _worker():
+        try:
+            # Check persistent Firestore last_sync_at_utc across container restarts
+            try:
+                ts_snap = db.collection("MLPipelineState").document("trigger_state").get()
+                if ts_snap and getattr(ts_snap, "exists", False):
+                    raw_last = (ts_snap.to_dict() or {}).get("last_sync_at_utc")
+                    if isinstance(raw_last, str) and raw_last.strip():
+                        last_dt = datetime.fromisoformat(raw_last.strip().replace("Z", "+00:00"))
+                        if last_dt.tzinfo is None:
+                            last_dt = last_dt.replace(tzinfo=timezone.utc)
+                        age = (datetime.now(timezone.utc) - last_dt).total_seconds()
+                        if age < cooldown_secs:
+                            return
+            except Exception:
+                pass
+
+            from training.retrain_pipeline import run_retraining_pipeline
+
+            run_retraining_pipeline(
+                db=db,
+                force=False,
+                trigger_source="production_auto_monitor",
+                on_model_activated=lambda rec: reload_active_recommender(rec),
+            )
+        except Exception as exc:
+            logger.debug(f"Background auto-check notice: {exc}")
+        finally:
+            if _auto_check_lock.locked():
+                try:
+                    _auto_check_lock.release()
+                except RuntimeError:
+                    pass
+
+    t = threading.Thread(target=_worker, name="ml-auto-check", daemon=True)
+    t.start()
+    return True
+
+
 def init_services():
     global recommender, repository
-    if recommender is None:
-        logger.info("Initializing TruckLink AI Broker Recommendation Service...")
-        model_path = os.getenv("MODEL_ARTIFACT_PATH", os.path.join(ML_ROOT, "models", "broker_recommender.pkl"))
-        schema_path = os.getenv("FEATURE_SCHEMA_PATH", os.path.join(ML_ROOT, "models", "feature_schema.json"))
-        meta_path = os.getenv("MODEL_METADATA_PATH", os.path.join(ML_ROOT, "models", "model_metadata.json"))
-
-        max_dist = float(os.getenv("MAX_ACCEPTABLE_DRIVER_DISTANCE_KM", "150.0"))
-        top_k = min(1, max(1, int(os.getenv("TOP_K_RECOMMENDATIONS", "1"))))
-
-        recommender = BrokerRecommender(
-            model_path=model_path,
-            schema_path=schema_path,
-            meta_path=meta_path,
-            max_driver_distance_km=max_dist,
-            top_k=top_k,
-        )
-        logger.info(f"Loaded ML model '{recommender.metadata.get('model_type')}' (v{recommender.metadata.get('version', '2.0.0')})")
-
     if repository is None:
         repository = FirestoreRepository()
         logger.info(f"Firestore Repository initialized. Connected: {repository.is_connected}")
+
+    with _model_lock:
+        if recommender is None:
+            logger.info("Initializing TruckLink AI Broker Recommendation Service...")
+            try:
+                db = repository.db if (repository is not None and repository.is_connected) else None
+                store = ModelArtifactStore(db=db)
+                store.ensure_baseline_registered()
+                if db is not None:
+                    store.sync_active_version_to_local()
+            except Exception as exc:
+                logger.warning(f"Registry sync during startup notice: {exc}")
+
+            recommender = _build_recommender_instance()
+            logger.info(
+                f"Loaded ML model '{recommender.metadata.get('model_type')}' "
+                f"(v{recommender.metadata.get('version', '2.0.0')})"
+            )
+
+    configure_ml_routes(
+        db_provider=lambda: repository.db if (repository is not None and repository.is_connected) else None,
+        reload_callback=reload_active_recommender,
+    )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_services()
+    _schedule_auto_outcome_check_in_background()
     yield
 
 
@@ -90,8 +244,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount Admin Broker & Driver Management routes
+# Mount Admin Broker, Driver & ML Retraining routes
 app.include_router(admin_router)
+app.include_router(ml_admin_router)
+app.include_router(ml_internal_router)
 
 # Auto-initialize on import so TestClient works seamlessly
 init_services()
@@ -100,15 +256,18 @@ init_services()
 @app.get("/health", response_model=HealthResponse)
 def health_check():
     """Returns service health, model version, active weights, and Firestore connectivity."""
+    _maybe_refresh_recommender_from_registry()
+    active_rec = _get_recommender_snapshot()
     return HealthResponse(
         status="healthy",
-        model_loaded=recommender is not None and recommender.model is not None,
-        model_version=recommender.metadata.get("version", "2.0.0") if recommender else "unknown",
-        model_type=recommender.metadata.get("model_type", "RandomForestClassifier") if recommender else None,
+        model_loaded=active_rec is not None and active_rec.model is not None,
+        model_version=str(active_rec.metadata.get("version", "2.0.0")) if active_rec else "unknown",
+        artifact_version=str(active_rec.metadata.get("artifact_version", "v001")) if active_rec else None,
+        model_type=active_rec.metadata.get("model_type", "RandomForestClassifier") if active_rec else None,
         firestore_connected=repository.is_connected if repository else False,
         canonical_vehicle_types=CANONICAL_VEHICLE_TYPES,
         ranking_weights_percent=get_ranking_weights_percent(
-            recommender.ranking_weights if recommender else None
+            active_rec.ranking_weights if active_rec else None
         ),
     )
 
@@ -119,7 +278,8 @@ def readiness_check():
     Readiness probe for cloud orchestrators (Render, Kubernetes).
     Returns 200 OK only if the ML model is fully loaded and ready for inference.
     """
-    if recommender is None or recommender.model is None:
+    active_rec = _get_recommender_snapshot()
+    if active_rec is None or active_rec.model is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Model is not ready or failed to load.",
@@ -127,8 +287,9 @@ def readiness_check():
     return {
         "status": "ready",
         "model_loaded": True,
-        "model_version": recommender.metadata.get("version", "2.0.0"),
-        "model_type": recommender.metadata.get("model_type", "RandomForestClassifier"),
+        "model_version": str(active_rec.metadata.get("version", "2.0.0")),
+        "artifact_version": str(active_rec.metadata.get("artifact_version", "v001")),
+        "model_type": active_rec.metadata.get("model_type", "RandomForestClassifier"),
         "firestore_connected": repository.is_connected if repository else False,
     }
 
@@ -150,7 +311,10 @@ def recommend_brokers(
         f"pickup=({req.pickup_lat}, {req.pickup_lng}), vehicle={req.required_vehicle_type}"
     )
 
-    if recommender is None:
+    _maybe_refresh_recommender_from_registry()
+    active_rec = _get_recommender_snapshot()
+
+    if active_rec is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Recommendation model is not initialized.",
@@ -167,8 +331,8 @@ def recommend_brokers(
             total_eligible_brokers=0,
             ai_executed=False,
             recommendations=[],
-            model_version=recommender.metadata.get("version", "2.0.0"),
-            ranking_weights_percent=get_ranking_weights_percent(recommender.ranking_weights),
+            model_version=str(active_rec.metadata.get("version", "2.0.0")),
+            ranking_weights_percent=get_ranking_weights_percent(active_rec.ranking_weights),
             message=(
                 "No suitable broker available for the selected vehicle type. "
                 "Currently, no online broker has an available driver for this vehicle type. "
@@ -211,7 +375,7 @@ def recommend_brokers(
 
     # 3. Pre-filter candidates and execute ML inference only if >= 1 eligible broker exists
     try:
-        outcome = recommender.recommend_brokers_with_meta(
+        outcome = active_rec.recommend_brokers_with_meta(
             pickup_lat=req.pickup_lat,
             pickup_lng=req.pickup_lng,
             required_vehicle_type=req.required_vehicle_type,
@@ -221,6 +385,7 @@ def recommend_brokers(
             weight=req.weight,
             drop_lat=req.drop_lat,
             drop_lng=req.drop_lng,
+            include_candidate_snapshots=True,
         )
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(ve))
@@ -231,6 +396,36 @@ def recommend_brokers(
     items = [BrokerRecommendationItem(**r) for r in outcome["recommendations"]]
     total_eligible = outcome["total_eligible_brokers"]
     ai_executed = outcome["ai_executed"]
+    active_model_ver = str(active_rec.metadata.get("version", "2.0.0"))
+
+    # Log non-PII recommendation candidate snapshot for genuine outcome tracking
+    if (
+        ai_executed
+        and req.request_id
+        and repository is not None
+        and getattr(repository, "db", None) is not None
+        and hasattr(repository, "log_recommendation_event")
+    ):
+        try:
+            repository.log_recommendation_event(
+                request_id=req.request_id,
+                user_uid=authenticated_uid or req.user_uid,
+                pickup_lat=req.pickup_lat,
+                pickup_lng=req.pickup_lng,
+                drop_lat=req.drop_lat,
+                drop_lng=req.drop_lng,
+                required_vehicle_type=req.required_vehicle_type,
+                cargo_type=req.cargo_type,
+                weight=req.weight,
+                quantity=req.quantity,
+                model_version=active_model_ver,
+                candidates=outcome.get("candidate_rows") or [],
+                ranked_results=outcome.get("all_ranked_results") or outcome["recommendations"],
+            )
+        except Exception as log_err:
+            logger.debug(f"Non-blocking recommendation event log skipped: {log_err}")
+
+    _schedule_auto_outcome_check_in_background()
 
     message = None
     if not items:
@@ -246,8 +441,8 @@ def recommend_brokers(
         total_eligible_brokers=total_eligible,
         ai_executed=ai_executed,
         recommendations=items,
-        model_version=recommender.metadata.get("version", "2.0.0"),
-        ranking_weights_percent=get_ranking_weights_percent(recommender.ranking_weights),
+        model_version=active_model_ver,
+        ranking_weights_percent=get_ranking_weights_percent(active_rec.ranking_weights),
         message=message,
     )
 

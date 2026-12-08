@@ -106,6 +106,66 @@ export interface AdminActionResult {
   disabled?: boolean | null;
 }
 
+export interface MlPipelineMetrics {
+  roc_auc?: number;
+  average_precision?: number;
+  pr_auc?: number;
+  precision?: number;
+  recall?: number;
+  f1?: number;
+  accuracy?: number;
+  evaluated_request_groups?: number;
+  'precision@1'?: number | null;
+  'ndcg@1'?: number | null;
+  'ndcg@3'?: number | null;
+}
+
+export interface MlVersionSummary {
+  version_id: string;
+  model_version: string;
+  model_type?: string;
+  status: string;
+  trained_at_utc?: string;
+  dataset_version?: string;
+  is_synthetic_training_data?: boolean;
+  rejection_reasons?: string[];
+  evaluation_metrics?: Record<string, any>;
+}
+
+export interface MlPipelineStatus {
+  active_model_version: string;
+  active_model_semantic_version: string;
+  active_model_type: string;
+  previous_model_version?: string | null;
+  feature_schema_version: string;
+  last_successful_training_date?: string | null;
+  last_processed_checkpoint_utc?: string | null;
+  last_sync_at_utc?: string | null;
+  new_eligible_records_collected: number;
+  total_eligible_records_collected: number;
+  retrain_threshold: number;
+  records_required_before_next_training: number;
+  threshold_reached: boolean;
+  current_training_status: string;
+  training_lock?: {
+    locked: boolean;
+    owner_run_id?: string | null;
+    expires_at_utc?: string | null;
+  };
+  last_training_run_id?: string | null;
+  last_training_result: string;
+  candidate_version?: string | null;
+  candidate_decision?: string | null;
+  candidate_evaluation_metrics?: MlPipelineMetrics;
+  production_baseline_metrics?: MlPipelineMetrics;
+  rejection_reasons?: string[];
+  last_deployment_status: string;
+  rollback_status?: Record<string, any> | null;
+  rollback_history?: Array<Record<string, any>>;
+  config?: Record<string, any>;
+  versions?: MlVersionSummary[];
+}
+
 async function getAdminAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
   if (!user) {
@@ -229,6 +289,31 @@ export const adminApiService = {
       body: JSON.stringify({
         ...payload,
         auto_verify_email: true,
+      }),
+    }),
+
+  getMlStatus: () =>
+    adminFetch<MlPipelineStatus>('/admin/ml/status', {
+      method: 'GET',
+    }),
+
+  syncMlOutcomes: () =>
+    adminFetch<Record<string, any>>('/admin/ml/sync-outcomes', {
+      method: 'POST',
+    }),
+
+  triggerMlRetraining: (force = false) =>
+    adminFetch<Record<string, any>>('/admin/ml/trigger-retraining', {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    }),
+
+  rollbackMlModel: (reason: string, targetVersion?: string) =>
+    adminFetch<Record<string, any>>('/admin/ml/rollback', {
+      method: 'POST',
+      body: JSON.stringify({
+        target_version: targetVersion || null,
+        reason,
       }),
     }),
 };

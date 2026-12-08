@@ -17,6 +17,7 @@ const Notifications = lazy(() => import('../pages/Notifications').then((m) => ({
 const Messages = lazy(() => import('../pages/Messages').then((m) => ({ default: m.Messages })));
 const Analytics = lazy(() => import('../pages/Analytics').then((m) => ({ default: m.Analytics })));
 const AuditLogs = lazy(() => import('../pages/AuditLogs').then((m) => ({ default: m.AuditLogs })));
+const MlPipeline = lazy(() => import('../pages/MlPipeline').then((m) => ({ default: m.MlPipeline })));
 const Settings = lazy(() => import('../pages/Settings').then((m) => ({ default: m.Settings })));
 
 const PageLoader: React.FC = () => (
@@ -57,6 +58,7 @@ export const AppRouter: React.FC = () => {
           <Route path="messages" element={<Messages />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="audit-logs" element={<AuditLogs />} />
+          <Route path="ml-pipeline" element={<MlPipeline />} />
           <Route path="settings" element={<Settings />} />
         </Route>
 

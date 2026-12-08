@@ -103,6 +103,7 @@ class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
     model_version: str
+    artifact_version: Optional[str] = None
     model_type: Optional[str] = None
     firestore_connected: bool
     canonical_vehicle_types: List[str]

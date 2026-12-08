@@ -43,3 +43,8 @@ desktop.ini
 *.tmp
 crash_*.log
 hs_err_pid*.log
+
+# ML runtime continuous-learning caches & production snapshots
+ml/data/production_snapshots/
+ml/models/versions/
+ml/models/active_model.json

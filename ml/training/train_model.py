@@ -96,7 +96,7 @@ def compute_grouped_ranking_metrics(
     if eligible_only:
         work = work[work["eligibility_reason"] == "eligible"]
 
-    p1_list, p3_list, r3_list, ndcg3_list, mrr_list, map_list = [], [], [], [], [], []
+    p1_list, p3_list, r3_list, ndcg1_list, ndcg3_list, mrr_list, map_list = [], [], [], [], [], [], []
     top3_hit_any = []
 
     for _, grp in work.groupby("request_id", sort=False):
@@ -129,6 +129,11 @@ def compute_grouped_ranking_metrics(
         map_list.append(float(np.mean(precs)))
 
         try:
+            ndcg1_list.append(float(ndcg_score([rel_grade], [sc], k=1)))
+        except Exception:
+            pass
+
+        try:
             ndcg3_list.append(float(ndcg_score([rel_grade], [sc], k=3)))
         except Exception:
             pass
@@ -136,6 +141,7 @@ def compute_grouped_ranking_metrics(
     return {
         "evaluated_request_groups": len(ndcg3_list),
         "precision@1": round(float(np.mean(p1_list)) if p1_list else 0.0, 4),
+        "ndcg@1": round(float(np.mean(ndcg1_list)) if ndcg1_list else 0.0, 4),
         "precision@3": round(float(np.mean(p3_list)) if p3_list else 0.0, 4),
         "recall@3": round(float(np.mean(r3_list)) if r3_list else 0.0, 4),
         "ndcg@3": round(float(np.mean(ndcg3_list)) if ndcg3_list else 0.0, 4),

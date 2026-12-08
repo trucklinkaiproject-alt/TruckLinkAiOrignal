@@ -16,7 +16,8 @@ import {
   Settings,
   LogOut,
   ChevronRight,
-  Shield
+  Shield,
+  BrainCircuit
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -58,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       links: [
         { name: 'Broadcast Alerts', path: '/notifications', icon: Bell },
         { name: 'Analytics & Insights', path: '/analytics', icon: BarChart3 },
+        { name: 'AI Model Pipeline', path: '/ml-pipeline', icon: BrainCircuit },
         { name: 'Audit Logs', path: '/audit-logs', icon: ShieldCheck },
         { name: 'Admin Settings', path: '/settings', icon: Settings },
       ],

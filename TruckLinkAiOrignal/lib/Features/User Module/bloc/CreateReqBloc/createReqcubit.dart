@@ -126,7 +126,12 @@ class CreateReqCubit extends Cubit<CreateReqState> {
       currentRequest!.userUid = authUid;
       currentRequest!.brokerId = normalizedBrokerId;
       currentRequest!.status = 'pending';
-      final requestMap = currentRequest!.toMap();
+      final Map<String, dynamic> requestMap = {
+        ...currentRequest!.toMap(),
+        'created_at': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      };
       final orderId = currentRequest!.orderId;
       final userUid = currentRequest!.userUid;
 

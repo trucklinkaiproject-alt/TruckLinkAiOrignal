@@ -19,6 +19,18 @@ services:
         value: "150.0"
       - key: TOP_K_RECOMMENDATIONS
         value: "1"
+      - key: ML_RETRAIN_THRESHOLD
+        value: "500"
+      - key: ML_CANDIDATE_ESTIMATOR
+        value: "random_forest"
+      - key: ML_ACTIVE_MODEL_POLL_SECONDS
+        value: "60"
+      - key: ML_AUTO_CHECK_INTERVAL_SECONDS
+        value: "3600"
+      - key: ML_MIN_ROC_AUC
+        value: "0.65"
+      - key: ML_CRON_SECRET
+        sync: false
       - key: FIREBASE_CREDENTIALS_JSON
         sync: false
 
