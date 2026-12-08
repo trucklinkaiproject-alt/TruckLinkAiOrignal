@@ -5,6 +5,7 @@ import { Modal } from '../components/common/Modal';
 import {
   subscribeDrivers,
   subscribeBrokers,
+  subscribeOrders,
   updateDriverStatus,
   deleteDriverDoc,
 } from '../services/firestoreService';
@@ -13,7 +14,7 @@ import {
   CANONICAL_VEHICLE_TYPES,
   CanonicalVehicleType,
 } from '../services/adminApiService';
-import { BrokerProfile, DriverProfile } from '../types/models';
+import { BrokerProfile, DriverProfile, OrderItem } from '../types/models';
 import {
   evaluateAdminDriverStatus,
   evaluateBrokerNetworkStatus,
@@ -44,6 +45,7 @@ import {
 export const Drivers: React.FC = () => {
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
   const [brokers, setBrokers] = useState<BrokerProfile[]>([]);
+  const [orders, setOrders] = useState<OrderItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedDriver, setSelectedDriver] = useState<DriverProfile | null>(null);
@@ -112,13 +114,40 @@ export const Drivers: React.FC = () => {
       setLoading(false);
     });
     const unsubB = subscribeBrokers((data) => setBrokers(data));
+    const unsubO = subscribeOrders((data) => setOrders(data));
     const timer = window.setInterval(() => setPresenceTick((t) => t + 1), 30000);
     return () => {
       unsubD();
       unsubB();
+      unsubO();
       window.clearInterval(timer);
     };
   }, []);
+
+  const activeOrderDriverIds = useMemo(() => {
+    const activeStatuses = new Set([
+      'assigned',
+      'driver_assigned',
+      'accepted_by_driver',
+      'en_route',
+      'in_transit',
+      'picked_up',
+      'arrived',
+      'in_progress',
+      'on_ride',
+      'started',
+    ]);
+    const set = new Set<string>();
+    orders.forEach((o: any) => {
+      const st = String(o.status || '').toLowerCase().trim();
+      if (!activeStatuses.has(st)) return;
+      const dId = String(
+        o.assigned_driver_id || o.assignedDriverId || o.driver_id || o.driverId || ''
+      ).trim();
+      if (dId) set.add(dId);
+    });
+    return set;
+  }, [orders]);
 
   const brokerMap = useMemo(() => {
     const map = new Map<string, BrokerProfile>();
@@ -440,18 +469,19 @@ export const Drivers: React.FC = () => {
       sortable: true,
       render: (d) => {
         void presenceTick;
-        const evalStatus = evaluateAdminDriverStatus(d);
+        const evalStatus = evaluateAdminDriverStatus(d, {
+          hasActiveOrder: activeOrderDriverIds.has(d.id),
+        });
+        const badgeVariant =
+          evalStatus.presenceLabel === 'On Ride'
+            ? 'warning'
+            : evalStatus.presenceLabel === 'Online'
+              ? 'success'
+              : 'neutral';
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant={evalStatus.isOnline ? 'success' : 'neutral'} size="sm">
-              {evalStatus.presenceLabel}
-            </Badge>
-            {evalStatus.isOnRide && (
-              <Badge variant="warning" size="sm">
-                On Ride
-              </Badge>
-            )}
-          </div>
+          <Badge variant={badgeVariant} size="sm">
+            {evalStatus.presenceLabel}
+          </Badge>
         );
       },
     },
@@ -501,7 +531,25 @@ export const Drivers: React.FC = () => {
             <span>
               Online:{' '}
               <strong className="text-emerald-400">
-                {drivers.filter((d) => evaluateAdminDriverStatus(d).isOnline).length}
+                {
+                  drivers.filter(
+                    (d) =>
+                      evaluateAdminDriverStatus(d, {
+                        hasActiveOrder: activeOrderDriverIds.has(d.id),
+                      }).presenceLabel === 'Online'
+                  ).length
+                }
+              </strong>{' '}
+              • On Ride:{' '}
+              <strong className="text-amber-400">
+                {
+                  drivers.filter(
+                    (d) =>
+                      evaluateAdminDriverStatus(d, {
+                        hasActiveOrder: activeOrderDriverIds.has(d.id),
+                      }).presenceLabel === 'On Ride'
+                  ).length
+                }
               </strong>{' '}
               / {drivers.length}
             </span>
@@ -1084,6 +1132,7 @@ export const Drivers: React.FC = () => {
         {selectedDriver && (() => {
           const evalStatus = evaluateAdminDriverStatus(selectedDriver, {
             authEmailVerified: inspectedAuthStatus?.emailVerified,
+            hasActiveOrder: activeOrderDriverIds.has(selectedDriver.id),
           });
           const brokerObj = selectedBrokerId ? brokerMap.get(selectedBrokerId) : undefined;
           const brokerNet = evaluateBrokerNetworkStatus(brokerObj);
@@ -1115,12 +1164,17 @@ export const Drivers: React.FC = () => {
                     >
                       Account: {evalStatus.accountStatusLabel}
                     </Badge>
-                    <Badge variant={evalStatus.isOnline ? 'success' : 'neutral'}>
+                    <Badge
+                      variant={
+                        evalStatus.presenceLabel === 'On Ride'
+                          ? 'warning'
+                          : evalStatus.presenceLabel === 'Online'
+                            ? 'success'
+                            : 'neutral'
+                      }
+                    >
                       Presence: {evalStatus.presenceLabel}
                     </Badge>
-                    {evalStatus.isOnRide && (
-                      <Badge variant="warning">On Ride</Badge>
-                    )}
                   </div>
                 </div>
               </div>

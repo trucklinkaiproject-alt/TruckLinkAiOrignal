@@ -14,7 +14,7 @@ export interface EvaluatedDriverStatus {
     | 'Verified';
   vehicleTypeLabel: string;
   vehicleNumberLabel: string;
-  presenceLabel: 'Online' | 'Offline';
+  presenceLabel: 'On Ride' | 'Online' | 'Offline';
   isOnline: boolean;
   isOnRide: boolean;
   isAvailable: boolean;
@@ -76,12 +76,12 @@ export function evaluateBrokerNetworkStatus(
  * Centralized, independent evaluation of all Admin Panel Driver status categories:
  * - Onboarding: Waiting for Onboarding / Onboarding Completed
  * - Verification: Driver Verification Pending / Driver Onboarding Pending / Pending from Broker / Verified
- * - Presence: Online / Offline ONLY
+ * - Presence: On Ride > Online > Offline (On Ride takes priority over Online/Offline)
  * - Account Status: Pending Verification / Active / Blocked
  */
 export function evaluateAdminDriverStatus(
   driver: DriverProfile & Record<string, any>,
-  options?: { authEmailVerified?: boolean | null; nowMs?: number }
+  options?: { authEmailVerified?: boolean | null; nowMs?: number; hasActiveOrder?: boolean }
 ): EvaluatedDriverStatus {
   const accountStatus = String(driver.status || '').toLowerCase().trim();
   const verifStr = String(driver.verification_status || driver.verificationStatus || '').toLowerCase().trim();
@@ -222,6 +222,7 @@ export function evaluateAdminDriverStatus(
     driver.manual_offline !== true && hasValidGpsCoords(driver) && hasFreshHeartbeat;
 
   const isOnRide =
+    options?.hasActiveOrder === true ||
     driver.has_active_ride === true ||
     Boolean(String(driver.current_order_id || '').trim()) ||
     availStr === 'on_ride' ||
@@ -231,12 +232,6 @@ export function evaluateAdminDriverStatus(
     availStr === 'busy';
 
   if (isOnRide) {
-    const isConnectedNow =
-      hasLivePresence &&
-      (availStr === 'online' ||
-        availStr.includes('ride') ||
-        availStr.includes('trip') ||
-        availStr === 'busy');
     return {
       isEmailVerified: true,
       isOnboarded: true,
@@ -247,8 +242,8 @@ export function evaluateAdminDriverStatus(
       verificationLabel,
       vehicleTypeLabel,
       vehicleNumberLabel,
-      presenceLabel: isConnectedNow ? 'Online' : 'Offline',
-      isOnline: isConnectedNow,
+      presenceLabel: 'On Ride',
+      isOnline: false,
       isOnRide: true,
       isAvailable: false,
       assignmentLabel: 'On Ride',

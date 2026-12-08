@@ -82,15 +82,15 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
                   
                   BlocBuilder<AuthCubit, AuthState>(
                     builder: (context, state) {
+                      final isLoading = state is AuthLoading;
                       return RoleListTile(
-                        title: state is AuthLoading
-                            ? "Loading ..."
-                            : "Customer Module",
+                        title: "Customer Module",
                         subtitle:
                             "Create shipments, select brokers, track orders",
                         icon: Icons.person_outline_sharp,
                         color: Appcolors.primaryBlue,
-                        onTap: state is AuthLoading
+                        isLoading: isLoading,
+                        onTap: isLoading
                             ? null
                             : () {
                                 context.read<AuthCubit>().getRoleName("User");
@@ -111,15 +111,15 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
                  
                   BlocBuilder<AuthCubit, AuthState>(
                     builder: (context, state) {
+                      final isLoading = state is AuthLoading;
                       return RoleListTile(
-                        title: state is AuthLoading
-                            ? "Loading ..."
-                            : "Broker Module",
+                        title: "Broker Module",
                         subtitle:
                             "Manage requests, assign transport, view bilty",
                         icon: Icons.interpreter_mode_outlined,
                         color: Appcolors.secondaryPurple,
-                        onTap: state is AuthLoading
+                        isLoading: isLoading,
+                        onTap: isLoading
                             ? null
                             : () {
                                 context.read<AuthCubit>().getRoleName("Broker");
@@ -140,15 +140,15 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
                   
                   BlocBuilder<AuthCubit, AuthState>(
                     builder: (context, state) {
+                      final isLoading = state is AuthLoading;
                       return RoleListTile(
-                        title: state is AuthLoading
-                            ? "Loading ..."
-                            : "Driver Module",
+                        title: "Driver Module",
                         subtitle:
                             "View deliveries, update status, manage orders",
                         icon: Icons.fire_truck_sharp,
                         color: Appcolors.tertiaryGreen,
-                        onTap: state is AuthLoading
+                        isLoading: isLoading,
+                        onTap: isLoading
                             ? null
                             : () {
                                 context.read<AuthCubit>().getRoleName("Driver");

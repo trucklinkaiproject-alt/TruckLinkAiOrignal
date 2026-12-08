@@ -25,6 +25,8 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
   late Future<Map<String, dynamic>> _profilesFuture;
   bool _isRespondingOffer = false;
   String? _localOfferDecision;
+  bool _brokerReviewedFromDb = false;
+  bool _driverReviewedFromDb = false;
 
   Future<void> _handleOfferDecision({
     required bool accept,
@@ -84,6 +86,38 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
   void initState() {
     super.initState();
     _profilesFuture = _fetchProfiles(widget.orderDetails);
+    _checkExistingOrderReviews();
+  }
+
+  Future<void> _checkExistingOrderReviews() async {
+    final orderId = (widget.orderDetails['order_no'] ??
+            widget.orderDetails['orderNo'] ??
+            widget.orderDetails['id'] ??
+            '')
+        .toString();
+    final userId = FirebaseAuth.instance.currentUser?.uid ??
+        (widget.orderDetails['user_id'] ?? widget.orderDetails['userUid'] ?? '').toString();
+    final brokerId =
+        (widget.orderDetails['brokerId'] ?? widget.orderDetails['broker_id'] ?? '').toString();
+    final driverId = (widget.orderDetails['assigned_driver_id'] ??
+            widget.orderDetails['driver_id'] ??
+            widget.orderDetails['driverUid'] ??
+            '')
+        .toString();
+
+    final status = await ReviewService().getUserOrderReviewStatus(
+      orderId: orderId,
+      userId: userId,
+      brokerId: brokerId,
+      driverId: driverId,
+    );
+    if (!mounted) return;
+    if (status['brokerReviewed'] == true || status['driverReviewed'] == true) {
+      setState(() {
+        if (status['brokerReviewed'] == true) _brokerReviewedFromDb = true;
+        if (status['driverReviewed'] == true) _driverReviewedFromDb = true;
+      });
+    }
   }
 
   Future<Map<String, dynamic>> _fetchProfiles(Map<String, dynamic> currentOrderDetails) async {
@@ -1174,79 +1208,91 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         ),
                         const SizedBox(height: 16),
 
-                        // Rate & Review Button
-                        if (orderDetails['user_reviewed_broker'] != true || orderDetails['user_reviewed_driver'] != true) ...[
-                          SizedBox(
-                            width: double.infinity,
-                            height: 50,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Appcolors.primaryBlue,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(25),
-                                ),
-                                elevation: 0,
-                              ),
-                              onPressed: () {
-                                final String bId = (orderDetails["brokerId"] ?? orderDetails["broker_id"] ?? "").toString();
-                                final String bName = (orderDetails["brokerName"] ?? orderDetails["broker_name"] ?? "Broker").toString();
-                                final String dUid = (orderDetails["assigned_driver_id"] ?? orderDetails["driver_id"] ?? orderDetails["driverUid"] ?? "").toString();
-                                final String dName = (orderDetails["assigned_driver_name"] ?? orderDetails["driver_name"] ?? "Driver").toString();
+                        // Rate & Review Button (checks both order flags and deterministic review docs)
+                        Builder(
+                          builder: (_) {
+                            final String bId = (orderDetails["brokerId"] ?? orderDetails["broker_id"] ?? "").toString().trim();
+                            final String bName = (orderDetails["brokerName"] ?? orderDetails["broker_name"] ?? "Broker").toString();
+                            final String dUid = (orderDetails["assigned_driver_id"] ?? orderDetails["driver_id"] ?? orderDetails["driverUid"] ?? "").toString().trim();
+                            final String dName = (orderDetails["assigned_driver_name"] ?? orderDetails["driver_name"] ?? "Driver").toString();
 
-                                _showReviewBottomSheet(
-                                  context: context,
-                                  orderId: orderId,
-                                  brokerId: bId,
-                                  brokerName: bName,
-                                  driverId: dUid,
-                                  driverName: dName,
-                                  userReviewedBroker: orderDetails['user_reviewed_broker'] == true,
-                                  userReviewedDriver: orderDetails['user_reviewed_driver'] == true,
-                                );
-                              },
-                              icon: const Icon(Icons.star_rounded, color: Colors.white, size: 20),
-                              label: const Text(
-                                "Rate & Review",
-                                style: TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                            final bool brokerDone = bId.isEmpty ||
+                                orderDetails['user_reviewed_broker'] == true ||
+                                _brokerReviewedFromDb;
+                            final bool driverDone = dUid.isEmpty ||
+                                orderDetails['user_reviewed_driver'] == true ||
+                                _driverReviewedFromDb;
+                            final bool allReviewsSubmitted = brokerDone && driverDone;
+
+                            if (!allReviewsSubmitted) {
+                              return SizedBox(
+                                width: double.infinity,
+                                height: 50,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Appcolors.primaryBlue,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(25),
+                                    ),
+                                    elevation: 0,
+                                  ),
+                                  onPressed: () {
+                                    _showReviewBottomSheet(
+                                      context: context,
+                                      orderId: orderId,
+                                      brokerId: bId,
+                                      brokerName: bName,
+                                      driverId: dUid,
+                                      driverName: dName,
+                                      userReviewedBroker: brokerDone,
+                                      userReviewedDriver: driverDone,
+                                    );
+                                  },
+                                  icon: const Icon(Icons.star_rounded, color: Colors.white, size: 20),
+                                  label: const Text(
+                                    "Rate & Review",
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ),
-                        ] else ...[
-                          SizedBox(
-                            width: double.infinity,
-                            height: 50,
-                            child: OutlinedButton.icon(
-                              onPressed: null,
-                              style: OutlinedButton.styleFrom(
-                                disabledForegroundColor: Appcolors.tertiaryGreen,
-                                backgroundColor: Appcolors.tertiaryGreen.withValues(alpha: 0.08),
-                                side: BorderSide(
-                                  color: Appcolors.tertiaryGreen.withValues(alpha: 0.35),
+                              );
+                            }
+
+                            return SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: OutlinedButton.icon(
+                                onPressed: null,
+                                style: OutlinedButton.styleFrom(
+                                  disabledForegroundColor: Appcolors.tertiaryGreen,
+                                  backgroundColor: Appcolors.tertiaryGreen.withValues(alpha: 0.08),
+                                  side: BorderSide(
+                                    color: Appcolors.tertiaryGreen.withValues(alpha: 0.35),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(25),
+                                  ),
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(25),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.check_circle_rounded,
-                                color: Appcolors.tertiaryGreen,
-                                size: 20,
-                              ),
-                              label: const Text(
-                                "Review Submitted",
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                                icon: const Icon(
+                                  Icons.check_circle_rounded,
                                   color: Appcolors.tertiaryGreen,
+                                  size: 20,
+                                ),
+                                label: const Text(
+                                  "Review Submitted",
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: Appcolors.tertiaryGreen,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        ],
+                            );
+                          },
+                        ),
                       ],
 
                       SizedBox(height: isMobile ? 20 : 26),
@@ -1483,8 +1529,24 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               final userId = currentUser?.uid ?? '';
                               final userName = currentUser?.displayName ?? 'Verified Shipper';
 
+                              if (userId.isEmpty) {
+                                if (ctx.mounted) setModalState(() => isSubmitting = false);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Please sign in to submit your review."),
+                                      backgroundColor: Colors.redAccent,
+                                    ),
+                                  );
+                                }
+                                return;
+                              }
+
+                              bool brokerOk = true;
+                              bool driverOk = true;
+
                               if (!userReviewedBroker && brokerId.isNotEmpty) {
-                                await ReviewService().submitBrokerReview(
+                                brokerOk = await ReviewService().submitBrokerReview(
                                   orderId: orderId,
                                   brokerId: brokerId,
                                   userId: userId,
@@ -1495,7 +1557,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               }
 
                               if (!userReviewedDriver && driverId.isNotEmpty) {
-                                await ReviewService().submitDriverReview(
+                                driverOk = await ReviewService().submitDriverReview(
                                   orderId: orderId,
                                   driverId: driverId,
                                   reviewerId: userId,
@@ -1507,14 +1569,39 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                 );
                               }
 
-                              if (ctx.mounted) {
-                                Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text("Thank you! Your reviews have been submitted."),
-                                    backgroundColor: Appcolors.tertiaryGreen,
-                                  ),
-                                );
+                              if (!mounted) return;
+
+                              if (brokerOk && driverOk) {
+                                setState(() {
+                                  if (!userReviewedBroker && brokerId.isNotEmpty) {
+                                    _brokerReviewedFromDb = true;
+                                  }
+                                  if (!userReviewedDriver && driverId.isNotEmpty) {
+                                    _driverReviewedFromDb = true;
+                                  }
+                                });
+                                if (ctx.mounted) {
+                                  Navigator.pop(ctx);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Review submitted successfully. Thank you!"),
+                                      backgroundColor: Appcolors.tertiaryGreen,
+                                    ),
+                                  );
+                                }
+                              } else {
+                                if (ctx.mounted) {
+                                  setModalState(() => isSubmitting = false);
+                                }
+                                await _checkExistingOrderReviews();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Unable to submit review. Please try again."),
+                                      backgroundColor: Colors.redAccent,
+                                    ),
+                                  );
+                                }
                               }
                             },
                       child: isSubmitting

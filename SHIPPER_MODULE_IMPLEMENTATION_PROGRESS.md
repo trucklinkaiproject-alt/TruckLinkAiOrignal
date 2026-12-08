@@ -1237,3 +1237,70 @@
 - Added `TruckLinkAiOrignal/test/moduleThemeIsolation_test.dart` testing independent module toggling and `SharedPreferences` persistence across User, Broker, and Driver.
 - `dart analyze lib test` and `flutter test` verified clean.
 - Visual Light/Dark walkthrough across mobile/tablet/web on https://trucklinkaiorignal.vercel.app/ remains `NEEDS TESTING`.
+
+---
+
+## ADMIN PANEL FLEET DRIVER ON RIDE STATUS CORRECTION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Root Cause:** `evaluateAdminDriverStatus` (`admin_panel/src/utils/driverStatus.ts`) returned `presenceLabel: isConnectedNow ? 'Online' : 'Offline'` even when `isOnRide` was `true`, and `Drivers.tsx` did not cross-check active qualifying `Orders` in real time.
+- **Changes:** Subscribed `Drivers.tsx` to `subscribeOrders`, computed `activeOrderDriverIds` for active qualifying statuses (`assigned`, `driver_assigned`, `accepted_by_driver`, `en_route`, `in_transit`, `picked_up`, `arrived`, `in_progress`, `on_ride`, `started`), and updated `evaluateAdminDriverStatus` + Presence column/modal to display a single priority `On Ride` badge whenever an active assignment or `On Ride` state exists.
+
+---
+
+## DRIVER ACTIVE TRIP STATUS PRIORITY
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Enforced strict display priority in `driverStatus.ts`: `1. On Ride` → `2. Online` → `3. Offline` without overwriting Driver heartbeat/location records. Historical `completed`, `delivered`, `cancelled`, `canceled`, or `rejected` orders never trigger `On Ride`.
+
+---
+
+## USER ONE REVIEW PER ORDER ENFORCEMENT
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Root Cause:** `ShipperOrderDetailPage` (`shipperOrderDetailPage.dart`) checked `user_reviewed_broker != true || user_reviewed_driver != true` without accounting for orders with no assigned Driver, ignored the `bool` return values of `ReviewService.submitBrokerReview` / `submitDriverReview`, and did not query deterministic `Reviews` documents directly.
+- **Changes:** Added `ReviewService.getUserOrderReviewStatus` (`reviewService.dart`) checking deterministic review IDs (`review_order_{orderId}_user_{uid}_broker_{brokerId}` and `_driver_{driverId}`) in `Reviews` and subcollections; updated `ShipperOrderDetailPage` to verify return values before closing/confirming and prevent duplicate writes.
+
+---
+
+## USER REVIEW SUBMITTED PERSISTENT UI STATE
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- `ShipperOrderDetailPage` checks both order flags (`user_reviewed_broker`, `user_reviewed_driver`) and `ReviewService.getUserOrderReviewStatus` on load (`initState`) and after submission, persisting the disabled **`Review Submitted`** state across navigation, refresh, restart, and re-login (including historical reviews).
+
+---
+
+## REVIEW DUPLICATE PREVENTION AND REGRESSION TESTING
+
+**Date:** 2026-12-08  
+**Status:** `Partial` (`dart analyze` & Admin Panel build verified; live multi-account E2E `NEEDS TESTING`)
+
+- Verified atomic transaction uniqueness (`runTransaction`) + deterministic document IDs in `ReviewService` and Firestore rules (`isOrderParticipant`).
+
+---
+
+## POST LOGOUT ROLE SELECTION LOADING UI IMPROVEMENT
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Root Cause:** `RoleSelectionPage` (`roleSelectionPage.dart`) replaced the three module titles with `"Loading ..."` whenever `AuthCubit` emitted `AuthLoading` during logout.
+- **Changes:** Added `isLoading` support to `RoleListTile` (`roleListTile.dart`) showing a compact, color-matched `CircularProgressIndicator` while keeping the original `"Customer Module"`, `"Broker Module"`, and `"Driver Module"` titles and layout intact.
+
+---
+
+## ROLE SELECTION AUTHENTICATION LOADING STATE REGRESSION TESTING
+
+**Date:** 2026-12-08  
+**Status:** `Partial` (`dart analyze lib test` & `admin_panel` build verified; live browser logout walkthrough `NEEDS TESTING`)
+
+- `dart analyze lib test`: `No issues found!`.
+- `admin_panel` (`npm run build` / `tsc -b && vite build`): verified clean.

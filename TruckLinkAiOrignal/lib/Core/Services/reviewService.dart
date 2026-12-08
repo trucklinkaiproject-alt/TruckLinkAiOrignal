@@ -11,6 +11,51 @@ class ReviewService {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  /// Checks deterministic review documents in Firestore for an order/user pair
+  /// so historical and newly submitted reviews remain reliably detected across refreshes/re-logins.
+  Future<Map<String, bool>> getUserOrderReviewStatus({
+    required String orderId,
+    required String userId,
+    String? brokerId,
+    String? driverId,
+  }) async {
+    bool brokerReviewed = false;
+    bool driverReviewed = false;
+    if (orderId.isEmpty || userId.isEmpty) {
+      return {'brokerReviewed': false, 'driverReviewed': false};
+    }
+
+    try {
+      final bId = (brokerId ?? '').trim();
+      final dId = (driverId ?? '').trim();
+
+      if (bId.isNotEmpty) {
+        final bRevId = "review_order_${orderId}_user_${userId}_broker_$bId";
+        final snaps = await Future.wait([
+          _firestore.collection("Reviews").doc(bRevId).get(),
+          _firestore.collection("Broker").doc(bId).collection("Reviews").doc(bRevId).get(),
+        ]);
+        brokerReviewed = snaps[0].exists || snaps[1].exists;
+      }
+
+      if (dId.isNotEmpty) {
+        final dRevId = "review_order_${orderId}_user_${userId}_driver_$dId";
+        final snaps = await Future.wait([
+          _firestore.collection("Reviews").doc(dRevId).get(),
+          _firestore.collection("Driver").doc(dId).collection("Reviews").doc(dRevId).get(),
+        ]);
+        driverReviewed = snaps[0].exists || snaps[1].exists;
+      }
+    } catch (e) {
+      debugPrint("ReviewService getUserOrderReviewStatus error: $e");
+    }
+
+    return {
+      'brokerReviewed': brokerReviewed,
+      'driverReviewed': driverReviewed,
+    };
+  }
+
   Future<bool> _verifyOrderReviewEligibility({
     required String orderId,
     required String reviewerId,

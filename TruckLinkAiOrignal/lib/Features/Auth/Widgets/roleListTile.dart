@@ -7,6 +7,7 @@ class RoleListTile extends StatelessWidget {
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
+  final bool isLoading;
 
   const RoleListTile({
     super.key,
@@ -15,6 +16,7 @@ class RoleListTile extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.onTap,
+    this.isLoading = false,
   });
 
   @override
@@ -73,6 +75,18 @@ class RoleListTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (isLoading)
+              Padding(
+                padding: const EdgeInsets.only(left: 10, top: 10),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    valueColor: AlwaysStoppedAnimation<Color>(color),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
