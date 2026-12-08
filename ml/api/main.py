@@ -186,10 +186,21 @@ def recommend_brokers(
         except Exception:
             active_ride_driver_ids = set()
 
+    active_orders_by_broker: Dict[str, int] = {}
+    if hasattr(repository, "fetch_active_order_counts_by_broker") and callable(repository.fetch_active_order_counts_by_broker):
+        try:
+            raw_counts = repository.fetch_active_order_counts_by_broker()
+            if isinstance(raw_counts, dict):
+                active_orders_by_broker = {str(k): int(v) for k, v in raw_counts.items()}
+        except Exception:
+            active_orders_by_broker = {}
+
     broker_drivers_map: Dict[str, List[Dict[str, Any]]] = {}
     for b in brokers:
         b_id = b.get("id") or b.get("broker_id") or ""
         if b_id:
+            if b_id in active_orders_by_broker:
+                b["active_orders_count"] = active_orders_by_broker[b_id]
             drivers = repository.fetch_broker_drivers(b_id) or []
             if active_ride_driver_ids:
                 for drv in drivers:

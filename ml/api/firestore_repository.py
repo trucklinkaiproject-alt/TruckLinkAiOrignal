@@ -142,6 +142,46 @@ class FirestoreRepository:
         "started",
     )
 
+    _ACTIVE_BROKER_ORDER_STATUSES = (
+        "accepted",
+        "driver_offer_sent",
+        "accepted_by_driver",
+        "in_transit",
+        "in_progress",
+        "picked_up",
+        "arrived_at_pickup",
+        "heading_to_drop",
+        "driver_assigned",
+        "started",
+    )
+
+    def fetch_active_order_counts_by_broker(self) -> Dict[str, int]:
+        """Returns real-time count of active non-completed orders keyed by broker ID."""
+        if not self.is_connected:
+            return {}
+        counts: Dict[str, int] = {}
+        try:
+            for st in self._ACTIVE_BROKER_ORDER_STATUSES:
+                query = (
+                    self.db.collection("Orders").where(filter=FieldFilter("status", "==", st))
+                    if FieldFilter is not None
+                    else self.db.collection("Orders").where("status", "==", st)
+                )
+                for doc in query.stream():
+                    data = doc.to_dict() or {}
+                    b_id = str(
+                        data.get("broker_id")
+                        or data.get("brokerId")
+                        or data.get("broker_uid")
+                        or data.get("selected_broker_id")
+                        or ""
+                    ).strip()
+                    if b_id:
+                        counts[b_id] = counts.get(b_id, 0) + 1
+        except Exception as exc:
+            logger.debug(f"Active broker order count scan notice: {exc}")
+        return counts
+
     def fetch_active_ride_driver_ids(self) -> Set[str]:
         """Returns driver IDs currently engaged in active delivery orders."""
         if not self.is_connected:

@@ -608,3 +608,43 @@ def test_stale_drivernetwork_mirror_evicted_when_driver_unlinked():
     drivers = repo.fetch_broker_drivers("broker_old")
     assert drivers == []
 
+
+def test_api_returns_live_location_active_orders_and_email_verified_status():
+    fake_repo = MagicMock()
+    fake_repo.is_connected = True
+    fake_repo.fetch_active_ride_driver_ids.return_value = set()
+    fake_repo.fetch_active_order_counts_by_broker.return_value = {"b_live": 2}
+    broker = _healthy_broker("b_live")
+    broker["companyName"] = "Sajjad Dotani"
+    broker["city"] = "Lahore"
+    broker["isVerified"] = False
+    broker["email_verified"] = True
+    broker["verification_status"] = "Email Verified"
+    fake_repo.fetch_active_brokers.return_value = [broker]
+    fake_repo.fetch_broker_drivers.return_value = [
+        _base_driver("d_live", vtype="Truck", lat=31.530, lng=74.365)
+    ]
+
+    orig_repo = api_main.repository
+    api_main.repository = fake_repo
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/recommend",
+            json={
+                "user_uid": "user_live_check",
+                "pickup_lat": 31.5204,
+                "pickup_lng": 74.3587,
+                "required_vehicle_type": "Truck",
+            },
+        )
+    finally:
+        api_main.repository = orig_repo
+
+    assert resp.status_code == 200
+    rec = resp.json()["recommendations"][0]
+    assert rec["broker_location"] == "Lahore"
+    assert rec["active_orders_count"] == 2
+    assert rec["is_verified"] is True
+
+

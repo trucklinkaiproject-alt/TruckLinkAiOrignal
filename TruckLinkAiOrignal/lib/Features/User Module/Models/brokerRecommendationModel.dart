@@ -5,11 +5,14 @@ class BrokerRecommendationModel {
   final String brokerId;
   final String brokerName;
   final String brokerPhone;
+  final String brokerLocation;
+  final String brokerPhotoUrl;
   final double brokerRating;
   final int totalReviews;
   final double nearestDriverDistanceKm;
   final double? avgDriverDistanceKm;
   final int activeDriversCount;
+  final int activeOrdersCount;
   final double recommendationScore;
   final double? mlScore;
   final double? priorityScore;
@@ -35,11 +38,14 @@ class BrokerRecommendationModel {
     required this.brokerId,
     required this.brokerName,
     this.brokerPhone = '',
+    this.brokerLocation = '',
+    this.brokerPhotoUrl = '',
     required this.brokerRating,
     this.totalReviews = 0,
     required this.nearestDriverDistanceKm,
     this.avgDriverDistanceKm,
     required this.activeDriversCount,
+    this.activeOrdersCount = 0,
     required this.recommendationScore,
     this.mlScore,
     this.priorityScore,
@@ -67,6 +73,8 @@ class BrokerRecommendationModel {
       brokerId: json['broker_id']?.toString() ?? '',
       brokerName: json['broker_name']?.toString() ?? 'Broker',
       brokerPhone: json['broker_phone']?.toString() ?? '',
+      brokerLocation: json['broker_location']?.toString() ?? '',
+      brokerPhotoUrl: json['broker_photo_url']?.toString() ?? '',
       brokerRating: (json['broker_rating'] as num?)?.toDouble() ?? 0.0,
       totalReviews: (json['total_reviews'] as num?)?.toInt() ?? 0,
       nearestDriverDistanceKm:
@@ -74,6 +82,7 @@ class BrokerRecommendationModel {
       avgDriverDistanceKm:
           (json['avg_driver_distance_km'] as num?)?.toDouble().abs(),
       activeDriversCount: (json['active_drivers_count'] as num?)?.toInt() ?? 0,
+      activeOrdersCount: (json['active_orders_count'] as num?)?.toInt() ?? 0,
       recommendationScore:
           (json['recommendation_score'] as num?)?.toDouble() ?? 0.0,
       mlScore: (json['ml_score'] as num?)?.toDouble(),
@@ -116,12 +125,15 @@ class BrokerRecommendationModel {
       'broker_id': brokerId,
       'broker_name': brokerName,
       'broker_phone': brokerPhone,
+      if (brokerLocation.isNotEmpty) 'broker_location': brokerLocation,
+      if (brokerPhotoUrl.isNotEmpty) 'broker_photo_url': brokerPhotoUrl,
       'broker_rating': brokerRating,
       'total_reviews': totalReviews,
       'nearest_driver_distance_km': nearestDriverDistanceKm,
       if (avgDriverDistanceKm != null)
         'avg_driver_distance_km': avgDriverDistanceKm,
       'active_drivers_count': activeDriversCount,
+      'active_orders_count': activeOrdersCount,
       'recommendation_score': recommendationScore,
       if (mlScore != null) 'ml_score': mlScore,
       if (priorityScore != null) 'priority_score': priorityScore,

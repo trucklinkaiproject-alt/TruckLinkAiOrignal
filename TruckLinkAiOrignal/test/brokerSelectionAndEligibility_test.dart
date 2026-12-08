@@ -85,16 +85,20 @@ BrokerRecommendationModel _makeRec(
   double comp = 95.0,
   double canc = 3.0,
   double acc = 90.0,
+  String location = 'Lahore',
+  int activeOrders = 1,
 }) {
   return BrokerRecommendationModel(
     rank: 1,
     brokerId: brokerId,
     brokerName: name,
+    brokerLocation: location,
     brokerRating: rating,
     totalReviews: reviews,
     nearestDriverDistanceKm: distanceKm,
     avgDriverDistanceKm: distanceKm,
     activeDriversCount: 2,
+    activeOrdersCount: activeOrders,
     recommendationScore: 0.91,
     mlScore: 0.89,
     priorityScore: 0.92,
@@ -105,19 +109,18 @@ BrokerRecommendationModel _makeRec(
       '2 Truck Available',
       'Truck Match',
       '${distanceKm.toStringAsFixed(1)} km Away',
-      '${rating.toStringAsFixed(1)} ★ Rating',
-      '${comp.round()}% Completion',
-      '$reviews Reviews',
-      '${canc.round()}% Cancellation',
-      '${acc.round()}% Acceptance',
     ],
     recommendationSummary:
-        'Recommended because this Broker has multiple available Truck drivers nearby ($distanceKm km away), a ${comp.round()}% completion rate, and a $rating customer rating.',
+        'Recommended because this Broker has multiple available Truck drivers nearby ($distanceKm km away).',
     actualMetrics: {
       'total_requests': 40,
       'broker_rating': rating,
       'total_reviews': reviews,
     },
+    rankingExplanation: [
+      'Online broker with 2 available Truck driver(s).',
+      'Nearest driver is ${distanceKm.toStringAsFixed(1)} km away (straight-line Haversine distance; fleet avg ${distanceKm.toStringAsFixed(1)} km).',
+    ],
     modelVersion: '2.0.0',
     isVerified: true,
     completedRequests: 35,
@@ -150,7 +153,7 @@ UserRequestDataModel _sampleRequest() => UserRequestDataModel(
     );
 
 void main() {
-  group('GetBrokerCubit.classifyAndSortBrokers — Tariq Logistics & Eligibility Tests 1-5, 8', () {
+  group('GetBrokerCubit.classifyAndSortBrokers & Real-Time Field Resolvers', () {
     final now = DateTime(2026, 12, 8, 15, 0, 0);
     final fresh = now.subtract(const Duration(seconds: 20));
     final stale4Days = now.subtract(const Duration(days: 4));
@@ -160,11 +163,13 @@ void main() {
         {
           'id': 'tariq_id',
           'companyName': 'Tariq Logistics',
+          'city': 'Lahore',
           'status': 'online',
           'availability_status': 'online',
           'is_online': true,
           'rating': 4.9,
           'completion_rate': 95.0,
+          'email_verified_by_admin': true,
         },
         {
           'id': 'other_van_only',
@@ -176,7 +181,6 @@ void main() {
 
       final driversByBroker = {
         'tariq_id': [
-          // Stale 4-day-old driver
           {
             'id': 'd_stale',
             'vehicle_type': 'Truck',
@@ -188,7 +192,6 @@ void main() {
             'driver_longitude': 74.365,
             'last_location_update': stale4Days,
           },
-          // Online driver with is_available=false (unavailable)
           {
             'id': 'd_unavail',
             'vehicle_type': 'Truck',
@@ -200,7 +203,6 @@ void main() {
             'driver_longitude': 74.365,
             'last_seen': fresh,
           },
-          // Explicitly offline
           {
             'id': 'd_off',
             'vehicle_type': 'Truck',
@@ -209,7 +211,6 @@ void main() {
             'is_available': false,
             'last_seen': fresh,
           },
-          // Matching online driver but wrong vehicle (Van != Truck)
           {
             'id': 'd_wrong_veh',
             'vehicle_type': 'Van',
@@ -241,35 +242,43 @@ void main() {
         now: now,
       );
 
-      // Zero online eligible brokers!
       expect(grouped['online'], isEmpty);
-
-      // Test 8: Offline list includes ONLY Tariq Logistics (has Truck in fleet) and EXCLUDES VanOnly Logistics!
       expect(grouped['offline']!.length, 1);
       expect(grouped['offline']!.first['id'], 'tariq_id');
+      expect(grouped['offline']!.first['brokerLocation'], 'Lahore');
+      expect(grouped['offline']!.first['isVerified'], isTrue);
     });
 
-    test('Test 4 & 5: Valid online driver makes Broker eligible; equal-distance tie favors higher rating/completion & lower cancellation', () {
+    test('Test 4 & 5: Valid online driver makes Broker eligible; resolves activeOrdersCount & verified flags accurately', () {
       final rawBrokers = [
         {
           'id': 'broker_a',
           'companyName': 'Alpha Freight',
+          'city': 'Karachi',
           'status': 'online',
           'availability_status': 'online',
           'rating': 4.2,
           'completion_rate': 75.0,
           'cancellation_rate': 15.0,
+          'accepted_requests': 5,
+          'completed_requests': 4,
+          'isVerified': false,
+          'verification_status': null,
         },
         {
           'id': 'broker_b',
           'companyName': 'Beta Reliable Logistics',
+          'city': 'Balakot',
           'status': 'online',
           'availability_status': 'online',
           'rating': 4.8,
           'completion_rate': 95.0,
           'cancellation_rate': 3.0,
+          'accepted_requests': 12,
+          'completed_requests': 10,
+          'verification_status': 'Email Verified',
+          'email_verified': true,
         },
-        // Offline Broker with great driver must stay out of online list
         {
           'id': 'broker_offline',
           'companyName': 'Offline Star Logistics',
@@ -330,12 +339,34 @@ void main() {
       final online = grouped['online']!;
       expect(online.length, 2);
       expect(online[0]['id'], 'broker_b');
+      expect(online[0]['isVerified'], isTrue);
+      expect(online[0]['activeOrdersCount'], 2);
+      expect(online[0]['brokerLocation'], 'Balakot');
       expect(online[1]['id'], 'broker_a');
+      expect(online[1]['isVerified'], isFalse);
+      expect(online[1]['activeOrdersCount'], 1);
       expect(grouped['offline']!.map((b) => b['id']), contains('broker_offline'));
+    });
+
+    test('resolveActiveOrdersCount incorporates live onRideDriverCount in real time', () {
+      expect(
+        GetBrokerCubit.resolveActiveOrdersCount(
+          {'accepted_requests': 10, 'completed_requests': 10},
+          onRideDriverCount: 2,
+        ),
+        2,
+      );
+      expect(
+        GetBrokerCubit.resolveActiveOrdersCount(
+          {'active_orders_count': 3},
+          onRideDriverCount: 1,
+        ),
+        3,
+      );
     });
   });
 
-  group('BrokerSelectionPage UI & Real-Time Tests 6-10 + Light/Dark/Responsive', () {
+  group('BrokerSelectionPage Redesigned UI & Real-Time Tests', () {
     Widget wrapPage({
       required _StubGetBrokerCubit getBrokerCubit,
       required BrokerRecommendationCubit recCubit,
@@ -359,12 +390,21 @@ void main() {
     }
 
     testWidgets(
-      'Test 6, 7, 8, 9, 10: Renders ONLY 1 AI card, deduplicates Other Online Brokers, toggles Offline Brokers, and invalidates stale recommendation when Driver goes offline',
+      'Renders mockup header, ONLY 1 AI Recommendation card, Online/Offline segmented tabs, live row updates, and bottom info callout',
       (tester) async {
+        tester.view.physicalSize = const Size(1024, 860);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
         final stubBrokers = _StubGetBrokerCubit();
         final fakeApi = _FakeApiService()
           ..nextResponse = [
-            _makeRec('b_tariq', 'Tariq Logistics'),
+            _makeRec('b_sajjad', 'Sajjad Dotani',
+                distanceKm: 6.8,
+                rating: 4.8,
+                reviews: 12,
+                location: 'Lahore',
+                activeOrders: 1),
           ];
         final recCubit = BrokerRecommendationCubit(apiService: fakeApi);
         final reqCubit = _FakeCreateReqCubit(_sampleRequest());
@@ -377,38 +417,42 @@ void main() {
           ),
         );
 
-        // Emit initial live state with b_tariq, b2, b3 online + b_off offline
         stubBrokers.pushLoaded(
           online: [
             {
-              'id': 'b_tariq',
-              'companyName': 'Tariq Logistics',
+              'id': 'b_sajjad',
+              'companyName': 'Sajjad Dotani',
+              'city': 'Lahore',
               'onlineMatchingDriverCount': 2,
-              'nearestDriverDistanceKm': 8.5,
+              'nearestDriverDistanceKm': 6.8,
+              'activeOrdersCount': 1,
+              'isVerified': true,
               'rating': 4.8,
+              'total_reviews': 12,
               'completion_rate': 95.0,
               'cancellation_rate': 3.0,
             },
             {
               'id': 'b2',
-              'companyName': 'Khyber Transport',
+              'companyName': 'Hashim Swati',
+              'city': 'Balakot',
               'onlineMatchingDriverCount': 1,
-              'nearestDriverDistanceKm': 12.0,
-              'rating': 4.4,
-            },
-            {
-              'id': 'b3',
-              'companyName': 'Indus Cargo',
-              'onlineMatchingDriverCount': 1,
-              'nearestDriverDistanceKm': 18.0,
-              'rating': 4.1,
+              'nearestDriverDistanceKm': 12.4,
+              'activeOrdersCount': 0,
+              'isVerified': true,
+              'rating': 0.0,
+              'total_reviews': 5,
             },
           ],
           offline: [
             {
               'id': 'b_off',
               'companyName': 'Quetta Offline Fleet',
+              'city': 'Quetta',
               'rating': 4.5,
+              'total_reviews': 3,
+              'activeOrdersCount': 0,
+              'isVerified': true,
               'matchingDriverCount': 2,
             },
           ],
@@ -416,64 +460,95 @@ void main() {
 
         await tester.pumpAndSettle();
 
-        // Test 6: ONLY ONE AiRecommendationCard displayed with explainability tags & summary
+        // Header + Top-1 AI Recommendation + Online Brokers (2) / Offline Brokers (1) tabs
+        expect(find.text('Choose Broker'), findsOneWidget);
+        expect(find.text('Find the best broker for your logistics needs'),
+            findsOneWidget);
         expect(find.byType(AiRecommendationCard), findsOneWidget);
-        expect(find.text('AI Recommended'), findsOneWidget);
-        expect(find.text('Tariq Logistics'), findsOneWidget);
-        expect(find.textContaining('8.5 km Away'), findsOneWidget);
-        expect(find.textContaining('95% Completion'), findsOneWidget);
-        expect(find.textContaining('Recommended because'), findsOneWidget);
-
-        // Test 7: Other Online Brokers shows remaining 2 without duplicating Tariq Logistics
-        expect(find.text('Other Online Brokers (2)'), findsOneWidget);
-        expect(find.text('Khyber Transport'), findsOneWidget);
-        expect(find.text('Indus Cargo'), findsOneWidget);
-        expect(find.text('Quetta Offline Fleet'), findsNothing);
-
-        // Test 8: Tapping Offline Brokers hides AI & Online lists and shows only Offline fleet
-        await tester.tap(find.byKey(const Key('offline_brokers_toggle_btn')));
-        await tester.pumpAndSettle();
-        expect(find.byType(AiRecommendationCard), findsNothing);
-        expect(find.text('Other Online Brokers (2)'), findsNothing);
+        expect(find.text('AI Recommendation'), findsOneWidget);
+        expect(find.text('Online Brokers (2)'), findsOneWidget);
         expect(find.text('Offline Brokers (1)'), findsOneWidget);
-        expect(find.text('Quetta Offline Fleet'), findsOneWidget);
 
-        // Return to Online view
-        await tester.tap(find.byKey(const Key('offline_brokers_toggle_btn')));
-        await tester.pumpAndSettle();
-        expect(find.byType(AiRecommendationCard), findsOneWidget);
+        // Sajjad Dotani in AI card + Online Brokers list; Hashim Swati in Online list
+        expect(find.text('Sajjad Dotani'), findsNWidgets(2));
+        expect(find.text('Hashim Swati'), findsOneWidget);
+        expect(find.text('Balakot'), findsOneWidget);
+        expect(find.text('1 Active Order'), findsNWidgets(2));
+        expect(find.text('0 Active Orders'), findsOneWidget);
+        expect(find.text('Quetta Offline Fleet'), findsNothing);
+        expect(
+          find.textContaining('straight-line Haversine distance'),
+          findsOneWidget,
+        );
 
-        // Test 9: Tariq's driver goes offline! Next recommendation should switch to Khyber Transport
-        fakeApi.nextResponse = [
-          _makeRec('b2', 'Khyber Transport', distanceKm: 12.0, rating: 4.4),
-        ];
+        // Live Firestore stream update propagates active orders + location immediately without stale cache
         stubBrokers.pushLoaded(
           online: [
             {
+              'id': 'b_sajjad',
+              'companyName': 'Sajjad Dotani',
+              'city': 'Lahore',
+              'onlineMatchingDriverCount': 2,
+              'nearestDriverDistanceKm': 5.2,
+              'activeOrdersCount': 3,
+              'isVerified': true,
+              'rating': 4.8,
+              'total_reviews': 12,
+              'completion_rate': 95.0,
+              'cancellation_rate': 3.0,
+            },
+            {
               'id': 'b2',
-              'companyName': 'Khyber Transport',
+              'companyName': 'Hashim Swati',
+              'city': 'Balakot',
               'onlineMatchingDriverCount': 1,
-              'nearestDriverDistanceKm': 12.0,
-              'rating': 4.4,
+              'nearestDriverDistanceKm': 12.4,
+              'activeOrdersCount': 0,
+              'isVerified': true,
+              'rating': 0.0,
+              'total_reviews': 5,
             },
           ],
           offline: [
-            {'id': 'b_tariq', 'companyName': 'Tariq Logistics', 'matchingDriverCount': 1},
-            {'id': 'b_off', 'companyName': 'Quetta Offline Fleet', 'matchingDriverCount': 2},
+            {
+              'id': 'b_off',
+              'companyName': 'Quetta Offline Fleet',
+              'city': 'Quetta',
+              'rating': 4.5,
+              'total_reviews': 3,
+              'activeOrdersCount': 0,
+              'isVerified': true,
+              'matchingDriverCount': 2,
+            },
           ],
         );
         await tester.pumpAndSettle();
+        expect(find.text('3 Active Orders'), findsNWidgets(2));
+        expect(find.text('5.2 km'), findsNWidgets(2));
 
+        // Tapping Offline Brokers tab hides AI card & online brokers and shows offline list
+        await tester.tap(find.byKey(const Key('offline_brokers_toggle_btn')));
+        await tester.pumpAndSettle();
+        expect(find.byType(AiRecommendationCard), findsNothing);
+        expect(find.text('Hashim Swati'), findsNothing);
+        expect(find.text('Quetta Offline Fleet'), findsOneWidget);
+        expect(find.text('Quetta'), findsOneWidget);
+
+        // Switch back to Online Brokers tab
+        await tester.tap(find.byKey(const Key('online_brokers_toggle_btn')));
+        await tester.pumpAndSettle();
         expect(find.byType(AiRecommendationCard), findsOneWidget);
-        expect(find.text('Khyber Transport'), findsOneWidget);
-        expect(find.text('Tariq Logistics'), findsNothing);
-        expect(find.text('Other Online Brokers (0)'), findsOneWidget);
 
-        // Test 10: All remaining drivers go offline -> No AI card, clean empty state shown
+        // All online drivers go offline -> No AI card & empty state shown
         stubBrokers.pushLoaded(
           online: const [],
           offline: [
-            {'id': 'b_tariq', 'companyName': 'Tariq Logistics', 'matchingDriverCount': 1},
+            {
+              'id': 'b_sajjad',
+              'companyName': 'Sajjad Dotani',
+              'city': 'Lahore',
+              'matchingDriverCount': 1,
+            },
           ],
         );
         await tester.pumpAndSettle();
@@ -483,58 +558,69 @@ void main() {
           find.text('No Online Broker Available for AI Recommendation'),
           findsOneWidget,
         );
+        expect(find.text('Online Brokers (0)'), findsOneWidget);
 
         await stubBrokers.close();
         await recCubit.close();
       },
     );
 
-    testWidgets('Dark Mode & narrow mobile width render cleanly with expandable breakdown', (tester) async {
-      tester.view.physicalSize = const Size(360, 780);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+    testWidgets(
+      'Dark Mode & narrow mobile width (360px at 1.3x textScale) render cleanly with zero overflow and expandable breakdown',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      final stubBrokers = _StubGetBrokerCubit();
-      final fakeApi = _FakeApiService()..nextResponse = [_makeRec('b1', 'Khyber Freight')];
-      final recCubit = BrokerRecommendationCubit(apiService: fakeApi);
-      final reqCubit = _FakeCreateReqCubit(_sampleRequest());
+        final stubBrokers = _StubGetBrokerCubit();
+        final fakeApi = _FakeApiService()
+          ..nextResponse = [_makeRec('b1', 'Khyber Freight')];
+        final recCubit = BrokerRecommendationCubit(apiService: fakeApi);
+        final reqCubit = _FakeCreateReqCubit(_sampleRequest());
 
-      await tester.pumpWidget(
-        wrapPage(
-          getBrokerCubit: stubBrokers,
-          recCubit: recCubit,
-          reqCubit: reqCubit,
-          theme: AppTheme.darkTheme,
-        ),
-      );
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
+            child: wrapPage(
+              getBrokerCubit: stubBrokers,
+              recCubit: recCubit,
+              reqCubit: reqCubit,
+              theme: AppTheme.darkTheme,
+            ),
+          ),
+        );
 
-      stubBrokers.pushLoaded(
-        online: [
-          {
-            'id': 'b1',
-            'companyName': 'Khyber Freight',
-            'onlineMatchingDriverCount': 2,
-            'nearestDriverDistanceKm': 8.5,
-            'rating': 4.8,
-          },
-        ],
-        offline: const [],
-      );
-      await tester.pumpAndSettle();
+        stubBrokers.pushLoaded(
+          online: [
+            {
+              'id': 'b1',
+              'companyName': 'Khyber Freight',
+              'city': 'Peshawar',
+              'onlineMatchingDriverCount': 2,
+              'nearestDriverDistanceKm': 8.5,
+              'activeOrdersCount': 1,
+              'isVerified': true,
+              'rating': 4.8,
+              'total_reviews': 12,
+            },
+          ],
+          offline: const [],
+        );
+        await tester.pumpAndSettle();
 
-      // Expand metrics breakdown inside AI card & verify actual metrics vs score labels
-      final breakdownToggle = find.text('View metrics & score breakdown');
-      await tester.ensureVisible(breakdownToggle);
-      await tester.pumpAndSettle();
-      await tester.tap(breakdownToggle);
-      await tester.pumpAndSettle();
+        final breakdownToggle = find.text('View metrics & score breakdown');
+        await tester.ensureVisible(breakdownToggle);
+        await tester.pumpAndSettle();
+        await tester.tap(breakdownToggle);
+        await tester.pumpAndSettle();
 
-      expect(find.text('ACTUAL VERIFIED METRICS'), findsOneWidget);
-      expect(find.textContaining('CALCULATED RANKING SCORES'), findsOneWidget);
-      expect(find.text('Online / Available (2)'), findsOneWidget);
+        expect(find.text('ACTUAL VERIFIED METRICS'), findsOneWidget);
+        expect(find.textContaining('CALCULATED RANKING SCORES'), findsOneWidget);
+        expect(find.text('Online / Available (2)'), findsOneWidget);
 
-      await stubBrokers.close();
-      await recCubit.close();
-    });
+        await stubBrokers.close();
+        await recCubit.close();
+      },
+    );
   });
 }

@@ -23,6 +23,67 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
   bool _hasLoadedBrokersSnapshot = false;
   bool _hasLoadedDriversSnapshot = false;
 
+  /// Resolves a broker's display verification badge from explicit flags or verified email status.
+  static bool isBrokerVerified(Map<String, dynamic> broker) {
+    final String verStatus =
+        (broker['verification_status'] ?? '').toString().toLowerCase().trim();
+    return broker['isVerified'] == true ||
+        broker['is_verified'] == true ||
+        broker['email_verified'] == true ||
+        broker['email_verified_by_admin'] == true ||
+        verStatus.contains('verified');
+  }
+
+  /// Resolves a broker's city/location label from available Firestore fields.
+  static String resolveBrokerLocation(Map<String, dynamic> broker) {
+    for (final key in ['city', 'location', 'address']) {
+      final raw = broker[key];
+      if (raw != null && raw.toString().trim().isNotEmpty) {
+        return raw.toString().trim();
+      }
+    }
+    return '';
+  }
+
+  /// Resolves a broker's profile photo URL if available.
+  static String resolveBrokerPhotoUrl(Map<String, dynamic> broker) {
+    for (final key in [
+      'profile_image_url',
+      'profileImageUrl',
+      'profileImage',
+      'photoUrl',
+      'image',
+    ]) {
+      final raw = broker[key];
+      if (raw != null && raw.toString().trim().isNotEmpty) {
+        return raw.toString().trim();
+      }
+    }
+    return '';
+  }
+
+  /// Resolves a broker's live active order count from explicit counters,
+  /// active on-ride drivers, and open accepted-minus-completed requests.
+  static int resolveActiveOrdersCount(
+    Map<String, dynamic> broker, {
+    int? onRideDriverCount,
+  }) {
+    final int onRide =
+        onRideDriverCount ?? (broker['onRideDriverCount'] as num?)?.toInt() ?? 0;
+    final dynamic explicit = broker['activeOrdersCount'] ??
+        broker['active_orders_count'] ??
+        broker['active_orders'] ??
+        broker['activeOrders'];
+    if (explicit is num) {
+      final int val = explicit.toInt().clamp(0, 9999);
+      return onRide > val ? onRide : val;
+    }
+    final int accepted = (broker['accepted_requests'] as num?)?.toInt() ?? 0;
+    final int completed = (broker['completed_requests'] as num?)?.toInt() ?? 0;
+    final int diff = (accepted - completed).clamp(0, 9999);
+    return onRide > diff ? onRide : diff;
+  }
+
   /// Helper to check if a broker account is active (not blocked/suspended/unverified) and online
   static bool isBrokerOnline(Map<String, dynamic> brokerData) {
     final accountStatus =
@@ -721,6 +782,13 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         continue;
       }
 
+      final int liveActiveOrders = resolveActiveOrdersCount(
+        broker,
+        onRideDriverCount: onRideDriverCount,
+      );
+      final String brokerLocation = resolveBrokerLocation(broker);
+      final bool brokerVerified = isBrokerVerified(broker);
+
       final enrichedBroker = {
         ...broker,
         'matched_vehicle_type': requiredVehicleType,
@@ -729,6 +797,9 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         'offlineDriverCount': offlineDriverCount,
         'availableDriverCount': availableDriverCount,
         'onRideDriverCount': onRideDriverCount,
+        'activeOrdersCount': liveActiveOrders,
+        'brokerLocation': brokerLocation,
+        'isVerified': brokerVerified,
         'driverVehicleTypes': vehicleTypes.toList(),
         'matchingDriverCount': matchingCount,
         'onlineMatchingDriverCount': onlineMatchingCount,
@@ -963,12 +1034,20 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
           if (isClosed) return;
 
           brokers = snapshot.docs
-              .map((doc) => {
-                    "id": doc.id,
-                    "brokerId": doc.id,
-                    "uid": doc.id,
-                    ...doc.data(),
-                  })
+              .map((doc) {
+                final raw = {
+                  "id": doc.id,
+                  "brokerId": doc.id,
+                  "uid": doc.id,
+                  ...doc.data(),
+                };
+                return {
+                  ...raw,
+                  'activeOrdersCount': resolveActiveOrdersCount(raw),
+                  'brokerLocation': resolveBrokerLocation(raw),
+                  'isVerified': isBrokerVerified(raw),
+                };
+              })
               .where((b) {
                 final st = (b['status'] ?? 'active').toString().toLowerCase();
                 return st != 'blocked' && st != 'suspended';

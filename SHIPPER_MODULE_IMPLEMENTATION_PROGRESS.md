@@ -1466,3 +1466,29 @@
   - `flutter analyze` across all `7` modified Dart source & test files: **`0 issues`**.
   - Targeted suites (`brokerSelectionAndEligibility_test.dart`, `brokerRecommendation_test.dart`, `vehicleType_test.dart`, `distanceAndBadgeRules_test.dart`, `brokerStatsService_test.dart`): **`30/30` passed**.
   - Full `flutter test`: **`69 passed`**, **`1` pre-existing unrelated failure** in `test/offerAndDriverPresence_test.dart:195`.
+
+---
+
+## CHOOSE BROKER PAGE MOCKUP REDESIGN & LIVE DATA ENRICHMENT
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Code, Flutter UI/Bloc tests, Python API tests, and Render push/deploy verified)
+
+### 1. Visual Redesign Matching Uploaded UI Reference
+- **Header Banner (`brokerselectionpage.dart`):** Replaced top header with crisp gradient header featuring Back button, hairline divider, cobalt truck icon, `"Choose Broker"` title, and `"Find the best broker for your logistics needs"` subtitle.
+- **Floating Top-1 `"AI Recommendation"` Card (`aiRecommendationCard.dart`):** Anchored royal-cobalt floating pill (`✦ AI Recommendation`) on top-left corner of bordered card backed by live Firestore overrides (`liveBrokerData`), while retaining an expandable `"View metrics & score breakdown"` panel for factor transparency.
+- **Responsive Shared Broker Summary Row (`brokerMetricRow.dart`):**
+  - Renders horizontal multi-column layout (`[Avatar + Name/Rating/Location] | [Active Orders] | [Verified] | [Distance to driver]`) on `>= 580px` wide layouts and a 2-tier adaptive `Wrap` layout on mobile viewports (`< 580px`, tested down to `360px` at `1.3x` text scale in Dark Mode with zero overflows).
+- **Segmented Online / Offline Switch & Grounded Info Callout (`brokerselectionpage.dart`):**
+  - Added full-width segmented toggle bar switching between `Online Brokers (N)` and `Offline Brokers (M)` (with real-time counts).
+  - Added bottom blue info callout bar displaying the Top-1 grounded Haversine driver/distance summary (or offline/empty status explanation).
+
+### 2. Real-Time Backend & Firestore Data Additions
+- **`GetBrokerCubit` (`getBrokerCubit.dart`):** Added `isBrokerVerified` (checks `isVerified`, `is_verified`, `email_verified`, `email_verified_by_admin`, `verification_status`), `resolveBrokerLocation` (`city`, `location`, `address`), `resolveBrokerPhotoUrl`, and `resolveActiveOrdersCount` (combines `activeOrdersCount`/`active_orders` with live `/Driver` `onRideDriverCount` and open `accepted_requests - completed_requests`), emitted live whenever `/Broker` or `/Driver` snapshots update.
+- **Python Backend (`ml/api/firestore_repository.py`, `ml/api/main.py`, `ml/api/schemas.py`, `ml/inference/recommender.py`):** Added read-only `fetch_active_order_counts_by_broker()` across active `/Orders` statuses and returned `broker_location`, `broker_photo_url`, and `active_orders_count` cleanly in `BrokerRecommendationItem` (and synced `BrokerRecommendationModel`).
+
+### 3. Verification
+- `python -m pytest ml/tests -p no:cacheprovider -v`: **`38 passed`**.
+- `flutter analyze` across all `8` modified/created Dart source and test files: **`No issues found!`**.
+- Targeted Flutter suites (`brokerSelectionAndEligibility_test.dart`, `brokerRecommendation_test.dart`, `vehicleType_test.dart`, `distanceAndBadgeRules_test.dart`, `brokerStatsService_test.dart`): **`31/31 passed`**.
+- Full `flutter test`: **`70 passed`**, **`1` pre-existing unrelated failure** in `test/offerAndDriverPresence_test.dart:195`.

@@ -448,16 +448,46 @@ class BrokerRecommender:
             )
 
             resp_mins = cand["avg_response_time_minutes"]
+            broker_loc = str(
+                orig_b.get("city")
+                or orig_b.get("location")
+                or orig_b.get("address")
+                or ""
+            ).strip()
+            broker_photo = str(
+                orig_b.get("profile_image_url")
+                or orig_b.get("profileImage")
+                or orig_b.get("photoUrl")
+                or ""
+            ).strip()
+            raw_active_orders = orig_b.get("active_orders_count")
+            if raw_active_orders is None:
+                raw_active_orders = orig_b.get("active_orders")
+            if raw_active_orders is None:
+                raw_active_orders = max(
+                    0,
+                    int(score_row["accepted_requests"]) - int(score_row["completed_requests"]),
+                )
+            verif_str = str(orig_b.get("verification_status") or "").lower().strip()
+            is_verif_display = bool(
+                cand["is_verified"] >= 0.5
+                or orig_b.get("email_verified") is True
+                or orig_b.get("email_verified_by_admin") is True
+                or "verified" in verif_str
+            )
             results.append(
                 {
                     "broker_id": cand["broker_id"],
                     "broker_name": cand["broker_name"],
                     "broker_phone": orig_b.get("phone") or orig_b.get("phone_number") or "",
+                    "broker_location": broker_loc,
+                    "broker_photo_url": broker_photo,
                     "broker_rating": round(float(cand["broker_rating"]), 2),
                     "total_reviews": int(cand["total_reviews"]),
                     "nearest_driver_distance_km": cand["nearest_driver_distance_km"],
                     "avg_driver_distance_km": cand["avg_driver_distance_km"],
                     "active_drivers_count": cand["active_drivers_count"],
+                    "active_orders_count": max(0, int(raw_active_orders or 0)),
                     "recommendation_score": round(fin_sc, 4),
                     "ml_score": round(ml_sc, 4),
                     "priority_score": round(pri_sc, 4),
@@ -470,7 +500,7 @@ class BrokerRecommender:
                     "score_breakdown": breakdown,
                     "distance_metric": "straight_line_haversine_km",
                     "model_version": model_ver,
-                    "is_verified": bool(cand["is_verified"] >= 0.5),
+                    "is_verified": is_verif_display,
                     "completed_requests": int(score_row["completed_requests"]),
                     "total_requests": int(score_row["total_requests"]),
                     "completion_rate": float(score_row["broker_completion_rate"]),

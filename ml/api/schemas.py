@@ -56,11 +56,14 @@ class BrokerRecommendationItem(BaseModel):
     broker_id: str
     broker_name: str
     broker_phone: Optional[str] = ""
+    broker_location: Optional[str] = ""
+    broker_photo_url: Optional[str] = ""
     broker_rating: float = Field(..., ge=0.0, le=5.0)
     total_reviews: int = Field(default=0)
     nearest_driver_distance_km: float = Field(..., description="Straight-line Haversine distance (km) to nearest available eligible driver")
     avg_driver_distance_km: Optional[float] = Field(default=None, description="Straight-line Haversine average distance (km) across available matching drivers")
     active_drivers_count: int = Field(..., description="Count of eligible online drivers in broker fleet")
+    active_orders_count: int = Field(default=0, description="Live count of active orders currently handled by this broker")
     recommendation_score: float = Field(..., ge=0.0, le=1.0, description="Combined AI + priority suitability score")
     ml_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="ML model predicted suitability probability")
     priority_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Configured multi-factor priority weighted score")
