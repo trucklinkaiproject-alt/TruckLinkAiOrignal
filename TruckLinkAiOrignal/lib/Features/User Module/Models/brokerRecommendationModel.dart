@@ -15,6 +15,9 @@ class BrokerRecommendationModel {
   final double? priorityScore;
   final String requiredVehicleType;
   final List<String> reasonCodes;
+  final List<String> recommendationTags;
+  final String recommendationSummary;
+  final Map<String, dynamic> actualMetrics;
   final List<String> rankingExplanation;
   final Map<String, dynamic> scoreBreakdown;
   final String distanceMetric;
@@ -42,6 +45,9 @@ class BrokerRecommendationModel {
     this.priorityScore,
     required this.requiredVehicleType,
     required this.reasonCodes,
+    this.recommendationTags = const [],
+    this.recommendationSummary = '',
+    this.actualMetrics = const {},
     this.rankingExplanation = const [],
     this.scoreBreakdown = const {},
     this.distanceMetric = 'straight_line_haversine_km',
@@ -77,6 +83,14 @@ class BrokerRecommendationModel {
               ?.map((e) => e.toString())
               .toList() ??
           [],
+      recommendationTags: (json['recommendation_tags'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      recommendationSummary:
+          json['recommendation_summary']?.toString() ?? '',
+      actualMetrics:
+          (json['actual_metrics'] as Map<String, dynamic>?) ?? const {},
       rankingExplanation: (json['ranking_explanation'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -113,6 +127,11 @@ class BrokerRecommendationModel {
       if (priorityScore != null) 'priority_score': priorityScore,
       'required_vehicle_type': requiredVehicleType,
       'reason_codes': reasonCodes,
+      if (recommendationTags.isNotEmpty)
+        'recommendation_tags': recommendationTags,
+      if (recommendationSummary.isNotEmpty)
+        'recommendation_summary': recommendationSummary,
+      if (actualMetrics.isNotEmpty) 'actual_metrics': actualMetrics,
       if (rankingExplanation.isNotEmpty)
         'ranking_explanation': rankingExplanation,
       if (scoreBreakdown.isNotEmpty) 'score_breakdown': scoreBreakdown,

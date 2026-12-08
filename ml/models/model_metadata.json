@@ -1,10 +1,10 @@
 {
   "model_name": "TruckLink AI Broker Recommender v2",
-  "model_type": "RandomForestClassifier",
-  "selected_candidate": "RandomForest v2 (grade-weighted, 220 trees, depth=12)",
+  "model_type": "HistGradientBoostingClassifier",
+  "selected_candidate": "HistGradientBoosting Monotonic (depth=6, grade-weighted)",
   "version": "2.0.0",
   "library": "scikit-learn",
-  "trained_at_utc": "2026-12-08T13:57:58.913148+00:00",
+  "trained_at_utc": "2026-12-08T14:35:28.843398+00:00",
   "dataset_version": "2.0.0",
   "dataset_source": "synthetic_simulation",
   "is_synthetic_training_data": true,
@@ -32,10 +32,12 @@
     "test_samples": 16306
   },
   "hyperparameters": {
-    "n_estimators": 220,
-    "max_depth": 12,
-    "min_samples_split": 8,
-    "min_samples_leaf": 5,
+    "max_iter": 250,
+    "max_depth": 6,
+    "learning_rate": 0.05,
+    "min_samples_leaf": 25,
+    "l2_regularization": 2.0,
+    "monotonic_constraints": "enforced (+1 availability/distance_score/quality/reviews, -1 distance/cancellation)",
     "sample_weighting": "grade 3 -> 2.0, grade 2 -> 1.4, grade 0/1 -> 1.0",
     "random_state": 42
   },
@@ -104,83 +106,83 @@
   "top_feature_importances": [
     {
       "feature": "distance_score",
-      "importance": 0.247937
-    },
-    {
-      "feature": "nearest_driver_distance_km",
-      "importance": 0.226365
-    },
-    {
-      "feature": "avg_driver_distance_km",
-      "importance": 0.160778
-    },
-    {
-      "feature": "availability_score",
-      "importance": 0.105454
-    },
-    {
-      "feature": "active_drivers_count",
-      "importance": 0.070176
-    },
-    {
-      "feature": "broker_cancellation_rate",
-      "importance": 0.016033
-    },
-    {
-      "feature": "response_time_score",
-      "importance": 0.014822
-    },
-    {
-      "feature": "cancellation_score",
-      "importance": 0.014179
-    },
-    {
-      "feature": "completion_score",
-      "importance": 0.01296
-    },
-    {
-      "feature": "experience_score",
-      "importance": 0.012548
-    },
-    {
-      "feature": "completed_requests",
-      "importance": 0.010935
-    },
-    {
-      "feature": "broker_acceptance_rate",
-      "importance": 0.009625
-    },
-    {
-      "feature": "acceptance_score",
-      "importance": 0.009586
-    },
-    {
-      "feature": "cancelled_requests",
-      "importance": 0.009084
-    },
-    {
-      "feature": "avg_response_time_minutes",
-      "importance": 0.009073
-    },
-    {
-      "feature": "accepted_requests",
-      "importance": 0.008529
+      "importance": 0.904495
     },
     {
       "feature": "broker_tenure_days",
-      "importance": 0.008338
+      "importance": 0.020637
+    },
+    {
+      "feature": "accepted_requests",
+      "importance": 0.018977
     },
     {
       "feature": "total_requests",
-      "importance": 0.007576
+      "importance": 0.012318
     },
     {
-      "feature": "review_score",
-      "importance": 0.006644
+      "feature": "broker_cancellation_rate",
+      "importance": 0.011592
+    },
+    {
+      "feature": "nearest_driver_distance_km",
+      "importance": 0.007782
+    },
+    {
+      "feature": "avg_response_time_minutes",
+      "importance": 0.006013
+    },
+    {
+      "feature": "response_time_score",
+      "importance": 0.003991
+    },
+    {
+      "feature": "experience_score",
+      "importance": 0.003028
+    },
+    {
+      "feature": "cancellation_score",
+      "importance": 0.002588
+    },
+    {
+      "feature": "cancelled_requests",
+      "importance": 0.001479
     },
     {
       "feature": "broker_completion_rate",
-      "importance": 0.006482
+      "importance": 0.001422
+    },
+    {
+      "feature": "broker_rating",
+      "importance": 0.001117
+    },
+    {
+      "feature": "estimated_trip_distance_km",
+      "importance": 0.00107
+    },
+    {
+      "feature": "total_reviews",
+      "importance": 0.000699
+    },
+    {
+      "feature": "acceptance_score",
+      "importance": 0.000578
+    },
+    {
+      "feature": "completed_requests",
+      "importance": 0.000523
+    },
+    {
+      "feature": "vehicle_container",
+      "importance": 0.000391
+    },
+    {
+      "feature": "vehicle_trailer",
+      "importance": 0.000289
+    },
+    {
+      "feature": "vehicle_truck",
+      "importance": 0.000268
     }
   ],
   "validation_model_comparison": {
@@ -248,6 +250,22 @@
         "top3_hit_rate": 0.9992
       }
     },
+    "HistGradientBoosting Monotonic (depth=6, grade-weighted)": {
+      "roc_auc": 0.9649,
+      "average_precision": 0.8463,
+      "accuracy": 0.9231,
+      "f1": 0.8669,
+      "ranking_eligible_only": {
+        "evaluated_request_groups": 1247,
+        "precision@1": 0.8749,
+        "precision@3": 0.815,
+        "recall@3": 0.9515,
+        "ndcg@3": 0.9263,
+        "mrr": 0.9354,
+        "map": 0.9251,
+        "top3_hit_rate": 0.9984
+      }
+    },
     "XGBClassifier (depth=5, est=250)": {
       "roc_auc": 0.9648,
       "average_precision": 0.8468,
@@ -283,170 +301,170 @@
   },
   "evaluation_metrics": {
     "train": {
-      "roc_auc": 0.9745,
-      "average_precision": 0.9007,
-      "accuracy": 0.9325,
-      "precision": 0.7938,
-      "recall": 0.9876,
-      "f1": 0.8801,
+      "roc_auc": 0.9713,
+      "average_precision": 0.8841,
+      "accuracy": 0.9282,
+      "precision": 0.789,
+      "recall": 0.9745,
+      "f1": 0.872,
       "confusion_matrix_labels": [
         "negative(0)",
         "positive(1)"
       ],
       "confusion_matrix": [
         [
-          36034,
-          3391
+          35981,
+          3444
         ],
         [
-          164,
-          13052
+          337,
+          12879
         ]
       ],
       "ranking_all_candidates": {
         "evaluated_request_groups": 6881,
-        "precision@1": 0.9278,
-        "precision@3": 0.6015,
-        "recall@3": 0.9685,
-        "ndcg@3": 0.9552,
-        "mrr": 0.9629,
-        "map": 0.9544,
+        "precision@1": 0.9182,
+        "precision@3": 0.5995,
+        "recall@3": 0.9662,
+        "ndcg@3": 0.9502,
+        "mrr": 0.958,
+        "map": 0.949,
         "top3_hit_rate": 1.0
       },
       "ranking_eligible_only": {
         "evaluated_request_groups": 5264,
-        "precision@1": 0.9058,
-        "precision@3": 0.8103,
-        "recall@3": 0.9589,
-        "ndcg@3": 0.9416,
-        "mrr": 0.9517,
-        "map": 0.9406,
+        "precision@1": 0.893,
+        "precision@3": 0.8079,
+        "recall@3": 0.9561,
+        "ndcg@3": 0.9352,
+        "mrr": 0.9452,
+        "map": 0.9336,
         "top3_hit_rate": 1.0
       }
     },
     "validation": {
-      "roc_auc": 0.9654,
-      "average_precision": 0.8476,
-      "accuracy": 0.9243,
-      "precision": 0.7839,
-      "recall": 0.9765,
-      "f1": 0.8697,
+      "roc_auc": 0.9649,
+      "average_precision": 0.8463,
+      "accuracy": 0.9231,
+      "precision": 0.7854,
+      "recall": 0.9673,
+      "f1": 0.8669,
       "confusion_matrix_labels": [
         "negative(0)",
         "positive(1)"
       ],
       "confusion_matrix": [
         [
-          8180,
-          848
+          8195,
+          833
         ],
         [
-          74,
-          3077
+          103,
+          3048
         ]
       ],
       "ranking_all_candidates": {
         "evaluated_request_groups": 1596,
-        "precision@1": 0.9098,
-        "precision@3": 0.614,
-        "recall@3": 0.9635,
-        "ndcg@3": 0.9456,
-        "mrr": 0.953,
-        "map": 0.945,
-        "top3_hit_rate": 0.9994
+        "precision@1": 0.9016,
+        "precision@3": 0.6132,
+        "recall@3": 0.9621,
+        "ndcg@3": 0.9421,
+        "mrr": 0.9492,
+        "map": 0.9411,
+        "top3_hit_rate": 0.9987
       },
       "ranking_eligible_only": {
         "evaluated_request_groups": 1247,
-        "precision@1": 0.8853,
-        "precision@3": 0.8161,
-        "recall@3": 0.9533,
-        "ndcg@3": 0.9308,
-        "mrr": 0.9403,
-        "map": 0.9302,
-        "top3_hit_rate": 0.9992
+        "precision@1": 0.8749,
+        "precision@3": 0.815,
+        "recall@3": 0.9515,
+        "ndcg@3": 0.9263,
+        "mrr": 0.9354,
+        "map": 0.9251,
+        "top3_hit_rate": 0.9984
       }
     },
     "test": {
-      "roc_auc": 0.9679,
-      "average_precision": 0.8533,
-      "accuracy": 0.9276,
-      "precision": 0.7851,
-      "recall": 0.9787,
-      "f1": 0.8713,
+      "roc_auc": 0.9678,
+      "average_precision": 0.8549,
+      "accuracy": 0.9265,
+      "precision": 0.7868,
+      "recall": 0.9689,
+      "f1": 0.8684,
       "confusion_matrix_labels": [
         "negative(0)",
         "positive(1)"
       ],
       "confusion_matrix": [
         [
-          11133,
-          1093
+          11155,
+          1071
         ],
         [
-          87,
-          3993
+          127,
+          3953
         ]
       ],
       "ranking_all_candidates": {
         "evaluated_request_groups": 2127,
-        "precision@1": 0.8914,
-        "precision@3": 0.5993,
-        "recall@3": 0.966,
-        "ndcg@3": 0.9419,
-        "mrr": 0.9444,
-        "map": 0.9377,
-        "top3_hit_rate": 0.9991
+        "precision@1": 0.8984,
+        "precision@3": 0.5991,
+        "recall@3": 0.9656,
+        "ndcg@3": 0.9428,
+        "mrr": 0.9475,
+        "map": 0.9396,
+        "top3_hit_rate": 0.9986
       },
       "ranking_eligible_only": {
         "evaluated_request_groups": 1634,
-        "precision@1": 0.8586,
-        "precision@3": 0.8046,
-        "recall@3": 0.9557,
-        "ndcg@3": 0.9243,
-        "mrr": 0.9277,
-        "map": 0.919,
-        "top3_hit_rate": 0.9988
+        "precision@1": 0.8678,
+        "precision@3": 0.8048,
+        "recall@3": 0.9558,
+        "ndcg@3": 0.9258,
+        "mrr": 0.9316,
+        "map": 0.9216,
+        "top3_hit_rate": 0.9982
       }
     },
     "test_hybrid_production": {
-      "roc_auc": 0.9679,
-      "average_precision": 0.8577,
+      "roc_auc": 0.9681,
+      "average_precision": 0.8579,
       "accuracy": 0.9271,
-      "precision": 0.7991,
-      "recall": 0.9466,
-      "f1": 0.8666,
+      "precision": 0.8021,
+      "recall": 0.9407,
+      "f1": 0.8659,
       "confusion_matrix_labels": [
         "negative(0)",
         "positive(1)"
       ],
       "confusion_matrix": [
         [
-          11255,
-          971
+          11279,
+          947
         ],
         [
-          218,
-          3862
+          242,
+          3838
         ]
       ],
       "ranking_all_candidates": {
         "evaluated_request_groups": 2127,
-        "precision@1": 0.8933,
-        "precision@3": 0.6007,
-        "recall@3": 0.9679,
-        "ndcg@3": 0.9414,
-        "mrr": 0.9455,
-        "map": 0.9382,
+        "precision@1": 0.8919,
+        "precision@3": 0.5997,
+        "recall@3": 0.9669,
+        "ndcg@3": 0.9405,
+        "mrr": 0.9446,
+        "map": 0.9376,
         "top3_hit_rate": 0.9995
       },
       "ranking_eligible_only": {
         "evaluated_request_groups": 1634,
-        "precision@1": 0.8611,
-        "precision@3": 0.8064,
-        "recall@3": 0.9582,
-        "ndcg@3": 0.9237,
-        "mrr": 0.9291,
-        "map": 0.9196,
+        "precision@1": 0.8592,
+        "precision@3": 0.8052,
+        "recall@3": 0.9569,
+        "ndcg@3": 0.9225,
+        "mrr": 0.9278,
+        "map": 0.9188,
         "top3_hit_rate": 0.9994
       }
     },
@@ -517,69 +535,69 @@
         "top3_hit_rate": 0.9976
       }
     },
-    "roc_auc": 0.9679,
-    "average_precision": 0.8533,
-    "accuracy": 0.9276,
-    "precision": 0.7851,
-    "recall": 0.9787,
-    "f1": 0.8713,
-    "precision@1": 0.8586,
-    "precision@3": 0.8046,
-    "recall@3": 0.9557,
-    "ndcg@3": 0.9243,
-    "mrr": 0.9277,
-    "map": 0.919,
+    "roc_auc": 0.9678,
+    "average_precision": 0.8549,
+    "accuracy": 0.9265,
+    "precision": 0.7868,
+    "recall": 0.9689,
+    "f1": 0.8684,
+    "precision@1": 0.8678,
+    "precision@3": 0.8048,
+    "recall@3": 0.9558,
+    "ndcg@3": 0.9258,
+    "mrr": 0.9316,
+    "map": 0.9216,
     "confusion_matrix": [
       [
-        11133,
-        1093
+        11155,
+        1071
       ],
       [
-        87,
-        3993
+        127,
+        3953
       ]
     ]
   },
   "cross_validation_5fold_groupkfold": {
     "accuracy": {
-      "mean": 0.9251,
-      "std": 0.0021
+      "mean": 0.9242,
+      "std": 0.0031
     },
     "f1": {
-      "mean": 0.8681,
-      "std": 0.0029
+      "mean": 0.8654,
+      "std": 0.0049
     },
     "roc_auc": {
-      "mean": 0.9659,
-      "std": 0.0012
+      "mean": 0.9656,
+      "std": 0.0013
     },
     "average_precision": {
-      "mean": 0.8507,
-      "std": 0.0046
+      "mean": 0.8503,
+      "std": 0.0042
     },
     "elig_precision@1": {
-      "mean": 0.8666,
-      "std": 0.0084
+      "mean": 0.8659,
+      "std": 0.0057
     },
     "elig_precision@3": {
-      "mean": 0.8066,
-      "std": 0.0041
+      "mean": 0.806,
+      "std": 0.0033
     },
     "elig_recall@3": {
-      "mean": 0.9526,
-      "std": 0.0038
+      "mean": 0.9519,
+      "std": 0.0026
     },
     "elig_ndcg@3": {
-      "mean": 0.9238,
-      "std": 0.0043
+      "mean": 0.9231,
+      "std": 0.0034
     },
     "elig_mrr": {
-      "mean": 0.9314,
-      "std": 0.0045
+      "mean": 0.9313,
+      "std": 0.003
     },
     "elig_map": {
-      "mean": 0.9206,
-      "std": 0.0038
+      "mean": 0.9204,
+      "std": 0.0031
     }
   },
   "dependency_versions": {
@@ -589,7 +607,7 @@
     "numpy": "2.2.6",
     "joblib": "1.4.2"
   },
-  "artifact_size_bytes": 4844625,
+  "artifact_size_bytes": 282923,
   "target_definition": "is_successful=1 when broker accepted and completed shipment cleanly; relevance_grade in {0,1,2,3} reflects fulfillment quality. Synthetic simulation.",
   "known_limitations": [
     "Trained on 12,500 synthetic requests (81,126 candidate rows); real-world accuracy cannot be finalized until genuine production outcome logs accumulate.",

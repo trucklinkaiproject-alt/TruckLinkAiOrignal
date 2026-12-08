@@ -18,7 +18,7 @@ services:
       - key: MAX_ACCEPTABLE_DRIVER_DISTANCE_KM
         value: "150.0"
       - key: TOP_K_RECOMMENDATIONS
-        value: "3"
+        value: "1"
       - key: FIREBASE_CREDENTIALS_JSON
         sync: false
 

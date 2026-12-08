@@ -66,6 +66,9 @@ class BrokerRecommendationItem(BaseModel):
     priority_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Configured multi-factor priority weighted score")
     required_vehicle_type: str
     reason_codes: List[str] = Field(default_factory=list, description="Machine explainable reason codes")
+    recommendation_tags: List[str] = Field(default_factory=list, description="Actual metric explanation tags")
+    recommendation_summary: str = Field(default="", description="Human-readable recommendation sentence grounded in actual metrics")
+    actual_metrics: Dict[str, Any] = Field(default_factory=dict, description="Verified raw broker & driver metrics (null if unavailable)")
     ranking_explanation: List[str] = Field(default_factory=list, description="Human-readable grounded ranking reasons")
     score_breakdown: Dict[str, Any] = Field(default_factory=dict, description="Factor-by-factor normalized weights and contributions")
     distance_metric: str = Field(default="straight_line_haversine_km", description="Explicit distance calculation method")

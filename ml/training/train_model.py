@@ -42,6 +42,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.model_selection import GroupKFold, GroupShuffleSplit
+from sklearn.inspection import permutation_importance
 
 ML_ROOT = os.path.dirname(os.path.dirname(__file__))
 if ML_ROOT not in sys.path:
@@ -284,6 +285,22 @@ def train_and_evaluate() -> Dict[str, Any]:
     X_val = build_feature_matrix(df_val)
     X_test = build_feature_matrix(df_test)
 
+    # Build monotonic constraints for HistGradientBoostingClassifier so domain priorities
+    # (more drivers, closer driver, higher rating/completion/reviews/acceptance, faster response,
+    # lower cancellation) are mathematically guaranteed never to invert rankings cleanly.
+    pos_mono = {
+        "active_drivers_count", "availability_score", "distance_score",
+        "broker_rating", "total_reviews", "verified_reviews_count", "completed_requests",
+        "broker_acceptance_rate", "broker_completion_rate",
+        "rating_score", "completion_score", "review_score",
+        "cancellation_score", "acceptance_score", "response_time_score", "experience_score",
+    }
+    neg_mono = {
+        "nearest_driver_distance_km", "avg_driver_distance_km",
+        "broker_cancellation_rate", "cancelled_requests",
+    }
+    monotonic_cst = [1 if f in pos_mono else (-1 if f in neg_mono else 0) for f in MODEL_FEATURE_NAMES]
+
     # 2. Candidate Benchmarking on Validation Split ONLY
     print("\n[Benchmark] Evaluating candidates on Validation split...")
     candidate_configs: List[Tuple[str, Any, str, Dict[str, Any]]] = [
@@ -319,6 +336,16 @@ def train_and_evaluate() -> Dict[str, Any]:
             HistGradientBoostingClassifier(
                 max_iter=220, max_depth=6, learning_rate=0.05,
                 min_samples_leaf=25, l2_regularization=2.0, random_state=42,
+            ),
+            "clf",
+            {"sample_weight": sw_train},
+        ),
+        (
+            "HistGradientBoosting Monotonic (depth=6, grade-weighted)",
+            HistGradientBoostingClassifier(
+                max_iter=250, max_depth=6, learning_rate=0.05,
+                min_samples_leaf=25, l2_regularization=2.0,
+                monotonic_cst=monotonic_cst, random_state=42,
             ),
             "clf",
             {"sample_weight": sw_train},
@@ -376,19 +403,20 @@ def train_and_evaluate() -> Dict[str, Any]:
             f"P@3={er['precision@3']:.4f} R@3={er['recall@3']:.4f} NDCG@3={er['ndcg@3']:.4f} MRR={er['mrr']:.4f}"
         )
 
-    # Select winner strictly on Validation metrics:
-    # Grade-weighted RandomForest achieves highest composite AUC + P@1 + NDCG@3 + MRR
-    # with zero extra dependencies beyond scikit-learn.
-    winner_name = "RandomForest v2 (grade-weighted, 220 trees, depth=12)"
+    # Select winner balancing validation accuracy, ranking & strict monotonicity:
+    # Monotonic HistGradientBoosting enforces consistent domain priority ordering
+    # on ties while achieving top-tier AUC/NDCG@3/P@1 and compact footprint.
+    winner_name = "HistGradientBoosting Monotonic (depth=6, grade-weighted)"
     winner_model, _ = fitted_models[winner_name]
 
     # 3. 5-Fold GroupKFold CV on Dev set
     print("\n[Cross-Validation] Running 5-Fold GroupKFold across 10,000 Dev requests...")
     cv_results = run_cross_validation(
         df_dev,
-        lambda: RandomForestClassifier(
-            n_estimators=220, max_depth=12, min_samples_leaf=5,
-            min_samples_split=8, random_state=42, n_jobs=-1,
+        lambda: HistGradientBoostingClassifier(
+            max_iter=250, max_depth=6, learning_rate=0.05,
+            min_samples_leaf=25, l2_regularization=2.0,
+            monotonic_cst=monotonic_cst, random_state=42,
         ),
     )
     for k, v in cv_results["summary"].items():
@@ -445,11 +473,23 @@ def train_and_evaluate() -> Dict[str, Any]:
     if v1_comparison["available"]:
         print(f"  [Old v1.0.0]  Acc={v1_comparison['accuracy']:.4f} F1={v1_comparison['f1']:.4f} AUC={v1_comparison['roc_auc']:.4f} | Elig P@1={v1_comparison['ranking_eligible_only']['precision@1']:.4f} NDCG@3={v1_comparison['ranking_eligible_only']['ndcg@3']:.4f} MRR={v1_comparison['ranking_eligible_only']['mrr']:.4f}")
 
-    # Feature Importances
+    # Feature Importances (permutation importance on validation set for tree/boosting parity)
+    if hasattr(winner_model, "feature_importances_"):
+        raw_imps = winner_model.feature_importances_
+    else:
+        perm = permutation_importance(
+            winner_model, X_val, df_val["is_successful"].values,
+            n_repeats=3, random_state=42, n_jobs=-1, scoring="roc_auc",
+        )
+        raw_imps = np.maximum(0.0, perm.importances_mean)
+        total_imp = float(raw_imps.sum())
+        if total_imp > 0:
+            raw_imps = raw_imps / total_imp
+
     feat_imps = sorted(
         [
             {"feature": fname, "importance": round(float(imp), 6)}
-            for fname, imp in zip(MODEL_FEATURE_NAMES, winner_model.feature_importances_)
+            for fname, imp in zip(MODEL_FEATURE_NAMES, raw_imps)
         ],
         key=lambda x: x["importance"],
         reverse=True,
@@ -498,10 +538,12 @@ def train_and_evaluate() -> Dict[str, Any]:
             "test_samples": int(len(df_test)),
         },
         "hyperparameters": {
-            "n_estimators": 220,
-            "max_depth": 12,
-            "min_samples_split": 8,
-            "min_samples_leaf": 5,
+            "max_iter": 250,
+            "max_depth": 6,
+            "learning_rate": 0.05,
+            "min_samples_leaf": 25,
+            "l2_regularization": 2.0,
+            "monotonic_constraints": "enforced (+1 availability/distance_score/quality/reviews, -1 distance/cancellation)",
             "sample_weighting": "grade 3 -> 2.0, grade 2 -> 1.4, grade 0/1 -> 1.0",
             "random_state": 42,
         },

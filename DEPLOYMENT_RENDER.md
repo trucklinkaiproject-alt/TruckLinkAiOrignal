@@ -11,7 +11,7 @@ All configuration files have been prepared:
 - `requirements.txt`: Root and `ml/` Python dependencies pinned for cloud deployment.
 - `Dockerfile`: Portable container configuration (optional alternative to native Python runtime).
 - `.gitignore`: Hardened against leaking credentials, `.env` files, or service account keys.
-- `ml/models/broker_recommender.pkl`: Pre-trained ML model artifact (~4.6 MB compressed `RandomForestClassifier` v2.0.0, packaged directly in repo).
+- `ml/models/broker_recommender.pkl`: Pre-trained ML model artifact (`282,923` bytes compressed monotonic `HistGradientBoostingClassifier` v2.0.0, packaged directly in repo).
 - `ml/config/ranking_weights.py`: Validated priority ranking weights (`25/20/15/15/10/7/4/2/2` summing to `100%`).
 - `ml/api/main.py`: Configured to dynamically bind to `0.0.0.0:$PORT` with `/health`, `/ready`, `/recommend`, and `/admin/*` endpoints and CORS enabled.
 - `ml/api/firestore_repository.py`: Configured to read Firebase credentials from the `FIREBASE_CREDENTIALS_JSON` environment variable.
@@ -63,7 +63,7 @@ If you prefer configuring without Blueprints:
    - `ENVIRONMENT`: `production`
    - `PYTHONPATH`: `.`
    - `MAX_ACCEPTABLE_DRIVER_DISTANCE_KM`: `150.0`
-   - `TOP_K_RECOMMENDATIONS`: `3`
+   - `TOP_K_RECOMMENDATIONS`: `1`
    - `FIREBASE_CREDENTIALS_JSON`: `<paste contents of serviceAccountKey.json>`
 5. Click **Create Web Service**.
 
@@ -85,7 +85,7 @@ Expected response:
   "status": "healthy",
   "model_loaded": true,
   "model_version": "2.0.0",
-  "model_type": "RandomForestClassifier",
+  "model_type": "HistGradientBoostingClassifier",
   "firestore_connected": true,
   "canonical_vehicle_types": [
     "Truck",
@@ -121,7 +121,7 @@ Expected response:
   "status": "ready",
   "model_loaded": true,
   "model_version": "2.0.0",
-  "model_type": "RandomForestClassifier",
+  "model_type": "HistGradientBoostingClassifier",
   "firestore_connected": true
 }
 ```
@@ -132,7 +132,7 @@ Verify response contains:
 - `"model_version": "2.0.0"`
 - `"ranking_weights_percent"` matching `25/20/15/15/10/7/4/2/2`
 - `"distance_metric": "straight_line_haversine_km"`
-- `"ranking_explanation"` and `"score_breakdown"` on each returned broker (up to Top 3 genuine eligible matches).
+- `"ranking_explanation"`, `"recommendation_summary"`, `"recommendation_tags"`, `"actual_metrics"`, and `"score_breakdown"` on the returned Top-1 genuine eligible broker (`ai_executed: false` and `count: 0` when zero eligible online drivers meet the distance and `120s` heartbeat rules).
 
 ### 3. Interactive Swagger Documentation
 Open in your browser:

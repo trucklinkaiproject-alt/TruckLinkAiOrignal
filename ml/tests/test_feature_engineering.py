@@ -5,6 +5,7 @@ Unit tests for feature engineering, Haversine formula, and coordinate validation
 """
 
 import math
+from datetime import datetime, timezone
 import pytest
 import pandas as pd
 from training.feature_engineering import (
@@ -48,12 +49,15 @@ def test_vehicle_string_normalization():
 
 
 def test_nearest_driver_distance_filtering():
+    now_iso = datetime.now(timezone.utc).isoformat()
     drivers = [
         # Driver 1: Available, matching vehicle, in Islamabad
         {
             "id": "d1",
             "vehicle_type": "Trailer",
+            "availability_status": "online",
             "is_available": True,
+            "last_seen": now_iso,
             "driver_latitude": 33.6844,
             "driver_longitude": 73.0479,
         },
@@ -61,7 +65,9 @@ def test_nearest_driver_distance_filtering():
         {
             "id": "d2",
             "vehicle_type": "Van",
+            "availability_status": "online",
             "is_available": True,
+            "last_seen": now_iso,
             "driver_latitude": 33.6800,
             "driver_longitude": 73.0400,
         },
@@ -69,7 +75,9 @@ def test_nearest_driver_distance_filtering():
         {
             "id": "d3",
             "vehicle_type": "Trailer",
+            "availability_status": "online",
             "is_available": False,
+            "last_seen": now_iso,
             "driver_latitude": 33.6820,
             "driver_longitude": 73.0420,
         },

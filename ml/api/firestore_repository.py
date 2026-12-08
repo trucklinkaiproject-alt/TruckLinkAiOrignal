@@ -13,7 +13,7 @@ import os
 import json
 import base64
 import logging
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Set
 
 logger = logging.getLogger("trucklink.firestore")
 
@@ -131,17 +131,57 @@ class FirestoreRepository:
             logger.error(f"Error fetching brokers from Firestore: {e}")
             return []
 
-    def fetch_broker_drivers(self, broker_id: str) -> List[Dict[str, Any]]:
+    _ACTIVE_RIDE_ORDER_STATUSES = (
+        "accepted_by_driver",
+        "in_transit",
+        "in_progress",
+        "picked_up",
+        "arrived_at_pickup",
+        "heading_to_drop",
+        "driver_assigned",
+        "started",
+    )
+
+    def fetch_active_ride_driver_ids(self) -> Set[str]:
+        """Returns driver IDs currently engaged in active delivery orders."""
+        if not self.is_connected:
+            return set()
+        active_ids: Set[str] = set()
+        try:
+            for st in self._ACTIVE_RIDE_ORDER_STATUSES:
+                query = (
+                    self.db.collection("Orders").where(filter=FieldFilter("status", "==", st))
+                    if FieldFilter is not None
+                    else self.db.collection("Orders").where("status", "==", st)
+                )
+                for doc in query.stream():
+                    data = doc.to_dict() or {}
+                    for key in ("assigned_driver_id", "driver_id", "driverId"):
+                        val = str(data.get(key) or "").strip()
+                        if val:
+                            active_ids.add(val)
+        except Exception as exc:
+            logger.debug(f"Active order driver scan notice: {exc}")
+        return active_ids
+
+    def fetch_broker_drivers(
+        self,
+        broker_id: str,
+        active_ride_driver_ids: Optional[Set[str]] = None,
+    ) -> List[Dict[str, Any]]:
         """
         Fetches all registered drivers for a broker from:
         1. /Broker/{broker_id}/DriverNetwork subcollection (baseline metadata)
         2. /Driver root collection where broker_id == broker_id OR brokerId == broker_id
-           (root /Driver takes precedence so live GPS, availability_status, and status are authoritative).
+           (root /Driver takes precedence so live GPS, availability_status, and heartbeats are fresh).
+        Also drops stale DriverNetwork mirrors whose root /Driver doc points elsewhere or left,
+        and flags any driver with an active in-progress order as busy (`has_active_ride=True`).
         """
         if not self.is_connected or not broker_id:
             return []
 
         drivers_by_id: Dict[str, Dict[str, Any]] = {}
+        root_found_ids: Set[str] = set()
 
         try:
             # 1. Baseline from DriverNetwork subcollection
@@ -165,24 +205,40 @@ class FirestoreRepository:
                     for doc in query.stream():
                         d = doc.to_dict() or {}
                         d["id"] = doc.id
+                        root_found_ids.add(doc.id)
                         if doc.id in drivers_by_id:
-                            # Merge root /Driver over DriverNetwork mirror
-                            merged = {**drivers_by_id[doc.id], **d}
-                            drivers_by_id[doc.id] = merged
+                            drivers_by_id[doc.id] = {**drivers_by_id[doc.id], **d}
                         else:
                             drivers_by_id[doc.id] = d
                 except Exception as q_err:
                     logger.debug(f"Query Driver on {query_field} notice: {q_err}")
 
-            # 3. Verify any DriverNetwork-only entry wasn't unlinked in root /Driver
+            # 3. Verify any DriverNetwork-only entry against live root /Driver doc so stale
+            # mirrors from drivers who left or changed brokers never linger.
             verified_drivers: List[Dict[str, Any]] = []
             for d_id, d_data in drivers_by_id.items():
-                # Check if root doc explicitly points to a different or cleared broker
-                if d_id in drivers_by_id and (
-                    d_data.get("broker_id") not in (None, "", broker_id)
-                    and d_data.get("brokerId") not in (None, "", broker_id)
-                ):
+                if d_id not in root_found_ids:
+                    try:
+                        root_snap = self.db.collection("Driver").document(d_id).get()
+                        if root_snap.exists:
+                            root_doc = root_snap.to_dict() or {}
+                            linked = str(root_doc.get("broker_id") or root_doc.get("brokerId") or "").strip()
+                            if linked != broker_id:
+                                continue
+                            d_data = {**d_data, **root_doc, "id": d_id}
+                        else:
+                            # Root /Driver doc missing -> cannot trust stale DriverNetwork mirror
+                            continue
+                    except Exception:
+                        pass
+
+                linked_b = str(d_data.get("broker_id") or d_data.get("brokerId") or "").strip()
+                if linked_b and linked_b != broker_id:
                     continue
+
+                if active_ride_driver_ids and d_id in active_ride_driver_ids:
+                    d_data["has_active_ride"] = True
+
                 verified_drivers.append(d_data)
 
             return verified_drivers

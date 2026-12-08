@@ -8,6 +8,7 @@ Comprehensive verification suite covering:
                 returning exact 1, 2, or Top-3 out of 5 eligible genuine brokers, preserving existing model.
 """
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 import pytest
@@ -424,6 +425,7 @@ def test_scenario_d_top_3_out_of_5_eligible_and_excludes_unavailable():
     # Add a 6th broker whose driver is on_ride (must be excluded)
     brokers.append({"id": "b_busy", "name": "Busy Broker", "status": "online", "rating": 5.0})
 
+    now_iso = datetime.now(timezone.utc).isoformat()
     broker_drivers = {
         f"b_{i}": [
             {
@@ -432,6 +434,7 @@ def test_scenario_d_top_3_out_of_5_eligible_and_excludes_unavailable():
                 "status": "active",
                 "availability_status": "online",
                 "vehicle_available": True,
+                "last_seen": now_iso,
                 "driver_latitude": 31.5204 + (i * 0.01),
                 "driver_longitude": 74.3587 + (i * 0.01),
             }
@@ -445,6 +448,7 @@ def test_scenario_d_top_3_out_of_5_eligible_and_excludes_unavailable():
             "status": "active",
             "availability_status": "on_ride",  # Busy -> must be excluded
             "vehicle_available": False,
+            "last_seen": now_iso,
             "driver_latitude": 31.5204,
             "driver_longitude": 74.3587,
         }
@@ -461,9 +465,9 @@ def test_scenario_d_top_3_out_of_5_eligible_and_excludes_unavailable():
     assert outcome["ai_executed"] is True
     assert outcome["total_eligible_brokers"] == 5
     recs = outcome["recommendations"]
-    assert len(recs) == 3  # Strictly Top 3 out of 5 eligible
-    assert [r["rank"] for r in recs] == [1, 2, 3]
-    assert all(r["broker_id"] != "b_busy" for r in recs)
+    assert len(recs) == 1  # Strictly Top 1 out of 5 eligible
+    assert recs[0]["rank"] == 1
+    assert recs[0]["broker_id"] != "b_busy"
 
 
 def test_api_recommend_endpoint_scenario_a_returns_ai_executed_false():

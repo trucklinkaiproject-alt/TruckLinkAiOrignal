@@ -36,6 +36,7 @@ from config.ranking_weights import (
     validate_ranking_weights,
 )
 from inference.feature_builder import (
+    MAX_DRIVER_HEARTBEAT_AGE_SECONDS,
     build_candidate_row,
     find_driver_fleet_metrics,
     haversine_km,
@@ -61,15 +62,19 @@ class BrokerRecommender:
         schema_path: str = DEFAULT_SCHEMA_PATH,
         meta_path: str = DEFAULT_META_PATH,
         max_driver_distance_km: float = 150.0,
-        top_k: int = 3,
+        top_k: int = 1,
         ranking_weights: Optional[Dict[str, float]] = None,
         ml_blend_weight: float = DEFAULT_ML_BLEND_WEIGHT,
+        require_fresh_heartbeat: bool = True,
+        max_heartbeat_age_seconds: int = MAX_DRIVER_HEARTBEAT_AGE_SECONDS,
     ):
         self.model_path = model_path
         self.schema_path = schema_path
         self.meta_path = meta_path
         self.max_driver_distance_km = max_driver_distance_km
-        self.top_k = top_k
+        self.top_k = max(1, int(top_k))
+        self.require_fresh_heartbeat = require_fresh_heartbeat
+        self.max_heartbeat_age_seconds = max_heartbeat_age_seconds
         self.ranking_weights = validate_ranking_weights(
             ranking_weights or dict(DEFAULT_RANKING_WEIGHTS)
         )
@@ -181,9 +186,10 @@ class BrokerRecommender:
         ml_score: float,
         priority_score: float,
         final_score: float,
-    ) -> tuple[List[str], Dict[str, Any]]:
+    ) -> tuple[List[str], Dict[str, Any], List[str], str, Dict[str, Any]]:
         """
-        Builds human-readable ranking explanations and detailed per-factor breakdown
+        Builds human-readable ranking explanations, concise actual-metric tags,
+        natural recommendation summary, actual metrics dict, and per-factor breakdown
         derived exclusively from verified inputs (no fabricated claims).
         """
         factors: Dict[str, Any] = {}
@@ -206,15 +212,87 @@ class BrokerRecommender:
             "factors": factors,
         }
 
+        active_drivers = int(row["active_drivers_count"])
+        dist = float(row["nearest_driver_distance_km"])
+        req_vehicle = str(row["required_vehicle_type"])
+        total_req = int(score_row["total_requests"])
+        total_reviews = int(row.get("total_reviews", 0))
+        rating = float(row["broker_rating"])
+        comp_rate = float(score_row["broker_completion_rate"])
+        canc_rate = float(score_row["broker_cancellation_rate"])
+        acc_rate = float(score_row["broker_acceptance_rate"])
+        completed_req = int(score_row["completed_requests"])
+        resp_mins = float(row.get("avg_response_time_minutes", -1.0))
+
+        # Actual verified metrics (None when unavailable so UI displays "Not available")
+        actual_metrics: Dict[str, Any] = {
+            "broker_status": "Online",
+            "driver_availability": "Online / Available",
+            "required_vehicle": req_vehicle,
+            "active_matching_drivers": active_drivers,
+            "nearest_driver_distance_km": dist,
+            "avg_driver_distance_km": float(row["avg_driver_distance_km"]),
+            "broker_rating": round(rating, 1) if rating > 0.0 else None,
+            "total_reviews": total_reviews,
+            "completion_rate": round(comp_rate, 1) if total_req > 0 else None,
+            "cancellation_rate": round(canc_rate, 1) if total_req > 0 else None,
+            "acceptance_rate": round(acc_rate, 1) if total_req > 0 else None,
+            "completed_requests": completed_req,
+            "total_requests": total_req,
+            "avg_response_time_minutes": round(resp_mins, 1) if resp_mins >= 0.0 else None,
+        }
+
+        # Actual metric tags (strictly from real observed data)
+        metric_tags: List[str] = [
+            "Online",
+            f"{active_drivers} {req_vehicle} Available" if active_drivers > 1 else "Driver Available",
+            f"{req_vehicle} Match",
+            f"{dist:.1f} km Away",
+        ]
+        if rating > 0.0:
+            metric_tags.append(f"{rating:.1f} \u2605 Rating")
+        if total_reviews > 0:
+            metric_tags.append(f"{total_reviews} {'Review' if total_reviews == 1 else 'Reviews'}")
+        if total_req > 0:
+            metric_tags.append(f"{comp_rate:.0f}% Completion")
+            metric_tags.append(f"{canc_rate:.0f}% Cancellation")
+            metric_tags.append(f"{acc_rate:.0f}% Acceptance")
+
+        # Natural recommendation summary sentence built strictly from verified traits
+        clauses: List[str] = []
+        if dist <= 15.0:
+            clauses.append(
+                f"has {'multiple' if active_drivers > 1 else 'an'} available {req_vehicle} driver{'s' if active_drivers > 1 else ''} nearby ({dist:.1f} km away)"
+            )
+        else:
+            clauses.append(
+                f"is online with {active_drivers} available {req_vehicle} driver{'s' if active_drivers > 1 else ''} ({dist:.1f} km away)"
+            )
+
+        if total_req > 0 and comp_rate >= 80.0:
+            clauses.append(f"a {comp_rate:.0f}% completion rate")
+        if rating >= 4.0 and total_reviews > 0:
+            clauses.append(f"a {rating:.1f} customer rating across {total_reviews} verified {'review' if total_reviews == 1 else 'reviews'}")
+        elif rating >= 4.0:
+            clauses.append(f"a {rating:.1f} rating")
+        if total_req > 0 and canc_rate <= 10.0:
+            clauses.append(f"a low {canc_rate:.0f}% cancellation rate")
+
+        if len(clauses) == 1:
+            summary = f"Recommended because this Broker {clauses[0]}."
+        elif len(clauses) == 2:
+            summary = f"Recommended because this Broker {clauses[0]} and {clauses[1]}."
+        else:
+            summary = f"Recommended because this Broker {', '.join(clauses[:-1])}, and {clauses[-1]}."
+
         explanations: List[str] = [
-            f"Online broker with {int(row['active_drivers_count'])} available {row['required_vehicle_type']} driver(s).",
-            f"Nearest driver is {row['nearest_driver_distance_km']:.1f} km away (straight-line Haversine distance; fleet avg {row['avg_driver_distance_km']:.1f} km).",
+            f"Online broker with {active_drivers} available {req_vehicle} driver(s).",
+            f"Nearest driver is {dist:.1f} km away (straight-line Haversine distance; fleet avg {row['avg_driver_distance_km']:.1f} km).",
         ]
 
-        total_req = int(score_row["total_requests"])
-        if int(row.get("total_reviews", 0)) > 0 and row["broker_rating"] > 0:
+        if total_reviews > 0 and rating > 0:
             explanations.append(
-                f"Rating {row['broker_rating']:.1f}/5.0 across {int(row['total_reviews'])} verified customer review(s)."
+                f"Rating {rating:.1f}/5.0 across {total_reviews} verified customer review(s)."
             )
         else:
             explanations.append(
@@ -223,20 +301,20 @@ class BrokerRecommender:
 
         if total_req > 0:
             explanations.append(
-                f"Order track record ({total_req} requests): {score_row['broker_completion_rate']:.1f}% completion, "
-                f"{score_row['broker_cancellation_rate']:.1f}% cancellation, {score_row['broker_acceptance_rate']:.1f}% acceptance."
+                f"Order track record ({total_req} requests): {comp_rate:.1f}% completion, "
+                f"{canc_rate:.1f}% cancellation, {acc_rate:.1f}% acceptance."
             )
         else:
             explanations.append(
                 "New/cold-start broker with 0 historical orders (conservative baseline applied)."
             )
 
-        if float(row.get("avg_response_time_minutes", -1.0)) >= 0.0:
+        if resp_mins >= 0.0:
             explanations.append(
-                f"Average response time: {row['avg_response_time_minutes']:.1f} minutes."
+                f"Average response time: {resp_mins:.1f} minutes."
             )
 
-        return explanations, breakdown
+        return explanations, breakdown, metric_tags, summary, actual_metrics
 
     def recommend_brokers_with_meta(
         self,
@@ -287,12 +365,14 @@ class BrokerRecommender:
             if not drivers:
                 continue
 
-            # Priority Gate 1 & 3 & 4: Matching vehicle + online available driver + valid GPS
+            # Priority Gate 1 & 3 & 4: Matching vehicle + online available driver + valid GPS + fresh heartbeat
             nearest_dist, avg_dist, active_count = find_driver_fleet_metrics(
                 pickup_lat=pickup_lat,
                 pickup_lng=pickup_lng,
                 drivers=drivers,
                 required_vehicle_type=norm_vtype,
+                max_heartbeat_age_seconds=self.max_heartbeat_age_seconds,
+                require_fresh_heartbeat=self.require_fresh_heartbeat,
             )
 
             if nearest_dist is None or active_count == 0:
@@ -352,7 +432,13 @@ class BrokerRecommender:
             fin_sc = float(final_scores[idx])
 
             reason_codes = self.generate_reason_codes(cand)
-            explanations, breakdown = self.build_explanation_and_breakdown(
+            (
+                explanations,
+                breakdown,
+                metric_tags,
+                summary,
+                actual_metrics,
+            ) = self.build_explanation_and_breakdown(
                 row=cand,
                 score_row=score_row,
                 weights=self.ranking_weights,
@@ -377,6 +463,9 @@ class BrokerRecommender:
                     "priority_score": round(pri_sc, 4),
                     "required_vehicle_type": norm_vtype,
                     "reason_codes": reason_codes,
+                    "recommendation_tags": metric_tags,
+                    "recommendation_summary": summary,
+                    "actual_metrics": actual_metrics,
                     "ranking_explanation": explanations,
                     "score_breakdown": breakdown,
                     "distance_metric": "straight_line_haversine_km",
@@ -392,15 +481,19 @@ class BrokerRecommender:
                 }
             )
 
-        # Deterministic sort honoring Priority 1 & 2 tie-breakers
+        # Deterministic sort honoring Priority order & unambiguous tie-breaking
         results.sort(
             key=lambda r: (
-                r["recommendation_score"],
-                r["active_drivers_count"],
-                -r["nearest_driver_distance_km"],
-                r["_tie_rating"],
+                -round(r["recommendation_score"], 6),
+                -r["active_drivers_count"],
+                r["nearest_driver_distance_km"],
+                -r["broker_rating"],
+                -r["completion_rate"],
+                r["cancellation_rate"],
+                -r["acceptance_rate"],
+                -r["completed_requests"],
+                r["broker_id"],
             ),
-            reverse=True,
         )
 
         top_recommendations = results[: self.top_k]

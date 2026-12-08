@@ -23,6 +23,42 @@ from training.feature_engineering import (
     CANONICAL_CARGO_TYPES,
 )
 
+# Match Flutter BrokerDriverNetworkCubit.heartbeatStaleThreshold (120 seconds)
+MAX_DRIVER_HEARTBEAT_AGE_SECONDS = 120
+
+
+def _parse_timestamp_utc(raw: Any) -> Optional[datetime]:
+    """Parses Firestore Timestamp / DatetimeWithNanoseconds / ISO / epoch into aware UTC datetime."""
+    if raw is None:
+        return None
+    dt: Optional[datetime] = None
+    if isinstance(raw, datetime):
+        dt = raw
+    elif hasattr(raw, "to_datetime"):
+        try:
+            dt = raw.to_datetime()
+        except Exception:
+            dt = None
+    elif isinstance(raw, (int, float)):
+        try:
+            ts_val = float(raw)
+            if ts_val > 1e12:
+                ts_val /= 1000.0
+            dt = datetime.fromtimestamp(ts_val, tz=timezone.utc)
+        except Exception:
+            dt = None
+    elif isinstance(raw, str) and raw.strip():
+        try:
+            dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        except Exception:
+            dt = None
+
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """
@@ -97,10 +133,20 @@ def normalize_cargo_string(c_type: Optional[str]) -> str:
     return "Other"
 
 
-def is_driver_active_and_available(driver: Dict[str, Any]) -> bool:
+def is_driver_active_and_available(
+    driver: Dict[str, Any],
+    *,
+    max_heartbeat_age_seconds: int = MAX_DRIVER_HEARTBEAT_AGE_SECONDS,
+    require_fresh_heartbeat: bool = True,
+    now_utc: Optional[datetime] = None,
+) -> bool:
     """
     Strictly verifies that a driver account is active (not blocked/suspended/pending/deleted),
-    verified, currently online, and available for a new shipment (not offline or on_ride).
+    verified, onboarded, currently online with a fresh location/presence heartbeat,
+    and available for a new shipment (not offline, manually offline, or on_ride).
+
+    CRITICAL: Never treats stale cached status, missing availability_status, or
+    drivers without live GPS heartbeat as currently online.
     """
     account_status = str(driver.get("status", "active")).lower().strip()
     if account_status in (
@@ -119,7 +165,13 @@ def is_driver_active_and_available(driver: Dict[str, Any]) -> bool:
         return False
 
     net_status = str(driver.get("network_status") or "").lower().strip()
-    if net_status in ("pending_verification", "pending_broker_response", "rejected", "removed"):
+    req_status = str(driver.get("request_status") or "").lower().strip()
+    if net_status in ("pending_verification", "pending_broker_response", "pending", "rejected", "removed"):
+        return False
+    if req_status in ("pending", "rejected", "removed"):
+        return False
+
+    if driver.get("truck_details_completed") is False and driver.get("onboarding_completed") is False:
         return False
 
     if driver.get("manual_offline") is True:
@@ -131,12 +183,12 @@ def is_driver_active_and_available(driver: Dict[str, Any]) -> bool:
     if current_order:
         return False
 
-    avail_status = str(
-        driver.get("availability_status")
-        or driver.get("availabilityStatus")
-        or ("online" if driver.get("is_online") is True or driver.get("is_available") is True or driver.get("vehicle_available") is True else "")
-        or "online"
-    ).lower().strip()
+    # Never default missing availability_status to "online"
+    raw_avail = driver.get("availability_status")
+    if raw_avail is None:
+        raw_avail = driver.get("availabilityStatus")
+    avail_status = str(raw_avail or "").lower().strip()
+
     if avail_status in (
         "offline",
         "on_ride",
@@ -156,12 +208,36 @@ def is_driver_active_and_available(driver: Dict[str, Any]) -> bool:
     if v_avail is False or i_avail is False:
         return False
 
-    return (
-        avail_status == "online"
-        or v_avail is True
-        or i_avail is True
-        or driver.get("is_online") is True
-    )
+    # Require explicit online signal (never infer online from missing status)
+    if avail_status:
+        if avail_status != "online":
+            return False
+    elif driver.get("is_online") is not True:
+        return False
+
+    if not (avail_status == "online" or v_avail is True or i_avail is True or driver.get("is_online") is True):
+        return False
+
+    # Enforce live heartbeat freshness when required
+    last_seen_dt = _parse_timestamp_utc(driver.get("last_seen"))
+    last_loc_dt = _parse_timestamp_utc(driver.get("last_location_update"))
+    if last_seen_dt is not None and last_loc_dt is not None:
+        latest_hb = max(last_seen_dt, last_loc_dt)
+    else:
+        latest_hb = last_seen_dt or last_loc_dt
+
+    if latest_hb is None:
+        if require_fresh_heartbeat:
+            return False
+    else:
+        ref_now = now_utc or datetime.now(timezone.utc)
+        if ref_now.tzinfo is None:
+            ref_now = ref_now.replace(tzinfo=timezone.utc)
+        age_seconds = (ref_now - latest_hb).total_seconds()
+        if age_seconds > max_heartbeat_age_seconds or age_seconds < -300:
+            return False
+
+    return True
 
 
 def _extract_valid_driver_coords(driver: Dict[str, Any]) -> Optional[Tuple[float, float]]:
@@ -196,10 +272,14 @@ def find_driver_fleet_metrics(
     pickup_lng: float,
     drivers: List[Dict[str, Any]],
     required_vehicle_type: str,
+    *,
+    max_heartbeat_age_seconds: int = MAX_DRIVER_HEARTBEAT_AGE_SECONDS,
+    require_fresh_heartbeat: bool = True,
+    now_utc: Optional[datetime] = None,
 ) -> Tuple[Optional[float], Optional[float], int]:
     """
-    Computes fleet metrics over all online, available, GPS-valid drivers matching
-    [required_vehicle_type]:
+    Computes fleet metrics over all online, available, GPS-valid, heartbeat-fresh
+    drivers matching [required_vehicle_type]:
     Returns: (nearest_distance_km, avg_distance_km, active_matching_drivers_count).
     Never uses placeholder 999 km or Broker office coordinates.
     """
@@ -217,7 +297,12 @@ def find_driver_fleet_metrics(
         if normalize_vehicle_string(raw_vtype) != norm_required:
             continue
 
-        if not is_driver_active_and_available(driver):
+        if not is_driver_active_and_available(
+            driver,
+            max_heartbeat_age_seconds=max_heartbeat_age_seconds,
+            require_fresh_heartbeat=require_fresh_heartbeat,
+            now_utc=now_utc,
+        ):
             continue
 
         coords = _extract_valid_driver_coords(driver)
@@ -245,6 +330,10 @@ def find_nearest_driver_distance(
     pickup_lng: float,
     drivers: List[Dict[str, Any]],
     required_vehicle_type: str,
+    *,
+    max_heartbeat_age_seconds: int = MAX_DRIVER_HEARTBEAT_AGE_SECONDS,
+    require_fresh_heartbeat: bool = True,
+    now_utc: Optional[datetime] = None,
 ) -> Tuple[Optional[float], int]:
     """Backwards-compatible wrapper returning (nearest_distance_km, active_count)."""
     nearest_km, _avg_km, active_count = find_driver_fleet_metrics(
@@ -252,6 +341,9 @@ def find_nearest_driver_distance(
         pickup_lng=pickup_lng,
         drivers=drivers,
         required_vehicle_type=required_vehicle_type,
+        max_heartbeat_age_seconds=max_heartbeat_age_seconds,
+        require_fresh_heartbeat=require_fresh_heartbeat,
+        now_utc=now_utc,
     )
     return nearest_km, active_count
 

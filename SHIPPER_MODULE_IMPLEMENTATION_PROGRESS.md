@@ -1421,3 +1421,48 @@
   - `ml/tests/` (`pytest`): **`32/32` passed** (19 existing + 13 new tests in `test_v2_ranking_and_integrity.py`).
   - `TruckLinkAiOrignal`: `flutter analyze` passed (`0 issues`); `test/brokerRecommendation_test.dart` passed (`8/8`); full `flutter test` ran (`65` passed, `1` pre-existing unrelated failure in `test/offerAndDriverPresence_test.dart:195`).
 - **Known Limitations:** Trained on synthetic simulation; real-world accuracy metrics await sufficient genuine multi-broker order outcome logs. Distance metric uses straight-line Haversine geodesic distance rather than turn-by-turn road routing.
+
+
+---
+
+## AI BROKER ELIGIBILITY FIX, TOP-1 RECOMMENDATION, MONOTONIC RANKING & UI REDESIGN
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Model retrained & verified, Python & Flutter automated suites verified, live Firestore read-only verified; Render redeploy & live smoke verification below)
+
+### 1. Root Cause Analysis — Tariq Logistics False-Positive Recommendation
+- **Live Firestore Audit (Read-Only):** Broker `q1J7WipDaThe8gZkN6yUAgTpTod2` (**Tariq Logistics**) appeared eligible despite having zero currently online, genuinely available matching drivers:
+  - `7` of its `8` drivers had `lat=None`, `lng=None`, `last_seen=None`, and `last_location_update=None` (`WOOF3R...` & `uuy7lx...` were also incomplete onboarding/truck details).
+  - Its only `Container` driver (`IDL24qSYECZ6ORPUSRr4YIpxJZk2`) had coordinates `(34.19971, 73.24299)` whose `last_location_update` was `2026-12-04 12:50:43.980000+00:00` (>4 days stale).
+- **Root Causes Found Across Python ML & Flutter App:**
+  1. `ml/inference/feature_builder.py` (`is_driver_active_and_available`) did not reject stale `last_seen` / `last_location_update` heartbeats and defaulted missing `availability_status` to `"online"`.
+  2. `ml/api/firestore_repository.py` (`fetch_broker_drivers`) did not evict stale `DriverNetwork` subcollection mirrors whose root `/Driver/{id}` doc had moved/unlinked, nor did `ml/api/main.py` flag drivers busy on active `/Orders`.
+  3. `GetBrokerCubit.listenToEligibleBrokers` (`TruckLinkAiOrignal/lib/Features/User Module/bloc/getBrokerBloc/getBrokerCubit.dart`) listened only to `/Broker` snapshots (no `/Driver` live listener and no heartbeat expiration timer), allowed `lastSeen == null` when `availability_status == 'online'`, and placed brokers with zero matching vehicles into `offlineBrokers`.
+  4. `BrokerSelectionPage` used a coarse broker-ID signature, rendered up to 3 AI cards (`TOP_K_RECOMMENDATIONS=3`), and did not invalidate stale cached recommendations in `BrokerRecommendationCubit` when a previously top-ranked driver went offline or expired past `120s`.
+  5. Equal-distance synthetic tree splits in unconstrained `RandomForest(max_depth=12)` allowed occasional non-monotonic ranking inversions across equal-distance candidates with strictly worse rating/completion and higher cancellation.
+
+### 2. Backend Eligibility, Top-1 & Monotonic Model Fixes
+- **Strict Heartbeat & Active-Ride Filtering (`ml/inference/feature_builder.py`, `ml/api/firestore_repository.py`, `ml/api/main.py`):**
+  - Enforced `MAX_DRIVER_HEARTBEAT_AGE_SECONDS = 120` aligned with Driver 5s GPS updates and Broker `BrokerDriverNetworkCubit` (`120s` stale threshold).
+  - Removed missing `availability_status` -> `"online"` fallback; enforced onboarding/approval/manual-offline/suspended checks and active-ride eviction across `/Orders`.
+  - Root `/Driver/{id}` checks now evict unlinked/stale `DriverNetwork` mirrors.
+- **Single Top-1 Recommendation & Deterministic Tie-Breaking (`ml/inference/recommender.py`, `ml/api/schemas.py`, `render.yaml`, `ml/.env.example`):**
+  - Changed default `TOP_K_RECOMMENDATIONS` from `3` to `1`; added deterministic 9-tuple tie-breaking when ranking scores tie; added `recommendation_summary`, `recommendation_tags`, and `actual_metrics` (returning `None` for unrecorded stats so unavailable numbers are never fabricated).
+- **Monotonic Champion Model (`ml/training/train_model.py`, `ml/training/evaluate_model.py`):**
+  - Selected `HistGradientBoostingClassifier` (`HistGradientBoosting Monotonic`, `max_iter=250`, `max_depth=6`, `learning_rate=0.05`, `min_samples_leaf=25`, `l2_regularization=2.0`, explicit `monotonic_cst`, grade-weighted, compressed `.pkl` = `282,923` bytes).
+  - **5-Fold `GroupKFold` CV (`10,000` Dev Requests):** Accuracy `0.9242 ± 0.0031`, F1 `0.8654 ± 0.0049`, ROC-AUC `0.9656 ± 0.0013`, AP `0.8503 ± 0.0042`, Eligible P@1 `0.8659 ± 0.0057`, Eligible P@3 `0.8060 ± 0.0033`, Eligible R@3 `0.9519 ± 0.0026`, Eligible NDCG@3 `0.9231 ± 0.0034`, Eligible MRR `0.9313 ± 0.0030`, Eligible MAP `0.9204 ± 0.0031`.
+  - **Held-Out Synthetic Test Split (`2,500` requests / `16,306` rows):** Accuracy `0.9265`, F1 `0.8684`, ROC-AUC `0.9678`, AP `0.8549` | Eligible Ranking: **P@1 `0.8678`**, **P@3 `0.8048`**, **R@3 `0.9558`**, **NDCG@3 `0.9258`**, **MRR `0.9316`**, **MAP `0.9216`** (Hybrid `40/60`: P@1 `0.8592`, NDCG@3 `0.9225`, MRR `0.9278`; Distance Baseline: P@1 `0.8348`, NDCG@3 `0.9082`, MRR `0.9148`; Old v1.0.0: Acc `0.8721`, AUC `0.9314`, P@1 `0.8415`, NDCG@3 `0.9087`).
+
+### 3. Flutter Shipper Broker Discovery & Real-Time Sync Redesign
+- **`GetBrokerCubit` (`getBrokerCubit.dart`):** Added live `/Driver` Firestore snapshot subscription + 25s heartbeat expiration timer (`heartbeatStaleThreshold`), strict non-null `<= 120s` GPS presence check, pure `classifyAndSortBrokers` helper excluding zero-matching-vehicle brokers from `offlineBrokers`, and multi-factor online sorting.
+- **`RecommendationApiService` & `BrokerRecommendationCubit`:** Capped client handling strictly to Top 1 (`>= 1` -> `.first`), added monotonic `_activeRequestToken` race protection, and added `validateCurrentAgainstLiveEligibleIds(...)` to clear stale recommendations immediately.
+- **`AiRecommendationCard` & `BrokerSelectionPage`:** Redesigned single `"AI Recommended"` card with metric tags, summary, expandable `"ACTUAL VERIFIED METRICS"` vs `"CALCULATED RANKING SCORES"` panel, responsive `Wrap`/`Flexible` layout for narrow screens + Dark Mode support, compact deduplicated `"Other Online Brokers"` tiles below Top-1, single `"Offline Brokers"` toggle button, shimmer loading skeletons, and clean empty states.
+
+### 4. Verification Summary
+- **Python Test Suite (`python -m pytest ml/tests -p no:cacheprovider -v`):** **`37/37` passed** (covering stale/offline/unlinked drivers, active-ride exclusion, equal-distance monotonicity, `TOP_K = 1`, explainability, and API validation).
+- **Local Uvicorn Verification (`python -m uvicorn ml.api.main:app`):** `/health` & `/ready` returned `200 OK` with `"model_loaded": true`, `"model_type": "HistGradientBoostingClassifier"`, `"model_version": "2.0.0"`.
+- **Live Firestore Read-Only Check (`34.1997, 73.2430` across `Container`, `Trailer`, `Shahzore`, `Truck`):** Across `22` active Firestore brokers (`0` active rides), Tariq Logistics and all brokers without fresh `<= 120s` matching drivers were excluded (`eligible: 0`, `ai_executed: False`, `recs: []`).
+- **Flutter Analysis & Tests:**
+  - `flutter analyze` across all `7` modified Dart source & test files: **`0 issues`**.
+  - Targeted suites (`brokerSelectionAndEligibility_test.dart`, `brokerRecommendation_test.dart`, `vehicleType_test.dart`, `distanceAndBadgeRules_test.dart`, `brokerStatsService_test.dart`): **`30/30` passed**.
+  - Full `flutter test`: **`69 passed`**, **`1` pre-existing unrelated failure** in `test/offerAndDriverPresence_test.dart:195`.

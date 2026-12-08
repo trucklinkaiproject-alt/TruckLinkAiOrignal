@@ -52,7 +52,7 @@ def init_services():
         meta_path = os.getenv("MODEL_METADATA_PATH", os.path.join(ML_ROOT, "models", "model_metadata.json"))
 
         max_dist = float(os.getenv("MAX_ACCEPTABLE_DRIVER_DISTANCE_KM", "150.0"))
-        top_k = int(os.getenv("TOP_K_RECOMMENDATIONS", "3"))
+        top_k = min(1, max(1, int(os.getenv("TOP_K_RECOMMENDATIONS", "1"))))
 
         recommender = BrokerRecommender(
             model_path=model_path,
@@ -61,7 +61,7 @@ def init_services():
             max_driver_distance_km=max_dist,
             top_k=top_k,
         )
-        logger.info(f"Loaded ML model '{recommender.metadata.get('model_type')}' (v{recommender.metadata.get('version', '1.0.0')})")
+        logger.info(f"Loaded ML model '{recommender.metadata.get('model_type')}' (v{recommender.metadata.get('version', '2.0.0')})")
 
     if repository is None:
         repository = FirestoreRepository()
@@ -143,7 +143,7 @@ def recommend_brokers(
     1. Fetches active/online brokers from Firestore.
     2. Verifies each broker has >= 1 active, available driver matching required_vehicle_type with live GPS.
     3. If ZERO eligible brokers exist: skips ML inference completely (`ai_executed=False`).
-    4. Otherwise runs preserved RandomForest model and returns up to TOP 3 ranked genuine brokers.
+    4. Otherwise runs the trained ranking model and returns up to TOP K (default 1) ranked genuine broker(s).
     """
     logger.info(
         f"Recommendation request from user={authenticated_uid}: "
@@ -167,20 +167,36 @@ def recommend_brokers(
             total_eligible_brokers=0,
             ai_executed=False,
             recommendations=[],
-            model_version=recommender.metadata.get("version", "1.0.0"),
+            model_version=recommender.metadata.get("version", "2.0.0"),
+            ranking_weights_percent=get_ranking_weights_percent(recommender.ranking_weights),
             message=(
                 "No suitable broker available for the selected vehicle type. "
-                "Currently, no broker has an available driver for this vehicle type. "
+                "Currently, no online broker has an available driver for this vehicle type. "
                 "Please try another vehicle type or check again later."
             ),
         )
 
-    # 2. Fetch driver fleet for active brokers
+    # 2. Fetch driver fleet & active ride IDs so busy drivers are never treated as available
+    active_ride_driver_ids = set()
+    if hasattr(repository, "fetch_active_ride_driver_ids") and callable(repository.fetch_active_ride_driver_ids):
+        try:
+            raw_ids = repository.fetch_active_ride_driver_ids()
+            if isinstance(raw_ids, (set, list, tuple)):
+                active_ride_driver_ids = set(raw_ids)
+        except Exception:
+            active_ride_driver_ids = set()
+
     broker_drivers_map: Dict[str, List[Dict[str, Any]]] = {}
     for b in brokers:
         b_id = b.get("id") or b.get("broker_id") or ""
         if b_id:
-            broker_drivers_map[b_id] = repository.fetch_broker_drivers(b_id)
+            drivers = repository.fetch_broker_drivers(b_id) or []
+            if active_ride_driver_ids:
+                for drv in drivers:
+                    d_id = str(drv.get("id") or drv.get("driver_id") or drv.get("uid") or "").strip()
+                    if d_id and d_id in active_ride_driver_ids:
+                        drv["has_active_ride"] = True
+            broker_drivers_map[b_id] = drivers
 
     # 3. Pre-filter candidates and execute ML inference only if >= 1 eligible broker exists
     try:

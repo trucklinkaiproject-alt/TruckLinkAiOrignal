@@ -110,7 +110,10 @@ class RecommendationApiService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final List<dynamic> recsRaw = data['recommendations'] ?? [];
-        return recsRaw.map((item) => BrokerRecommendationModel.fromJson(item)).toList();
+        final parsed = recsRaw
+            .map((item) => BrokerRecommendationModel.fromJson(item))
+            .toList();
+        return parsed.isNotEmpty ? [parsed.first] : <BrokerRecommendationModel>[];
       } else {
         AppLogger.error(
           "Recommendation API returned error: ${response.statusCode} - ${response.body}",

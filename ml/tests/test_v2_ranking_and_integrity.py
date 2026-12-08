@@ -7,6 +7,7 @@ Firebase token auth in production mode, training/inference feature parity,
 group leakage prevention, and API backward compatibility.
 """
 
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from unittest.mock import MagicMock, patch
@@ -32,6 +33,7 @@ from training.feature_engineering import (
     build_feature_matrix,
     compute_priority_component_scores,
 )
+from api.firestore_repository import FirestoreRepository
 import api.main as api_main
 from api.main import app
 
@@ -50,7 +52,13 @@ def _base_driver(
     status="active",
     is_avail=True,
     v_avail=True,
+    last_seen_age_seconds=15,
 ):
+    hb = (
+        (datetime.now(timezone.utc) - timedelta(seconds=last_seen_age_seconds)).isoformat()
+        if last_seen_age_seconds is not None
+        else None
+    )
     return {
         "id": driver_id,
         "vehicle_type": vtype,
@@ -60,6 +68,7 @@ def _base_driver(
         "vehicle_available": v_avail,
         "driver_latitude": lat,
         "driver_longitude": lng,
+        "last_seen": hb,
     }
 
 
@@ -223,10 +232,15 @@ def test_multiple_matching_drivers_increase_rank(recommender):
             _base_driver("d4", lat=31.532, lng=74.367),
         ],
     }
-    res = recommender.recommend_brokers(31.5204, 74.3587, "Truck", brokers, drivers_map)
-    assert res[0]["broker_id"] == "b_fleet"
-    assert res[0]["active_drivers_count"] == 3
-    assert res[0]["recommendation_score"] > res[1]["recommendation_score"]
+    res_top1 = recommender.recommend_brokers(31.5204, 74.3587, "Truck", brokers, drivers_map)
+    assert len(res_top1) == 1
+    assert res_top1[0]["broker_id"] == "b_fleet"
+    assert res_top1[0]["active_drivers_count"] == 3
+
+    all_ranked = BrokerRecommender(top_k=2).recommend_brokers(
+        31.5204, 74.3587, "Truck", brokers, drivers_map
+    )
+    assert all_ranked[0]["recommendation_score"] > all_ranked[1]["recommendation_score"]
 
 
 def test_completion_rating_reviews_and_cancellation_individual_rankings(recommender):
@@ -288,9 +302,14 @@ def test_cold_start_and_missing_stats_not_inflated(recommender):
         "b_cold": [_base_driver("d1", lat=31.530, lng=74.365)],
         "b_proven": [_base_driver("d2", lat=31.530, lng=74.365)],
     }
-    res = recommender.recommend_brokers(31.5204, 74.3587, "Truck", brokers, drivers_map)
-    assert res[0]["broker_id"] == "b_proven"
-    cold_item = res[1]
+    res_top1 = recommender.recommend_brokers(31.5204, 74.3587, "Truck", brokers, drivers_map)
+    assert len(res_top1) == 1
+    assert res_top1[0]["broker_id"] == "b_proven"
+
+    res_both = BrokerRecommender(top_k=2).recommend_brokers(
+        31.5204, 74.3587, "Truck", brokers, drivers_map
+    )
+    cold_item = res_both[1]
     assert cold_item["broker_id"] == "b_cold"
     assert cold_item["broker_rating"] == 0.0
     assert cold_item["total_reviews"] == 0
@@ -413,5 +432,179 @@ def test_api_response_includes_explainability_and_v2_metadata():
     item = body["recommendations"][0]
     assert item["distance_metric"] == "straight_line_haversine_km"
     assert len(item["ranking_explanation"]) >= 3
+    assert len(item["recommendation_tags"]) >= 4
+    assert "Recommended because" in item["recommendation_summary"]
+    assert item["actual_metrics"]["broker_status"] == "Online"
     assert "factors" in item["score_breakdown"]
     assert len(item["score_breakdown"]["factors"]) == 9
+
+
+# ── 4. Explicit Tariq Logistics Regression Suite (Tests 1-10) ───────────────
+
+def test_tariq_logistics_stale_or_offline_drivers_excluded(recommender):
+    # Reproduces exact Tariq Logistics production pattern:
+    # - 1 Container driver with stale 4-day-old GPS heartbeat
+    # - 1 Trailer driver with no GPS & no heartbeat
+    # - 1 Container driver explicitly offline
+    tariq = _healthy_broker("tariq_uid", rating=4.9, total_reviews=30, comp_req=38, acc_req=40)
+    tariq["name"] = "Tariq Logistics"
+
+    stale_ts = (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()
+    drivers_map = {
+        "tariq_uid": [
+            {
+                "id": "d_stale",
+                "vehicle_type": "Container",
+                "status": "active",
+                "availability_status": "online",
+                "is_available": True,
+                "vehicle_available": True,
+                "last_location_update": stale_ts,
+                "driver_latitude": 34.1997,
+                "driver_longitude": 73.2430,
+            },
+            {
+                "id": "d_no_hb",
+                "vehicle_type": "Trailer",
+                "status": "active",
+                "availability_status": "online",
+                "is_available": True,
+                "vehicle_available": True,
+            },
+            _base_driver("d_offline", vtype="Container", avail="offline"),
+        ]
+    }
+    outcome = recommender.recommend_brokers_with_meta(
+        34.1997, 73.2430, "Container", [tariq], drivers_map
+    )
+    assert outcome["ai_executed"] is False
+    assert outcome["total_eligible_brokers"] == 0
+    assert outcome["recommendations"] == []
+
+
+def test_missing_availability_status_never_defaults_online():
+    fresh = datetime.now(timezone.utc).isoformat()
+    drv_missing_avail = {
+        "id": "d_no_avail",
+        "vehicle_type": "Truck",
+        "status": "active",
+        "driver_latitude": 31.53,
+        "driver_longitude": 74.36,
+        "last_seen": fresh,
+    }
+    assert is_driver_active_and_available(drv_missing_avail) is False
+
+
+def test_equal_distance_same_fleet_picks_better_performance(recommender):
+    # Test 5 spec: Both 10 km away, Broker B has 4.8 rating, 95% comp, 3% canc vs Broker A 4.2, 75%, 15%
+    broker_a = _healthy_broker(
+        "broker_a", rating=4.2, total_reviews=12, total_req=40, acc_req=32, comp_req=24, canc_req=6
+    )
+    broker_b = _healthy_broker(
+        "broker_b", rating=4.8, total_reviews=20, total_req=40, acc_req=38, comp_req=36, canc_req=1
+    )
+    # Place both drivers at identical coordinates (~10 km away from 31.5204, 74.3587)
+    drivers_map = {
+        "broker_a": [_base_driver("da", lat=31.5950, lng=74.4150)],
+        "broker_b": [_base_driver("db", lat=31.5950, lng=74.4150)],
+    }
+    res = recommender.recommend_brokers(
+        31.5204, 74.3587, "Truck", [broker_a, broker_b], drivers_map
+    )
+    assert len(res) == 1
+    assert res[0]["broker_id"] == "broker_b"
+    assert any("4.8" in tag for tag in res[0]["recommendation_tags"])
+    assert "Recommended because" in res[0]["recommendation_summary"]
+
+
+def test_api_returns_only_one_top_recommendation_and_excludes_active_ride_drivers():
+    fake_repo = MagicMock()
+    fake_repo.is_connected = True
+    fake_repo.fetch_active_ride_driver_ids.return_value = {"d_on_active_order"}
+    fake_repo.fetch_active_brokers.return_value = [
+        _healthy_broker("tariq", rating=5.0, total_reviews=25),
+        _healthy_broker("b_valid_1", rating=4.8, total_reviews=15, comp_req=35, acc_req=36),
+        _healthy_broker("b_valid_2", rating=4.1, total_reviews=5, comp_req=25, acc_req=36),
+    ]
+    fake_repo.fetch_broker_drivers.side_effect = lambda bid: {
+        # Tariq's driver looks online on doc, BUT holds an active order
+        "tariq": [_base_driver("d_on_active_order", vtype="Truck", lat=31.521, lng=74.359)],
+        "b_valid_1": [_base_driver("d_v1", vtype="Truck", lat=31.530, lng=74.365)],
+        "b_valid_2": [_base_driver("d_v2", vtype="Truck", lat=31.560, lng=74.395)],
+    }[bid]
+
+    orig_repo = api_main.repository
+    api_main.repository = fake_repo
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/recommend",
+            json={
+                "user_uid": "user_check",
+                "pickup_lat": 31.5204,
+                "pickup_lng": 74.3587,
+                "required_vehicle_type": "Truck",
+            },
+        )
+    finally:
+        api_main.repository = orig_repo
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ai_executed"] is True
+    assert body["total_eligible_brokers"] == 2  # tariq excluded by active ride!
+    assert body["count"] == 1
+    assert len(body["recommendations"]) == 1
+    assert body["recommendations"][0]["broker_id"] == "b_valid_1"
+
+
+def test_stale_drivernetwork_mirror_evicted_when_driver_unlinked():
+    # Driver moved from broker_old to broker_new in root /Driver, leaving stale mirror in DriverNetwork
+    repo = FirestoreRepository.__new__(FirestoreRepository)
+    repo._initialized = True
+
+    class _Snap:
+        def __init__(self, doc_id, data):
+            self.id = doc_id
+            self._data = data
+            self.exists = data is not None
+
+        def to_dict(self):
+            return dict(self._data) if self._data is not None else {}
+
+    class _Query:
+        def __init__(self, docs):
+            self._docs = docs
+
+        def stream(self):
+            return self._docs
+
+    class _Sub:
+        def stream(self):
+            return [_Snap("d_moved", {"broker_id": "broker_old", "vehicle_type": "Truck", "availability_status": "online"})]
+
+    class _BrokerDoc:
+        def collection(self, name):
+            assert name == "DriverNetwork"
+            return _Sub()
+
+    class _RootDriverDoc:
+        def get(self):
+            # Authoritative root doc shows driver moved to broker_new!
+            return _Snap("d_moved", {"broker_id": "broker_new", "vehicle_type": "Truck"})
+
+    class _FakeDb:
+        def collection(self, name):
+            if name == "Broker":
+                return MagicMock(document=lambda _id: _BrokerDoc())
+            if name == "Driver":
+                return MagicMock(
+                    where=lambda **_kw: _Query([]),
+                    document=lambda _id: _RootDriverDoc(),
+                )
+            raise AssertionError(name)
+
+    repo.db = _FakeDb()
+    drivers = repo.fetch_broker_drivers("broker_old")
+    assert drivers == []
+
