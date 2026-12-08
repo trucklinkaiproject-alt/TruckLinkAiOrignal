@@ -39,6 +39,8 @@ service cloud.firestore {
     function isOrderParticipant(orderId) {
       let order = getOrder(orderId);
       return isAuthenticated() && (
+        order.user_id         == request.auth.uid ||
+        order.userId          == request.auth.uid ||
         order.user_uid        == request.auth.uid ||
         order.userUid         == request.auth.uid ||
         order.broker_id       == request.auth.uid ||

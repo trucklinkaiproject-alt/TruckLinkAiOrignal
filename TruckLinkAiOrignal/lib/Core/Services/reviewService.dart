@@ -81,7 +81,12 @@ class ReviewService {
     }
 
     if (reviewerRole == 'user') {
-      final orderUserId = (oData['user_id'] ?? oData['userId'] ?? '').toString();
+      final orderUserId = (oData['user_id'] ??
+              oData['userId'] ??
+              oData['user_uid'] ??
+              oData['userUid'] ??
+              '')
+          .toString();
       return orderUserId == reviewerId;
     }
     if (reviewerRole == 'broker') {

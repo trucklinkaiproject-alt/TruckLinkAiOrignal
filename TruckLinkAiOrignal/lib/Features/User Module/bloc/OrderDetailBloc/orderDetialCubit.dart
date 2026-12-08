@@ -28,7 +28,38 @@ class OrderDetailCubit extends Cubit<OrderDetailState> {
         .collection("Requests");
 
     if (status != null) {
-      query = query.where("status", isEqualTo: status);
+      final norm = status.trim().toLowerCase();
+      if (norm == 'completed' || norm == 'delivered') {
+        query = query.where("status", whereIn: [
+          "completed",
+          "Completed",
+          "delivered",
+          "Delivered",
+        ]);
+      } else if (norm == 'cancelled' || norm == 'rejected') {
+        query = query.where("status", whereIn: [
+          "cancelled",
+          "Cancelled",
+          "canceled",
+          "rejected",
+          "Rejected",
+        ]);
+      } else if (norm == 'accepted') {
+        query = query.where("status", whereIn: [
+          "accepted",
+          "Accepted",
+          "confirmed",
+          "assigned",
+          "driver_assigned",
+          "accepted_by_driver",
+          "en_route",
+          "in_transit",
+          "picked_up",
+          "arrived",
+        ]);
+      } else {
+        query = query.where("status", isEqualTo: status);
+      }
     }
 
     query = query.limit(limit);

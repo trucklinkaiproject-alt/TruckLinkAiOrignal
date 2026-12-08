@@ -24,13 +24,13 @@ class _ShipperOrderPageState extends State<ShipperOrderPage>
   final List<String?> _tabStatusFilters = [
     null,
     "accepted",
-    "delivered",
+    "completed",
     "cancelled",
   ];
   final List<String> _tabLabels = [
     "All",
     "In Transit",
-    "Delivered",
+    "Completed",
     "Cancelled",
   ];
 

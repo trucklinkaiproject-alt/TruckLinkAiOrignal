@@ -192,7 +192,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                   ),
                   child: Row(
                     children: [
-                      BackArrowButton(onTap: () => Navigator.pop(context)),
+                      BackArrowButton(onTap: () => Navigator.maybePop(context)),
                       SizedBox(width: 14),
                       Expanded(
                         child: Text(
@@ -678,6 +678,7 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
               brokerAvatar: avatarUrl,
               receiverRole: role,
               orderId: orderId,
+              isDriverMode: widget.isDriverMode,
             ),
           ),
         );

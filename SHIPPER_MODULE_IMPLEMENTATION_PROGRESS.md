@@ -1304,3 +1304,70 @@
 
 - `dart analyze lib test`: `No issues found!`.
 - `admin_panel` (`npm run build` / `tsc -b && vite build`): verified clean.
+
+---
+
+## DRIVER CHAT BACK NAVIGATION BLANK PAGE FIX
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (`NEEDS TESTING` on live browser/device navigation)
+
+- **Root Cause:** `TransporterHomePage` (`transporterHomePage.dart`) is already wrapped inside `DriverThemeScope` (which owns a nested `Navigator` + `PopScope`), yet its Chat FAB wrapped `UserChatInboxPage(isDriverMode: true)` in a second `DriverThemeScope`, creating a duplicate nested `Navigator` stack. Popping back popped the outer route or root route out of the nested stack, leaving a blank screen.
+- **Changes:** Removed the redundant `DriverThemeScope` wrapper in `transporterHomePage.dart` and updated `UserChatInboxPage` back navigation to `Navigator.maybePop(context)`.
+
+---
+
+## DRIVER CHAT GREEN THEME CONSISTENCY
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:** Added `isDriverMode` to `BrokerChatPage` (`brokerchatpage.dart`) and passed `isDriverMode: true` from `UserChatInboxPage`, `TransporterHomePage`, and `DriverOfferDetailPage`. Driver chat now uses `Appcolors.tertiaryGreen` across sent message bubbles, send button, phone icon, loading spinner, empty state, and avatar fallback while preserving User/Broker indigo chat themes (`#4F46E5`) untouched.
+
+---
+
+## USER PROFILE CHANGE ROLE OPTION REMOVAL
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Changes:** Removed the `"Change Your Role"` tile and its divider from `ShipperProfilePage` (`shipperprofilepage.dart`) without affecting Broker/Driver profiles or global `RoleSelectionPage`.
+
+---
+
+## USER COMPLETED ORDERS CATEGORY CORRECTION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Root Cause:** `ShipperOrderPage` (`shipperorderpage.dart`) labeled the tab `"Delivered"` and queried `status == "delivered"`, missing Firestore orders with `status: "completed"`.
+- **Changes:** Renamed the tab to **`Completed`** and updated `OrderDetailCubit.fetchOrderDetails` (`orderDetialCubit.dart`) to query `whereIn` across status variants (`completed`/`Completed`/`delivered`/`Delivered`, `cancelled`/`Cancelled`/`canceled`/`rejected`/`Rejected`, and active in-transit statuses).
+
+---
+
+## USER BROKER AND DRIVER REVIEW SUBMISSION ERROR FIX
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Firestore rules deployed; live E2E `NEEDS TESTING`)
+
+- **Root Cause:** `firestore.rules` `isOrderParticipant(orderId)` checked `order.user_uid` / `order.userUid` without `order.user_id` / `order.userId`, while `ReviewService._verifyOrderReviewEligibility` (`reviewService.dart`) checked `user_id` / `userId` without `user_uid` / `userUid` — causing legitimate User reviews to fail `PERMISSION_DENIED` or eligibility checks depending on the order schema.
+- **Changes:** Updated both `firestore.rules` `isOrderParticipant` (deployed to `trucklink-ai-orignal`) and `ReviewService._verifyOrderReviewEligibility` to check all four user UID keys (`user_id`, `userId`, `user_uid`, `userUid`).
+
+---
+
+## REVIEW FIRESTORE PERSISTENCE AND RATING AGGREGATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Preserved atomic `runTransaction` writes with deterministic document IDs (`review_order_{orderId}_user_{uid}_broker_{brokerId}` and `_driver_{driverId}`), full aggregate recomputation (`rating`, `total_reviews`, `star_1..star_5`), and persistent `Review Submitted` detection via `ReviewService.getUserOrderReviewStatus`.
+
+---
+
+## CROSS MODULE REGRESSION TESTING
+
+**Date:** 2026-12-08  
+**Status:** `Partial` (`dart analyze lib test` & `flutter test` verified; live multi-account E2E `NEEDS TESTING`)
+
+- `dart analyze lib test` and `flutter test` verified clean.
+- Live E2E walkthroughs for Driver Chat Back, User Orders `Completed` tab, and User Broker/Driver review submission remain `NEEDS TESTING` on https://trucklinkaiorignal.vercel.app/.

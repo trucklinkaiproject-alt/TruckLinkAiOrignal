@@ -266,6 +266,7 @@ class DriverOfferDetailPage extends StatelessWidget {
                                               receiverName: brokerName,
                                               receiverRole: 'Broker',
                                               orderId: orderNo,
+                                              isDriverMode: true,
                                             ),
                                           ),
                                         );

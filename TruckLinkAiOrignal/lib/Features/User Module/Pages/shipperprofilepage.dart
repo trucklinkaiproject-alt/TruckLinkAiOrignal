@@ -200,18 +200,6 @@ class _ShipperProfilePageState extends State<ShipperProfilePage> {
                 ),
                 Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
                 buildProfileOption(
-                  icon: Icons.business_center_outlined,
-                  title: 'Change Your Role',
-                  onTap: () {
-                    context.read<AuthCubit>().logOut(context);
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (_) => RoleSelectionPage()),
-                    );
-                  },
-                ),
-                Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
-                buildProfileOption(
                   icon: Icons.payment,
                   title: 'Payment Methods',
                   subtitle: 'Payment methods will be available soon.',

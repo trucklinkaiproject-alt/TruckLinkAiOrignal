@@ -98,9 +98,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const DriverThemeScope(
-                    child: UserChatInboxPage(isDriverMode: true),
-                  ),
+                  builder: (_) => const UserChatInboxPage(isDriverMode: true),
                 ),
               );
             },
@@ -779,6 +777,7 @@ class _ActiveRideCard extends StatelessWidget {
                               receiverName: brokerName,
                               receiverRole: 'Broker',
                               orderId: orderNo,
+                              isDriverMode: true,
                             ),
                           ),
                         );

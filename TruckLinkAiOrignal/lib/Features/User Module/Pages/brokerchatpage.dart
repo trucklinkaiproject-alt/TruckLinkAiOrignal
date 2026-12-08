@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
@@ -379,6 +380,7 @@ class BrokerChatPage extends StatelessWidget {
   final String? receiverRole;
   final String? orderId;
   final String? brokerAvatar;
+  final bool isDriverMode;
 
   const BrokerChatPage({
     super.key,
@@ -390,6 +392,7 @@ class BrokerChatPage extends StatelessWidget {
     this.receiverRole,
     this.orderId,
     this.brokerAvatar,
+    this.isDriverMode = false,
   });
 
   String get targetId => receiverId ?? brokerId ?? '';
@@ -416,6 +419,7 @@ class BrokerChatPage extends StatelessWidget {
         brokerName: targetName,
         brokerAvatar: brokerAvatar,
         receiverRole: targetRole,
+        isDriverMode: isDriverMode,
       ),
     );
   }
@@ -429,11 +433,13 @@ class _ChatView extends StatefulWidget {
   final String brokerName;
   final String? brokerAvatar;
   final String receiverRole;
+  final bool isDriverMode;
 
   const _ChatView({
     required this.brokerName,
     this.brokerAvatar,
     this.receiverRole = 'Broker',
+    this.isDriverMode = false,
   });
 
   @override
@@ -492,6 +498,7 @@ class _ChatViewState extends State<_ChatView> {
         brokerName: widget.brokerName,
         brokerAvatar: widget.brokerAvatar,
         receiverRole: widget.receiverRole,
+        isDriverMode: widget.isDriverMode,
       ),
       body: Column(
         children: [
@@ -514,13 +521,20 @@ class _ChatViewState extends State<_ChatView> {
               },
               builder: (context, state) {
                 if (state is ChatLoading) {
-                  return const Center(child: CircularProgressIndicator());
+                  return Center(
+                    child: CircularProgressIndicator(
+                      color: widget.isDriverMode
+                          ? Appcolors.tertiaryGreen
+                          : const Color(0xFF4F46E5),
+                    ),
+                  );
                 }
                 if (state is ChatLoaded) {
                   if (state.messages.isEmpty) {
                     return _EmptyChat(
                       brokerName: widget.brokerName,
                       receiverRole: widget.receiverRole,
+                      isDriverMode: widget.isDriverMode,
                     );
                   }
                   return _MessageList(
@@ -528,6 +542,7 @@ class _ChatViewState extends State<_ChatView> {
                     currentUserId:
                         context.read<ChatCubit>().currentUserId,
                     scrollController: _scrollController,
+                    isDriverMode: widget.isDriverMode,
                   );
                 }
                 // ChatError handled via listener; show placeholder.
@@ -541,6 +556,7 @@ class _ChatViewState extends State<_ChatView> {
             controller: _controller,
             canSend: _canSend,
             onSend: _handleSend,
+            isDriverMode: widget.isDriverMode,
           ),
         ],
       ),
@@ -556,11 +572,13 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String brokerName;
   final String? brokerAvatar;
   final String receiverRole;
+  final bool isDriverMode;
 
   const _BrokerAppBar({
     required this.brokerName,
     this.brokerAvatar,
     this.receiverRole = 'Broker',
+    this.isDriverMode = false,
   });
 
   @override
@@ -581,7 +599,12 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
       leading: BackButton(color: Theme.of(context).colorScheme.onSurface),
       title: Row(
         children: [
-          _BrokerAvatar(avatarUrl: brokerAvatar, name: brokerName, radius: 18),
+          _BrokerAvatar(
+            avatarUrl: brokerAvatar,
+            name: brokerName,
+            radius: 18,
+            isDriverMode: isDriverMode,
+          ),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,7 +632,10 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       actions: [
         IconButton(
-          icon: const Icon(Icons.phone_outlined, color: Color(0xFF4F46E5)),
+          icon: Icon(
+            Icons.phone_outlined,
+            color: isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5),
+          ),
           tooltip: 'Call $receiverRole',
           onPressed: () {
             // Future calling logic
@@ -628,11 +654,13 @@ class _MessageList extends StatelessWidget {
   final List<ChatMessage> messages;
   final String currentUserId;
   final ScrollController scrollController;
+  final bool isDriverMode;
 
   const _MessageList({
     required this.messages,
     required this.currentUserId,
     required this.scrollController,
+    this.isDriverMode = false,
   });
 
   @override
@@ -652,7 +680,11 @@ class _MessageList extends StatelessWidget {
         return Column(
           children: [
             if (showDivider) _DateDivider(date: message.timestamp),
-            _MessageBubble(message: message, isMe: isMe),
+            _MessageBubble(
+              message: message,
+              isMe: isMe,
+              isDriverMode: isDriverMode,
+            ),
           ],
         );
       },
@@ -670,13 +702,18 @@ class _MessageList extends StatelessWidget {
 class _MessageBubble extends StatelessWidget {
   final ChatMessage message;
   final bool isMe;
+  final bool isDriverMode;
 
-  const _MessageBubble({required this.message, required this.isMe});
+  const _MessageBubble({
+    required this.message,
+    required this.isMe,
+    this.isDriverMode = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    const myColor = Color(0xFF4F46E5);   // indigo
-    const theirColor = Colors.white;
+    final myColor = isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5);
+    final theirColor = Theme.of(context).cardColor;
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -710,7 +747,7 @@ class _MessageBubble extends StatelessWidget {
               message.text,
               style: TextStyle(
                 fontSize: 14.5,
-                color: isMe ? Colors.white : const Color(0xFF1A1A2E),
+                color: isMe ? Colors.white : Theme.of(context).colorScheme.onSurface,
                 height: 1.4,
               ),
             ),
@@ -733,7 +770,7 @@ class _MessageBubble extends StatelessWidget {
                     message.isRead ? Icons.done_all : Icons.done,
                     size: 13,
                     color: message.isRead
-                        ? Colors.lightBlueAccent
+                        ? (isDriverMode ? Colors.white : Colors.lightBlueAccent)
                         : Colors.white.withValues(alpha: 0.65),
                   ),
                 ],
@@ -796,10 +833,17 @@ class _DateDivider extends StatelessWidget {
 class _EmptyChat extends StatelessWidget {
   final String brokerName;
   final String receiverRole;
-  const _EmptyChat({required this.brokerName, this.receiverRole = 'Broker'});
+  final bool isDriverMode;
+
+  const _EmptyChat({
+    required this.brokerName,
+    this.receiverRole = 'Broker',
+    this.isDriverMode = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final accent = isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -809,22 +853,22 @@ class _EmptyChat extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: const Color(0xFF4F46E5).withValues(alpha: 0.08),
+                color: accent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.chat_bubble_outline_rounded,
                 size: 40,
-                color: Color(0xFF4F46E5),
+                color: accent,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Start the conversation',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF1A1A2E),
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),
@@ -852,11 +896,13 @@ class _InputBar extends StatelessWidget {
   final TextEditingController controller;
   final bool canSend;
   final VoidCallback onSend;
+  final bool isDriverMode;
 
   const _InputBar({
     required this.controller,
     required this.canSend,
     required this.onSend,
+    this.isDriverMode = false,
   });
 
   @override
@@ -926,8 +972,10 @@ class _InputBar extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     color: canSend
-                        ? const Color(0xFF4F46E5)
-                        : const Color(0xFFE5E7EB),
+                        ? (isDriverMode
+                            ? Appcolors.tertiaryGreen
+                            : const Color(0xFF4F46E5))
+                        : Theme.of(context).dividerColor,
                     shape: BoxShape.circle,
                   ),
                   child: sending
@@ -967,30 +1015,39 @@ class _BrokerAvatar extends StatelessWidget {
   final String? avatarUrl;
   final String name;
   final double radius;
+  final bool isDriverMode;
 
-  const _BrokerAvatar(
-      {required this.name, this.avatarUrl, this.radius = 20});
+  const _BrokerAvatar({
+    required this.name,
+    this.avatarUrl,
+    this.radius = 20,
+    this.isDriverMode = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final accent = isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5);
+    final bg = isDriverMode
+        ? Appcolors.tertiaryGreen.withValues(alpha: 0.14)
+        : const Color(0xFFE0E7FF);
     if (avatarUrl != null && avatarUrl!.isNotEmpty) {
       return CircleAvatar(
         radius: radius,
         backgroundImage: CachedNetworkImageProvider(avatarUrl!),
-        backgroundColor: const Color(0xFFE0E7FF),
+        backgroundColor: bg,
       );
     }
     // Initials fallback
     final initials = name.trim().split(' ').take(2).map((w) => w[0]).join();
     return CircleAvatar(
       radius: radius,
-      backgroundColor: const Color(0xFFE0E7FF),
+      backgroundColor: bg,
       child: Text(
         initials.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF4F46E5),
+          color: accent,
         ),
       ),
     );
