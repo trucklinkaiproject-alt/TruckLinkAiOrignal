@@ -53,10 +53,18 @@ class DriverThemeCubit extends Cubit<ThemeMode> {
   bool get isDarkMode => state == ThemeMode.dark;
 }
 
-/// Wraps Driver Module screens with the Driver's isolated ThemeData.
-class DriverThemeScope extends StatelessWidget {
+/// Wraps Driver Module screens in an isolated Theme + nested Navigator so pushed
+/// routes, dialogs, and bottom sheets inherit Driver's theme without leaking.
+class DriverThemeScope extends StatefulWidget {
   final Widget child;
   const DriverThemeScope({super.key, required this.child});
+
+  @override
+  State<DriverThemeScope> createState() => _DriverThemeScopeState();
+}
+
+class _DriverThemeScopeState extends State<DriverThemeScope> {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +72,20 @@ class DriverThemeScope extends StatelessWidget {
       builder: (context, mode) {
         return Theme(
           data: mode == ThemeMode.dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-          child: child,
+          child: PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && (_navKey.currentState?.canPop() ?? false)) {
+                _navKey.currentState?.pop();
+              }
+            },
+            child: Navigator(
+              key: _navKey,
+              onGenerateRoute: (_) => MaterialPageRoute(
+                builder: (_) => widget.child,
+              ),
+            ),
+          ),
         );
       },
     );

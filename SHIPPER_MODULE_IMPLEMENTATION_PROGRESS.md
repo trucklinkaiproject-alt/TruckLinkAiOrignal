@@ -1156,3 +1156,84 @@
 - Added unit tests in `TruckLinkAiOrignal/test/distanceAndBadgeRules_test.dart` covering negative distances (`-0.3`, `-2.5`, `-10.0`), zero, positive, `NaN`/invalid coordinates, duration formatting, and `BrokerRecommendationModel.fromJson`.
 - `dart analyze lib test` verified clean (`No issues found!`).
 - Live multi-account Firestore badge & distance UI checks remain `NEEDS TESTING` on https://trucklinkaiorignal.vercel.app/.
+
+---
+
+## COMPLETE DRIVER MODULE DARK THEME
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Updated `DriverThemeScope` (`driverThemeCubit.dart`) to wrap a nested `Navigator` so all pushed Driver screens (`DriverOrdersPage`, `FindBrokerPage`, `DriverTruckDetailsPage`, `DriverSettingsPreferencesPage`, `DriverOfferDetailPage`, `MyReviewsPage`, dialogs, and bottom sheets) inherit Driver's isolated theme.
+- Replaced hardcoded `Colors.white`, `0xFFF8F9FA`, and `0xFFF5F6FA` surfaces in `TransporterHomePage`, `DriverOfferDetailPage`, `FindBrokerPage`, and `MyReviewsPage` with `Theme.of(context).cardColor` and `AppTheme.nestedSurface(context)`.
+
+---
+
+## COMPLETE BROKER MODULE DARK THEME
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Created dedicated `BrokerThemeCubit` and `BrokerThemeScope` (`Core/Theme/brokerThemeCubit.dart`) with a nested `Navigator`, wired into `BrokerBottomNavBar` and `BrokerSettingsPage`.
+- Updated `OrderDetailPage`, `BrokerAlertPage`, `BrokerAssignDriverPage`, `BrokerDriverNetworkPage`, `BrokerChatInboxPage`, and `MyReviewsPage` to replace hardcoded `Colors.white`, `Colors.black87`, and `0xFFF9FAFB` with Theme-aware surfaces (`AppTheme.inputSurface`, `AppTheme.nestedSurface`, `theme.cardColor`, `theme.colorScheme.onSurface`).
+
+---
+
+## COMPLETE USER MODULE DARK THEME
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Scoped `ThemeCubit` (`Core/Theme/themeCubit.dart`) exclusively to the User/Shipper Module via `UserThemeScope` (with nested `Navigator`) wrapped around `ShipperBottomNavBar`.
+- Updated `BrokerDetailPage`, `ShipperOrderDetailPage`, `BrokerSelectionPage`, `BrokerChatPage`, `MapPickerScreen`, `AiRecommendationCard`, `Brokerdetailcontainer`, `LocationContainer`, `HomeQuickContainer`, `OfferCard`, and `MyReviewsPage` for Dark Mode surface/input/text contrast while preserving Light Mode.
+
+---
+
+## MODULE-WISE THEME STATE ISOLATION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- **Root Cause:** `main.dart` previously wrapped `MaterialApp.router` in `BlocBuilder<ThemeCubit, ThemeMode>` AND shared `ThemeCubit` + a `_globalKey` between User and Broker, leaking Dark Mode into Login, Signup, Role Selection, and other modules, while `Navigator.push` routes bypassed `DriverThemeScope`.
+- **Fix:** Root `MaterialApp.router` now stays permanently on `AppTheme.lightTheme` (`ThemeMode.light`). Each module (`UserThemeScope`, `BrokerThemeScope`, `DriverThemeScope`) owns an independent `Cubit<ThemeMode>` and nested `Navigator`, and all module logouts (`brokerProfilePage.dart`, `driverSettingsPage.dart`, `driverTruckDetailsPage.dart`, `shipperprofilepage.dart`) use `Navigator.of(context, rootNavigator: true)` to exit cleanly to root Light screens.
+
+---
+
+## SHARED AUTHENTICATION AND ROLE SELECTION THEME PROTECTION
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Login, Signup, Forgot Password, Role Selection, Advantages, and Splash screens remain under the root `MaterialApp.router` (`AppTheme.lightTheme`) and are unaffected by any module's Dark/Light toggle.
+
+---
+
+## INDEPENDENT THEME PERSISTENCE
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Removed shared `_globalKey` fallback in `ThemeCubit`. Each module persists independently per role + UID in `SharedPreferences`:
+  - User: `trucklink_user_theme_<uid>`
+  - Broker: `trucklink_broker_theme_<uid>`
+  - Driver: `trucklink_driver_theme_<uid>`
+
+---
+
+## LIGHT AND DARK THEME CONTRAST AUDIT
+
+**Date:** 2026-12-08  
+**Status:** `Completed`
+
+- Enhanced `AppTheme.darkTheme` (`Core/Theme/appTheme.dart`) with distinct hierarchical dark shades: scaffold `#0F172A`, card `#1E293B`, nested container `#263449`, input surface `#162032`, border `#334155`, primary text `#F1F5F9`, secondary text `#94A3B8`, plus `CardThemeData`, `DialogThemeData`, `BottomSheetThemeData`, `TabBarThemeData`, and `InputDecorationTheme`. `AppTheme.lightTheme` remains preserved.
+
+---
+
+## RESPONSIVE DARK THEME REGRESSION TESTING
+
+**Date:** 2026-12-08  
+**Status:** `Partial` (Unit tests & `dart analyze` verified; live browser/device visual walkthrough `NEEDS TESTING`)
+
+- Added `TruckLinkAiOrignal/test/moduleThemeIsolation_test.dart` testing independent module toggling and `SharedPreferences` persistence across User, Broker, and Driver.
+- `dart analyze lib test` and `flutter test` verified clean.
+- Visual Light/Dark walkthrough across mobile/tablet/web on https://trucklinkaiorignal.vercel.app/ remains `NEEDS TESTING`.

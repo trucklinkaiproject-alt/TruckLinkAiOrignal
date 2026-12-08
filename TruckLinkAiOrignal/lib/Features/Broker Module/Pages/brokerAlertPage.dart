@@ -58,9 +58,9 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
           "Clear All Notifications",
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
         ),
-        content: const Text(
+        content: Text(
           "Are you sure you want to permanently clear all notifications for your broker account?",
-          style: TextStyle(fontSize: 13.5, color: Colors.black87),
+          style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface),
         ),
         actions: [
           TextButton(
@@ -490,12 +490,12 @@ class _BrokerEmptyAlertState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               "No Notifications",
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),

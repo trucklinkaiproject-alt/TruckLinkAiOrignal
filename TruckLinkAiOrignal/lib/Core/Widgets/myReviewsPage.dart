@@ -41,7 +41,7 @@ class MyReviewsPage extends StatelessWidget {
 
     if (effectiveUserId.isEmpty) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF5F6FA),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
           child: Center(
             child: Text(
@@ -56,7 +56,7 @@ class MyReviewsPage extends StatelessWidget {
     final String collectionName = isDriver ? "Driver" : "Broker";
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -78,13 +78,13 @@ class MyReviewsPage extends StatelessWidget {
                     children: [
                       BackArrowButton(onTap: () => Navigator.pop(context)),
                       const SizedBox(width: 14),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           "My Reviews",
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
-                            color: Colors.black87,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -206,12 +206,12 @@ class MyReviewsPage extends StatelessWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
+                                Text(
                                   "Recent Reviews",
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 if (totalReviews > 0)
@@ -286,10 +286,11 @@ class MyReviewsPage extends StatelessWidget {
     required int star1,
     required Color primaryColor,
   }) {
-    return Container(
+    return Builder(
+      builder: (context) => Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -310,10 +311,10 @@ class MyReviewsPage extends StatelessWidget {
               children: [
                 Text(
                   totalReviews > 0 ? avgRating.toStringAsFixed(1) : "0.0",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 42,
                     fontWeight: FontWeight.w900,
-                    color: Colors.black87,
+                    color: Theme.of(context).colorScheme.onSurface,
                     height: 1.1,
                   ),
                 ),
@@ -362,20 +363,22 @@ class MyReviewsPage extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 
   Widget _buildRatingBar(int starNum, int count, int total) {
     final double fraction = total > 0 ? (count / total).clamp(0.0, 1.0) : 0.0;
 
-    return Row(
+    return Builder(
+      builder: (context) => Row(
       children: [
         Text(
           "$starNum",
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: Colors.black87,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
         const SizedBox(width: 4),
@@ -406,6 +409,7 @@ class MyReviewsPage extends StatelessWidget {
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -438,10 +442,11 @@ class MyReviewsPage extends StatelessWidget {
         ? (reviewerRole.toLowerCase() == 'user' ? 'Shipper' : reviewerRole)
         : '';
 
-    return Container(
+    return Builder(
+      builder: (context) => Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.grey.withValues(alpha: 0.12)),
         boxShadow: [
@@ -484,10 +489,10 @@ class MyReviewsPage extends StatelessWidget {
                           child: Text(
                             reviewerName,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w800,
-                              color: Colors.black87,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                         ),
@@ -551,21 +556,23 @@ class MyReviewsPage extends StatelessWidget {
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w500,
-              color: comment.isNotEmpty ? Colors.black87 : Colors.grey[500],
+              color: comment.isNotEmpty ? Theme.of(context).colorScheme.onSurface : Colors.grey[500],
               height: 1.4,
             ),
           ),
         ],
       ),
+    ),
     );
   }
 
   Widget _buildEmptyReviews({required Color primaryColor}) {
-    return Container(
+    return Builder(
+      builder: (context) => Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -587,12 +594,12 @@ class MyReviewsPage extends StatelessWidget {
             child: Icon(Icons.star_border_rounded, color: primaryColor, size: 32),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             "No Reviews Yet",
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: Colors.black87,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),
@@ -607,6 +614,7 @@ class MyReviewsPage extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

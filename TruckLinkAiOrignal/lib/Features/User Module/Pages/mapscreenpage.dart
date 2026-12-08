@@ -597,7 +597,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                         child: Container(
                           height: 48,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: Theme.of(context).cardColor,
                             borderRadius: BorderRadius.circular(16),
                             boxShadow: [
                               BoxShadow(
@@ -674,7 +674,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       margin: const EdgeInsets.only(top: 8),
                       constraints: const BoxConstraints(maxHeight: 260),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: [
                           BoxShadow(
@@ -747,7 +747,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       margin: const EdgeInsets.only(top: 8),
                       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
@@ -786,7 +786,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                 children: [
                   FloatingActionButton.small(
                     heroTag: "map_zoom_in_fab",
-                    backgroundColor: Colors.white,
+                    backgroundColor: Theme.of(context).cardColor,
                     foregroundColor: Appcolors.primaryBlue,
                     elevation: 3,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -801,7 +801,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   const SizedBox(height: 8),
                   FloatingActionButton.small(
                     heroTag: "map_zoom_out_fab",
-                    backgroundColor: Colors.white,
+                    backgroundColor: Theme.of(context).cardColor,
                     foregroundColor: Appcolors.primaryBlue,
                     elevation: 3,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -816,7 +816,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   const SizedBox(height: 12),
                   FloatingActionButton(
                     heroTag: "map_my_location_fab",
-                    backgroundColor: Colors.white,
+                    backgroundColor: Theme.of(context).cardColor,
                     foregroundColor: Appcolors.primaryBlue,
                     elevation: 4,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

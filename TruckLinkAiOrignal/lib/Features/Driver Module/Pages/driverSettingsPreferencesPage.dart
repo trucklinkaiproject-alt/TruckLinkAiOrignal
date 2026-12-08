@@ -11,15 +11,12 @@ class DriverSettingsPreferencesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? uid = FirebaseAuth.instance.currentUser?.uid;
+    final theme = Theme.of(context);
+    final bool isDark = context.watch<DriverThemeCubit>().isDarkMode;
 
-    return DriverThemeScope(
-      child: Builder(
-        builder: (themedContext) {
-          final theme = Theme.of(themedContext);
-          final bool isDark =
-              themedContext.watch<DriverThemeCubit>().isDarkMode;
-
-          return Scaffold(
+    return Builder(
+      builder: (themedContext) {
+        return Scaffold(
             backgroundColor: theme.scaffoldBackgroundColor,
             body: SafeArea(
               child: LayoutBuilder(
@@ -186,7 +183,6 @@ class DriverSettingsPreferencesPage extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
+      );
   }
 }

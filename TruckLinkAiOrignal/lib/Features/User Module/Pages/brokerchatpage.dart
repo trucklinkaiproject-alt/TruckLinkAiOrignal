@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
+import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -568,7 +569,7 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).cardColor,
       elevation: 0,
       shadowColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
@@ -577,7 +578,7 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
         child: Divider(height: 1, color: Colors.grey.shade200),
       ),
       leadingWidth: 40,
-      leading: const BackButton(color: Color(0xFF1A1A2E)),
+      leading: BackButton(color: Theme.of(context).colorScheme.onSurface),
       title: Row(
         children: [
           _BrokerAvatar(avatarUrl: brokerAvatar, name: brokerName, radius: 18),
@@ -587,10 +588,10 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
             children: [
               Text(
                 brokerName,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF1A1A2E),
+                  color: Theme.of(context).colorScheme.onSurface,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -865,7 +866,7 @@ class _InputBar extends StatelessWidget {
         final sending = state is ChatLoaded && state.isSending;
 
         return Container(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           padding: EdgeInsets.fromLTRB(
             12,
             10,
@@ -891,18 +892,18 @@ class _InputBar extends StatelessWidget {
                 Expanded(
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF5F6FA),
+                      color: AppTheme.nestedSurface(context),
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                      border: Border.all(color: Theme.of(context).dividerColor),
                     ),
                     child: TextField(
                       controller: controller,
                       minLines: 1,
                       maxLines: 5,
                       textCapitalization: TextCapitalization.sentences,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14.5,
-                        color: Color(0xFF1A1A2E),
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                       decoration: const InputDecoration(
                         hintText: 'Type a message…',

@@ -4,7 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
+import 'package:trucklinkai_orignal/Core/Theme/brokerThemeCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerDriverNetworkPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerHomePage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerOrderPage.dart';
@@ -38,7 +38,7 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
       _subscribePendingDriverRequests(uid);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          context.read<ThemeCubit>().loadTheme(uid: uid);
+          context.read<BrokerThemeCubit>().loadTheme(uid: uid);
         }
       });
     }
@@ -106,66 +106,73 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final navTheme = theme.bottomNavigationBarTheme;
+    // Module-isolated ThemeScope for Broker Module
+    return BrokerThemeScope(
+      child: Builder(
+        builder: (themedContext) {
+          final theme = Theme.of(themedContext);
+          final navTheme = theme.bottomNavigationBarTheme;
 
-    // Global rule: Broker badge ONLY on the Drivers tab, reflecting actual pending Driver join requests.
-    final int driversBadgeCount = _pendingDriverRequestIds.length;
+          // Global rule: Broker badge ONLY on the Drivers tab, reflecting actual pending Driver join requests.
+          final int driversBadgeCount = _pendingDriverRequestIds.length;
 
-    return Scaffold(
-      body: _pages[_currentIndex],
-      bottomNavigationBar: Theme(
-        data: theme.copyWith(
-          splashColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-        ),
-        child: SizedBox(
-          height: 65,
-          child: BottomNavigationBar(
-            currentIndex: _currentIndex,
-            onTap: (index) {
-              setState(() {
-                _currentIndex = index;
-              });
-            },
-            items: [
-              const BottomNavigationBarItem(
-                icon: Icon(Icons.home),
-                label: "Dashboard",
+          return Scaffold(
+            body: _pages[_currentIndex],
+            bottomNavigationBar: Theme(
+              data: theme.copyWith(
+                splashColor: Colors.transparent,
+                highlightColor: Colors.transparent,
               ),
-              const BottomNavigationBarItem(
-                icon: Icon(Icons.list),
-                label: "Orders",
+              child: SizedBox(
+                height: 65,
+                child: BottomNavigationBar(
+                  currentIndex: _currentIndex,
+                  onTap: (index) {
+                    setState(() {
+                      _currentIndex = index;
+                    });
+                  },
+                  items: [
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.home),
+                      label: "Dashboard",
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.list),
+                      label: "Orders",
+                    ),
+                    BottomNavigationBarItem(
+                      icon: _buildBadgedIcon(Icons.drive_eta_rounded, driversBadgeCount),
+                      label: "Drivers",
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.person_outline),
+                      label: "Profile",
+                    ),
+                  ],
+                  iconSize: 25,
+                  selectedItemColor: Appcolors.secondaryPurple,
+                  unselectedItemColor:
+                      navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
+                  selectedLabelStyle: const TextStyle(
+                    color: Appcolors.secondaryPurple,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                  unselectedLabelStyle: TextStyle(
+                    color: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                  showUnselectedLabels: true,
+                  backgroundColor: navTheme.backgroundColor ?? theme.cardColor,
+                  elevation: 4,
+                  type: BottomNavigationBarType.fixed,
+                  enableFeedback: false,
+                ),
               ),
-              BottomNavigationBarItem(
-                icon: _buildBadgedIcon(Icons.drive_eta_rounded, driversBadgeCount),
-                label: "Drivers",
-              ),
-              const BottomNavigationBarItem(
-                icon: Icon(Icons.person_outline),
-                label: "Profile",
-              ),
-            ],
-            iconSize: 25,
-            selectedItemColor: Appcolors.secondaryPurple,
-            unselectedItemColor:
-                navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
-            selectedLabelStyle: const TextStyle(
-              color: Appcolors.secondaryPurple,
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
             ),
-            unselectedLabelStyle: TextStyle(
-              color: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
-              fontSize: 11,
-            ),
-            showUnselectedLabels: true,
-            backgroundColor: navTheme.backgroundColor ?? theme.cardColor,
-            elevation: 4,
-            type: BottomNavigationBarType.fixed,
-            enableFeedback: false,
-          ),
-        ),
+          );
+        },
       ),
     );
   }

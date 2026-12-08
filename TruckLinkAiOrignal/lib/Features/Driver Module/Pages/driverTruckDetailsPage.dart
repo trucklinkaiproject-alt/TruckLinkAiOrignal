@@ -178,8 +178,7 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
     if (shouldLogout == true && mounted) {
       await context.read<AuthCubit>().logOut(context);
       if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
+        Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const LogInPage()),
           (route) => false,
         );

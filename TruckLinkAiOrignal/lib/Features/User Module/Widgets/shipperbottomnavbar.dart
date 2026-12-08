@@ -72,7 +72,9 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/createorderpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperalertpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperhomePage.dart';
@@ -106,6 +108,11 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
       _subscribeUnreadAlerts(uid);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<ThemeCubit>().loadTheme(uid: uid);
+        }
+      });
     }
   }
 
@@ -178,65 +185,72 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final navTheme = theme.bottomNavigationBarTheme;
-    // Global rule: User/Shipper badge ONLY on the Alerts tab.
-    final int unreadAlertsCount = _unreadAlertIds.length;
+    // Module-isolated ThemeScope for User/Shipper Module
+    return UserThemeScope(
+      child: Builder(
+        builder: (themedContext) {
+          final theme = Theme.of(themedContext);
+          final navTheme = theme.bottomNavigationBarTheme;
+          // Global rule: User/Shipper badge ONLY on the Alerts tab.
+          final int unreadAlertsCount = _unreadAlertIds.length;
 
-    return Scaffold(
-      body: _pages[_currentIndex],
-      bottomNavigationBar: Theme(
-        data: theme.copyWith(
-          splashColor: Colors.transparent,    // removes ripple color
-          highlightColor: Colors.transparent, // removes tap highlight
-        ),
-        child: SizedBox(
-          height: 65,
-          child: BottomNavigationBar(
-            currentIndex: _currentIndex,
-            onTap: (index) {
-              setState(() {
-                _currentIndex = index;
-              });
-            },
-            items: [
-              const BottomNavigationBarItem(
-                  icon: Icon(Icons.home_outlined), label: "Home"),
-              const BottomNavigationBarItem(
-                  icon: Icon(Icons.list), label: "Orders"),
-              BottomNavigationBarItem(
-                 icon: Container(
-                  height: 40,
-                  width: 40,
-                  decoration: const BoxDecoration(
-                    color: Appcolors.primaryBlue,
-                    shape: BoxShape.circle,
+          return Scaffold(
+            body: _pages[_currentIndex],
+            bottomNavigationBar: Theme(
+              data: theme.copyWith(
+                splashColor: Colors.transparent,    // removes ripple color
+                highlightColor: Colors.transparent, // removes tap highlight
+              ),
+              child: SizedBox(
+                height: 65,
+                child: BottomNavigationBar(
+                  currentIndex: _currentIndex,
+                  onTap: (index) {
+                    setState(() {
+                      _currentIndex = index;
+                    });
+                  },
+                  items: [
+                    const BottomNavigationBarItem(
+                        icon: Icon(Icons.home_outlined), label: "Home"),
+                    const BottomNavigationBarItem(
+                        icon: Icon(Icons.list), label: "Orders"),
+                    BottomNavigationBarItem(
+                       icon: Container(
+                        height: 40,
+                        width: 40,
+                        decoration: const BoxDecoration(
+                          color: Appcolors.primaryBlue,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.add, size: 30, color: Colors.white),
+                       ), label: "",),
+                    BottomNavigationBarItem(
+                        icon: _buildAlertsBadgedIcon(unreadAlertsCount), label: "Alerts"),
+                    const BottomNavigationBarItem(
+                        icon: Icon(Icons.person_outline), label: "Profile"),
+                  ],
+                  iconSize: 25,
+                  selectedItemColor: Appcolors.primaryBlue,
+                  unselectedItemColor: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
+                  selectedLabelStyle: const TextStyle(
+                      color: Appcolors.primaryBlue,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 10),
+                  unselectedLabelStyle: TextStyle(
+                    color: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
+                    fontSize: 10,
                   ),
-                  child: const Icon(Icons.add, size: 30, color: Colors.white),
-                 ), label: "",),
-              BottomNavigationBarItem(
-                  icon: _buildAlertsBadgedIcon(unreadAlertsCount), label: "Alerts"),
-              const BottomNavigationBarItem(
-                  icon: Icon(Icons.person_outline), label: "Profile"),
-            ],
-            iconSize: 25,
-            selectedItemColor: Appcolors.primaryBlue,
-            unselectedItemColor: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
-            selectedLabelStyle: const TextStyle(
-                color: Appcolors.primaryBlue,
-                fontWeight: FontWeight.bold,
-                fontSize: 10),
-            unselectedLabelStyle: TextStyle(
-              color: navTheme.unselectedItemColor ?? theme.colorScheme.onSurfaceVariant,
-              fontSize: 10,
+                  showUnselectedLabels: true,
+                  backgroundColor: navTheme.backgroundColor ?? theme.cardColor,
+                  elevation: 4,
+                  type: BottomNavigationBarType.fixed,
+                  enableFeedback: false,
+                ),
+              ),
             ),
-            showUnselectedLabels: true,
-            backgroundColor: navTheme.backgroundColor ?? theme.cardColor,
-            elevation: 4,
-            type: BottomNavigationBarType.fixed,
-            enableFeedback: false,
-          ),
-        ),
+          );
+        },
       ),
     );
   }

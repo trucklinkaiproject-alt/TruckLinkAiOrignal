@@ -1,6 +1,7 @@
 // lib/Features/User Module/Widgets/aiRecommendationCard.dart
 import 'package:flutter/material.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/brokerRecommendationModel.dart';
 
 class AiRecommendationCard extends StatelessWidget {
@@ -39,7 +40,7 @@ class AiRecommendationCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isTopPick
@@ -228,7 +229,7 @@ class AiRecommendationCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8F9FA),
+                    color: AppTheme.nestedSurface(context),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(

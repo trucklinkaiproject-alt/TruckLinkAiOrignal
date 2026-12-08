@@ -23,7 +23,7 @@ class LocationContainer extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal:15),
         margin: EdgeInsets.symmetric(horizontal:15),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
@@ -40,8 +40,8 @@ class LocationContainer extends StatelessWidget {
                 children: [
                   Text(
                     city,
-                    style: const TextStyle(
-                      color: Colors.black,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),

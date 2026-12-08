@@ -316,11 +316,11 @@ class DriverSettingsPage extends StatelessWidget {
                       onTap: () async {
                         await context.read<AuthCubit>().logOut(context);
                         if (context.mounted) {
-                          Navigator.pushReplacement(
-                            context,
+                          Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
                             MaterialPageRoute(
                               builder: (context) => const RoleSelectionPage(),
                             ),
+                            (_) => false,
                           );
                         }
                       },

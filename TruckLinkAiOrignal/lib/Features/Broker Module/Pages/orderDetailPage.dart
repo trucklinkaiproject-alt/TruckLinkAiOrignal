@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
@@ -202,10 +203,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                             ),
                             Text(
                               customerName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15,
-                                color: Colors.black87,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -460,7 +461,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                   fontSize: 15,
                                 ),
                                 filled: true,
-                                fillColor: Colors.white,
+                                fillColor: AppTheme.inputSurface(context),
                                 contentPadding: const EdgeInsets.symmetric(vertical: 16),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
@@ -662,7 +663,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: Theme.of(context).cardColor,
                                 borderRadius: BorderRadius.circular(18),
                                 boxShadow: [
                                   BoxShadow(
@@ -802,7 +803,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(16),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: Theme.of(context).cardColor,
                                     borderRadius: BorderRadius.circular(18),
                                     boxShadow: [
                                       BoxShadow(
@@ -841,7 +842,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                                   style: TextStyle(
                                                     fontSize: 14.5,
                                                     fontWeight: FontWeight.w800,
-                                                    color: hasLocation ? Colors.black87 : Colors.grey[700],
+                                                    color: hasLocation ? Theme.of(context).colorScheme.onSurface : Colors.grey[700],
                                                   ),
                                                 ),
                                                 if (hasLocation) ...[
@@ -1056,7 +1057,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: Theme.of(context).cardColor,
                                 borderRadius: BorderRadius.circular(18),
                                 boxShadow: [
                                   BoxShadow(
@@ -1095,10 +1096,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                           docData["delivery_duration_seconds"] != null
                                               ? _formatDurationSeconds((docData["delivery_duration_seconds"] as num).toInt())
                                               : "Delivered successfully",
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w800,
-                                            color: Colors.black87,
+                                            color: Theme.of(context).colorScheme.onSurface,
                                           ),
                                         ),
                                       ],
@@ -1546,10 +1547,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
             children: [
               Text(
                 driverName,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w800,
-                  color: Colors.black87,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1645,9 +1646,9 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           return Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             padding: EdgeInsets.fromLTRB(
               20,
@@ -1673,10 +1674,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                   const SizedBox(height: 16),
                   Text(
                     "Rate Driver: $driverName",
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Colors.black87,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -1707,7 +1708,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                       hintText: "Add feedback on driving, punctuality, and communication...",
                       hintStyle: TextStyle(fontSize: 12.5, color: Colors.grey[400]),
                       filled: true,
-                      fillColor: const Color(0xFFF9FAFB),
+                      fillColor: AppTheme.nestedSurface(context),
                       contentPadding: const EdgeInsets.all(14),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),

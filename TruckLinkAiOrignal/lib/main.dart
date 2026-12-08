@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/noscrollbehaviour.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/brokerThemeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Theme/driverThemeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
@@ -76,6 +77,7 @@ void main() async {
         BlocProvider(create: (context) => DriverOffersCubit()),
         BlocProvider(create: (context) => BrokerRecommendationCubit()),
         BlocProvider(create: (context) => ThemeCubit()),
+        BlocProvider(create: (context) => BrokerThemeCubit()),
         BlocProvider(create: (context) => DriverThemeCubit()),
       ],
       child: const TruckLinkApp(),
@@ -88,18 +90,15 @@ class TruckLinkApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ThemeCubit, ThemeMode>(
-      builder: (context, themeMode) {
-        return MaterialApp.router(
-          routerConfig: router,
-          scrollBehavior: NoScrollbarBehavior(),
-          title: "TruckLink AI",
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: themeMode,
-        );
-      },
+    // Root MaterialApp always stays in Light Theme so Login, Signup, Role Selection,
+    // and shared screens are completely isolated from module-level Dark Mode toggles.
+    return MaterialApp.router(
+      routerConfig: router,
+      scrollBehavior: NoScrollbarBehavior(),
+      title: "TruckLink AI",
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      themeMode: ThemeMode.light,
     );
   }
 }

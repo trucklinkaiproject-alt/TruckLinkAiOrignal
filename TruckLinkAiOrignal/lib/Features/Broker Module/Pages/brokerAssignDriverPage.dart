@@ -396,10 +396,10 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               children: [
                                 Text(
                                   orderNo.isNotEmpty ? "Assign Driver (Order #$orderNo)" : "Assign Driver",
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -685,7 +685,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: rating > 0 ? Colors.black87 : Colors.grey[600],
+                        color: rating > 0 ? Theme.of(context).colorScheme.onSurface : Colors.grey[600],
                       ),
                     ),
                     const SizedBox(width: 14),

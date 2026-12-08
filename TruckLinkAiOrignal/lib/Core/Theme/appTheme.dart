@@ -61,17 +61,37 @@ class AppTheme {
     );
   }
 
+  /// Returns a subtly distinct nested container surface for both Light and Dark themes.
+  static Color nestedSurface(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark ? const Color(0xFF263449) : const Color(0xFFF5F6FA);
+  }
+
+  /// Returns an input field fill color with visible contrast against cards & scaffolds.
+  static Color inputSurface(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark ? const Color(0xFF162032) : Colors.white;
+  }
+
   static ThemeData get darkTheme {
     const surfaceDark = Color(0xFF1E293B);
     const scaffoldDark = Color(0xFF0F172A);
+    const nestedDark = Color(0xFF263449);
+    const inputDark = Color(0xFF162032);
+    const borderDark = Color(0xFF334155);
+    const primaryText = Color(0xFFF1F5F9);
+    const secondaryText = Color(0xFF94A3B8);
+
     const colorScheme = ColorScheme.dark(
       primary: Appcolors.primaryBlue,
       secondary: Appcolors.secondaryPurple,
       tertiary: Appcolors.tertiaryGreen,
       surface: surfaceDark,
-      onSurface: Color(0xFFF1F5F9),
-      onSurfaceVariant: Color(0xFF94A3B8),
-      outlineVariant: Color(0xFF334155),
+      surfaceContainerHighest: nestedDark,
+      onSurface: primaryText,
+      onSurfaceVariant: secondaryText,
+      outline: borderDark,
+      outlineVariant: borderDark,
     );
 
     return ThemeData(
@@ -81,54 +101,92 @@ class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: scaffoldDark,
       cardColor: surfaceDark,
-      dividerColor: const Color(0xFF334155),
-      iconTheme: const IconThemeData(color: Color(0xFFF1F5F9)),
+      canvasColor: surfaceDark,
+      dividerColor: borderDark,
+      iconTheme: const IconThemeData(color: primaryText),
+      cardTheme: CardThemeData(
+        color: surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: borderDark,
+        thickness: 1,
+      ),
       textTheme: ThemeData.dark().textTheme.apply(
             fontFamily: 'Poppins',
-            bodyColor: const Color(0xFFF1F5F9),
-            displayColor: const Color(0xFFF1F5F9),
+            bodyColor: primaryText,
+            displayColor: primaryText,
           ),
       listTileTheme: const ListTileThemeData(
-        textColor: Color(0xFFF1F5F9),
-        iconColor: Color(0xFF94A3B8),
+        textColor: primaryText,
+        iconColor: secondaryText,
       ),
       popupMenuTheme: const PopupMenuThemeData(
         color: surfaceDark,
-        textStyle: TextStyle(color: Color(0xFFF1F5F9)),
+        surfaceTintColor: Colors.transparent,
+        textStyle: TextStyle(color: primaryText),
+      ),
+      dropdownMenuTheme: const DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(surfaceDark),
+        ),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFF1E293B),
-        foregroundColor: Color(0xFFF1F5F9),
-        surfaceTintColor: Color(0xFF1E293B),
+        backgroundColor: surfaceDark,
+        foregroundColor: primaryText,
+        surfaceTintColor: Colors.transparent,
         elevation: 0.5,
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: Color(0xFF1E293B),
+        backgroundColor: surfaceDark,
         selectedItemColor: Appcolors.primaryBlue,
-        unselectedItemColor: Color(0xFF94A3B8),
+        unselectedItemColor: secondaryText,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: const TextStyle(
+          color: primaryText,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          fontFamily: 'Poppins',
+        ),
+        contentTextStyle: const TextStyle(
+          color: secondaryText,
+          fontSize: 14,
+          fontFamily: 'Poppins',
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: surfaceDark,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
+      tabBarTheme: const TabBarThemeData(
+        labelColor: primaryText,
+        unselectedLabelColor: secondaryText,
+        dividerColor: borderDark,
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: nestedDark,
+        contentTextStyle: TextStyle(color: primaryText),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: surfaceDark,
-        labelStyle: const TextStyle(color: Color(0xFF94A3B8)),
+        fillColor: inputDark,
+        labelStyle: const TextStyle(color: secondaryText),
         hintStyle: const TextStyle(color: Color(0xFF64748B)),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Color(0xFF334155)),
+          borderSide: const BorderSide(color: borderDark),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Color(0xFF334155)),
+          borderSide: const BorderSide(color: borderDark),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),

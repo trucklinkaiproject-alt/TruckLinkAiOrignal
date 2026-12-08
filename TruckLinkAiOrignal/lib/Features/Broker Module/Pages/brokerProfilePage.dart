@@ -224,11 +224,11 @@ class BrokerProfilePage extends StatelessWidget {
                   isDestructive: true,
                   onTap: () {
                     context.read<AuthCubit>().logOut(context);
-                    Navigator.pushReplacement(
-                      context,
+                    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
                       MaterialPageRoute(
                         builder: (context) => const RoleSelectionPage(),
                       ),
+                      (_) => false,
                     );
                   },
                 ),

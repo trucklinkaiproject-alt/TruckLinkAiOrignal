@@ -71,7 +71,7 @@ class HomeQuickContainer extends StatelessWidget {
       width: boxWidth,
       height: boxHeight,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(

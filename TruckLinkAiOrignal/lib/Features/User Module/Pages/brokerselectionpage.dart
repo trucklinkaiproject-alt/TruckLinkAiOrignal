@@ -525,7 +525,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                           margin: const EdgeInsets.symmetric(vertical: 20),
                           padding: const EdgeInsets.all(28),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: Theme.of(context).cardColor,
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(

@@ -753,7 +753,7 @@ class _NetworkDriverCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: rating > 0 ? Colors.black87 : Colors.grey[600],
+                              color: rating > 0 ? Theme.of(context).colorScheme.onSurface : Colors.grey[600],
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -813,12 +813,12 @@ class _EmptyState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               "No Drivers in Your Network",
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: Colors.black87,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),

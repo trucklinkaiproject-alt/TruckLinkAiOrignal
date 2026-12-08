@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
@@ -332,7 +333,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                           height: 50,
                           child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
+                              backgroundColor: Theme.of(context).cardColor,
                               side: BorderSide(
                                 color: Appcolors.primaryBlue.withValues(alpha: 0.3),
                               ),
@@ -965,7 +966,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: Theme.of(context).cardColor,
                             borderRadius: BorderRadius.circular(18),
                             boxShadow: [
                               BoxShadow(
@@ -1100,7 +1101,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: Theme.of(context).cardColor,
                             borderRadius: BorderRadius.circular(18),
                             boxShadow: [
                               BoxShadow(
@@ -1297,9 +1298,9 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           return Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             padding: EdgeInsets.fromLTRB(
               20,
@@ -1343,7 +1344,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF9FAFB),
+                        color: AppTheme.nestedSurface(context),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
                       ),
@@ -1407,7 +1408,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF9FAFB),
+                        color: AppTheme.nestedSurface(context),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
                       ),

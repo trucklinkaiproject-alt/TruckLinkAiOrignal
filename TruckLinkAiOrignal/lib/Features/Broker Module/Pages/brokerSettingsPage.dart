@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
+import 'package:trucklinkai_orignal/Core/Theme/brokerThemeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 
 class BrokerSettingsPage extends StatelessWidget {
@@ -53,7 +53,7 @@ class BrokerSettingsPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  BlocBuilder<ThemeCubit, ThemeMode>(
+                  BlocBuilder<BrokerThemeCubit, ThemeMode>(
                     builder: (context, themeMode) {
                       final bool isDark = themeMode == ThemeMode.dark;
                       return Container(
@@ -90,7 +90,7 @@ class BrokerSettingsPage extends StatelessWidget {
                           ),
                           value: isDark,
                           onChanged: (val) {
-                            context.read<ThemeCubit>().setDarkMode(val, uid: uid);
+                            context.read<BrokerThemeCubit>().setDarkMode(val, uid: uid);
                           },
                         ),
                       );

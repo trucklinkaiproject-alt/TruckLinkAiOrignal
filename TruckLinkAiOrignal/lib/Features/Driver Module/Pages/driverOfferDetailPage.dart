@@ -617,11 +617,12 @@ class DriverOfferDetailPage extends StatelessWidget {
   }
 
   Widget _detailCard({required IconData icon, required Color iconColor, required Widget child}) {
-    return Container(
+    return Builder(
+      builder: (context) => Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -647,6 +648,7 @@ class DriverOfferDetailPage extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
+    ),
     );
   }
 }

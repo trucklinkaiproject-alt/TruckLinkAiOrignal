@@ -34,7 +34,7 @@ class Brokerdetailcontainer extends StatelessWidget {
         margin: EdgeInsets.only(bottom: 10, left: 20, right: 20),
         padding: EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(10),
         ),
         child: ListTile(
@@ -54,7 +54,7 @@ class Brokerdetailcontainer extends StatelessWidget {
           title: Text(
             name,
             style: TextStyle(
-              color: Colors.black,
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 14,
               fontWeight: FontWeight.bold,
             ),
