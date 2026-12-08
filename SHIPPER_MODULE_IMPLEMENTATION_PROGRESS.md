@@ -1492,3 +1492,30 @@
 - `flutter analyze` across all `8` modified/created Dart source and test files: **`No issues found!`**.
 - Targeted Flutter suites (`brokerSelectionAndEligibility_test.dart`, `brokerRecommendation_test.dart`, `vehicleType_test.dart`, `distanceAndBadgeRules_test.dart`, `brokerStatsService_test.dart`): **`31/31 passed`**.
 - Full `flutter test`: **`70 passed`**, **`1` pre-existing unrelated failure** in `test/offerAndDriverPresence_test.dart:195`.
+
+---
+
+## PERSISTENT BACKGROUND DRIVER ONLINE STATUS & 2-SECOND LIVE LOCATION TRACKING
+
+**Date:** 2026-12-08  
+**Status:** `Completed` (Code, unit/integration suites, Cloud Function syntax, Admin Panel build verified; Android/iOS background platform behavior documented)
+
+### 1. Root Causes Fixed
+1. **`TransporterHomePage.didChangeAppLifecycleState` Offline Reset:** App minimize/backgrounding (`paused` / `detached`) previously invoked `DriverLocationCubit.pauseTracking(isManual: false)` which cancelled timers and overwrote Firestore `Driver` and `Broker/DriverNetwork` with `availability_status: 'offline'`, `is_online: false`, and `vehicle_available: false`. Removed non-manual lifecycle pause completely; `paused`/`detached` now leaves background presence active, and `resumed` cleanly syncs UI from the service.
+2. **Screen-Coupled Timers & Dual Tracking Drift:** `DriverLocationCubit` relied on a widget-started `5s` `Timer.periodic` while `DriverLocationService` only ran Android Foreground Service during active trips (`DriverOffersCubit`), leaving idle Online Drivers unbacked by native foreground/background location configuration and risking completion wipes (`completeRide` calling `stopTracking()`). Unified everything inside the app-wide `DriverLocationService` singleton with **2-second** interval/heartbeat targets and `stopRideTrackingOnly(keepOnline: true)` on trip completion.
+3. **Manual Offline Synchronization & Logout Ordering:** `DriverCubit.updateDriverAvailability` now synchronizes `is_online`, `manual_offline`, `tracking_enabled`, `last_heartbeat`, `last_seen`, and `vehicle_available` across `Driver/{uid}` and `Broker/{brokerId}/DriverNetwork/{uid}`, and `AuthCubit.logOut` awaits `DriverLocationService().stopTracking(writeOfflineToFirestore: true)` before `_auth.signOut()`.
+
+### 2. Platform & Server-Side Configuration
+- **Android (`AndroidManifest.xml` + `AndroidSettings`):** Declared `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, and `com.baseflow.geolocator.GeolocatorLocationService` (`foregroundServiceType="location"`). Configured `ForegroundNotificationConfig` with persistent ongoing notification and wake lock (`2s` interval).
+- **iOS (`ios/Runner/Info.plist` + `AppleSettings`):** Added `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription`, `NSLocationAlwaysUsageDescription`, and `UIBackgroundModes` (`location`, `fetch`, `remote-notification`), plus `allowBackgroundLocationUpdates: true`, `pauseLocationUpdatesAutomatically: false`, and `showBackgroundLocationIndicator: true`.
+- **Stale Crash Cleanup & Temporary GPS Loss Resilience:**
+  - When GPS temporarily drops indoors/in tunnels, `DriverLocationService` keeps `is_online: true`, preserves last valid coordinates, sets `gps_status: 'temporarily_unavailable'`, and continues 2s `last_heartbeat` + `last_seen` sync while retrying GPS acquisition.
+  - Updated `BrokerDriverNetworkCubit`, `BrokerAssignDriverCubit`, `GetBrokerCubit`, `admin_panel/src/utils/driverStatus.ts`, and `ml/inference/feature_builder.py` to honor `last_heartbeat` alongside `last_seen` / `last_location_update` (`120s` stale threshold).
+  - Added scheduled Firebase Cloud Function `cleanupStaleDriverPresence` (`every 2 minutes` in `admin_panel/functions/index.js`) to expire unexpectedly killed/disconnected Driver sessions (`> 120s` stale heartbeat) without affecting `on_ride` assignments.
+
+### 3. Verification Results
+- **Flutter Static Analysis (`flutter analyze` on all `13` modified/created Dart files):** **`No issues found!`**.
+- **Targeted Flutter Suites (`persistentDriverTracking_test.dart`, `driverBrokerModule_test.dart`, `brokerSelectionAndEligibility_test.dart`, `vehicleType_test.dart`, `distanceAndBadgeRules_test.dart`):** **`33/33 passed`**.
+- **Full Flutter Suite (`flutter test`):** **`75 passed`**, **`1` pre-existing unrelated failure** (`test/offerAndDriverPresence_test.dart:195`).
+- **Python ML Tests (`python -m pytest ml/tests -p no:cacheprovider -v`):** **`39/39 passed`**.
+- **Admin Panel & Cloud Functions (`node --check admin_panel/functions/index.js` & `npm --prefix admin_panel run build`):** Passed cleanly (`tsc -b && vite build`).

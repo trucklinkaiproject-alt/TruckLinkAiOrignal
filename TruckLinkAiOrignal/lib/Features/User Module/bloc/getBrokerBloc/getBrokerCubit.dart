@@ -320,6 +320,21 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return matchesVehicleType(driverVehicle, req);
   }
 
+  static DateTime? _latestHeartbeatTimestamp(Map<String, dynamic> driverData) {
+    DateTime? best;
+    for (final raw in [
+      driverData['last_heartbeat'],
+      driverData['last_seen'],
+      driverData['last_location_update'],
+    ]) {
+      final parsed = _parseDriverTimestamp(raw);
+      if (parsed != null && (best == null || parsed.isAfter(best))) {
+        best = parsed;
+      }
+    }
+    return best;
+  }
+
   /// Strictly verifies that a driver matches the required vehicle type AND is
   /// genuinely online, available, has valid non-zero GPS coordinates, and a fresh heartbeat.
   static bool isDriverStrictlyOnlineAndLocated(
@@ -375,15 +390,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
       return false;
     }
 
-    final DateTime? lastSeen = _parseDriverTimestamp(driverData['last_seen']);
-    final DateTime? lastLoc =
-        _parseDriverTimestamp(driverData['last_location_update']);
-    DateTime? latestHeartbeat;
-    if (lastSeen != null && lastLoc != null) {
-      latestHeartbeat = lastSeen.isAfter(lastLoc) ? lastSeen : lastLoc;
-    } else {
-      latestHeartbeat = lastSeen ?? lastLoc;
-    }
+    final DateTime? latestHeartbeat = _latestHeartbeatTimestamp(driverData);
 
     // Must have an active, fresh presence heartbeat within 120 seconds
     if (latestHeartbeat == null) {
@@ -579,13 +586,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
 
         final bool isStrictlyOnline =
             isDriverStrictlyOnlineAndLocated(driverData, '');
-        final DateTime? lastSeen =
-            _parseDriverTimestamp(driverData['last_seen']);
-        final DateTime? lastLoc =
-            _parseDriverTimestamp(driverData['last_location_update']);
-        final DateTime? latestHb = (lastSeen != null && lastLoc != null)
-            ? (lastSeen.isAfter(lastLoc) ? lastSeen : lastLoc)
-            : (lastSeen ?? lastLoc);
+        final DateTime? latestHb = _latestHeartbeatTimestamp(driverData);
         final bool isFreshOnline = driverData['manual_offline'] != true &&
             avail == 'online' &&
             latestHb != null &&

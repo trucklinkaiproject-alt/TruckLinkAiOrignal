@@ -1,5 +1,6 @@
 
 
+import 'dart:async' show unawaited;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -223,6 +224,17 @@ class AuthCubit extends Cubit<AuthState> {
       try {
         await FcmTokenService().registerToken(uid: user.uid, role: role);
       } catch (_) {}
+
+      if (role == 'Driver') {
+        unawaited(DriverLocationService().restoreIfPersistedAndEligible(
+          driverId: user.uid,
+          brokerId: (roleData['broker_id'] ?? roleData['brokerId'])?.toString(),
+          manualOffline: roleData['manual_offline'] == true,
+          firestoreTrackingEnabled: roleData['tracking_enabled'] == true,
+          availabilityStatus:
+              (roleData['availability_status'] ?? 'offline').toString().toLowerCase(),
+        ));
+      }
 
       emit(AuthSuccess(role: role));
     } on FirebaseAuthException catch (e) {
@@ -526,7 +538,7 @@ Future<void> cancelSignUp({
       }
 
       try {
-        DriverLocationService().stopTracking();
+        await DriverLocationService().stopTracking(writeOfflineToFirestore: true);
       } catch (e) {
         AppLogger.warn("Failed to stop DriverLocationService tracking: $e", "AuthCubit");
       }

@@ -57,14 +57,10 @@ class _TransporterHomePageState extends State<TransporterHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final locationCubit = context.read<DriverLocationCubit>();
+    // Persistent background presence & location tracking stay active even when
+    // the app is minimized or navigated away; only sync UI when returning.
     if (state == AppLifecycleState.resumed) {
-      locationCubit.resumeTracking();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      if (!DriverLocationService().isTracking) {
-        locationCubit.pauseTracking(isManual: false);
-      }
+      context.read<DriverLocationCubit>().syncFromService();
     }
   }
 
@@ -164,7 +160,10 @@ class _TransporterHomePageState extends State<TransporterHomePage>
             context.read<DriverLocationCubit>().seedFromDriver(
                   uid: driver.driverId,
                   brokerId: driver.brokerId,
-                  isOnline: !driver.manualOffline,
+                  isOnline: driver.isOnline,
+                  manualOffline: driver.manualOffline,
+                  trackingEnabled: driver.trackingEnabled,
+                  availabilityStatus: driver.availabilityStatus,
                   latitude: driver.driverLatitude,
                   longitude: driver.driverLongitude,
                   currentAddress: driver.currentAddress,
@@ -376,9 +375,22 @@ class _TransporterHomePageState extends State<TransporterHomePage>
                                     return Material(
                                       color: Colors.transparent,
                                       child: InkWell(
-                                        onTap: () {
+                                        onTap: () async {
                                           final newStatus = isOnline ? 'offline' : 'online';
-                                          context.read<DriverCubit>().updateDriverAvailability(newStatus);
+                                          final ok = await context
+                                              .read<DriverCubit>()
+                                              .updateDriverAvailability(newStatus);
+                                          if (!ok && context.mounted && !isOnline) {
+                                            final msg = DriverLocationService()
+                                                .currentSnapshot
+                                                .statusMessage;
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(msg),
+                                                backgroundColor: Colors.orange.shade800,
+                                              ),
+                                            );
+                                          }
                                         },
                                         borderRadius: BorderRadius.circular(20),
                                         child: AnimatedContainer(
@@ -580,7 +592,7 @@ class _ActiveRideCard extends StatelessWidget {
     final String ridePhase = (ride['ride_phase'] ?? '').toString();
 
     final bool isAcceptedAwaitingStart = rawStatus == 'accepted_by_driver' || rawStatus == 'accepted';
-    final bool isTracking = DriverLocationService().isTracking;
+    final bool isTracking = DriverLocationService().isRideTracking;
 
     String statusTitle = "RIDE ACCEPTED";
     Color statusColor = Appcolors.tertiaryGreen;
@@ -1414,13 +1426,15 @@ class _DriverProfileCard extends StatelessWidget {
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
-                          driver.isOffline
+                          driver.isOffline && !DriverLocationService().isTracking
                               ? "Tracking paused while offline"
-                              : "${locState.statusMessage} · Auto-updates every 5 min",
+                              : locState.statusMessage,
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: driver.isOffline ? Colors.grey[600] : Appcolors.tertiaryGreen,
+                            color: (driver.isOffline && !DriverLocationService().isTracking)
+                                ? Colors.grey[600]
+                                : Appcolors.tertiaryGreen,
                           ),
                         ),
                       ),

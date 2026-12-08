@@ -206,14 +206,16 @@ export function evaluateAdminDriverStatus(
   const availStr = String(driver.availabilityStatus || driver.availability_status || '')
     .toLowerCase()
     .trim();
+  const lastHeartbeatMs = parseTimestampMs(driver.last_heartbeat ?? driver.lastHeartbeat);
   const lastSeenMs = parseTimestampMs(driver.last_seen);
   const lastLocMs = parseTimestampMs(
     driver.last_location_update ?? driver.currentLocation?.updatedAt
   );
+  const validHbTimestamps = [lastHeartbeatMs, lastSeenMs, lastLocMs].filter(
+    (t): t is number => t !== null
+  );
   const latestHeartbeatMs =
-    lastSeenMs !== null && lastLocMs !== null
-      ? Math.max(lastSeenMs, lastLocMs)
-      : (lastSeenMs ?? lastLocMs);
+    validHbTimestamps.length > 0 ? Math.max(...validHbTimestamps) : null;
 
   const nowMs = options?.nowMs ?? Date.now();
   const hasFreshHeartbeat =

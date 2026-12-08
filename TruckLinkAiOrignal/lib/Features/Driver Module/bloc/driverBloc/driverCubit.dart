@@ -38,7 +38,10 @@ class DriverCubit extends Cubit<DriverState> {
         prev.activeRequestBrokerId != next.activeRequestBrokerId ||
         prev.activeRequestBrokerName != next.activeRequestBrokerName ||
         prev.requestStatus != next.requestStatus ||
-        prev.availabilityStatus != next.availabilityStatus;
+        prev.availabilityStatus != next.availabilityStatus ||
+        prev.manualOffline != next.manualOffline ||
+        prev.trackingEnabled != next.trackingEnabled ||
+        prev.isOnlineFlag != next.isOnlineFlag;
   }
 
   /// Fetches and listens to the driver document from Firestore.
@@ -74,6 +77,13 @@ class DriverCubit extends Cubit<DriverState> {
             final next = DriverModel.fromSnapshot(snapshot);
             final prev = _currentDriver;
             _currentDriver = next;
+            unawaited(DriverLocationService().restoreIfPersistedAndEligible(
+              driverId: next.driverId,
+              brokerId: next.brokerId,
+              manualOffline: next.manualOffline,
+              firestoreTrackingEnabled: next.trackingEnabled,
+              availabilityStatus: next.availabilityStatus,
+            ));
             if (prev == null || _hasNonLocationProfileChanged(prev, next)) {
               await _evaluateAndEmitState();
             }
@@ -257,43 +267,67 @@ class DriverCubit extends Cubit<DriverState> {
     }
   }
 
-  /// Updates Driver's availability status ('online' vs 'offline')
-  Future<void> updateDriverAvailability(String status) async {
+  /// Updates Driver's availability status ('online' vs 'offline') and synchronizes
+  /// the persistent background [DriverLocationService].
+  Future<bool> updateDriverAvailability(String status) async {
     try {
       final currentUser = _auth.currentUser;
-      if (currentUser == null) return;
+      if (currentUser == null) return false;
       final String uid = currentUser.uid;
-
+      final String? brokerId = _currentDriver?.brokerId;
       final bool isOnline = status == 'online';
 
-      await _firestore.collection("Driver").doc(uid).set({
+      if (isOnline) {
+        final bool started = await DriverLocationService().startOnlinePresence(
+          driverId: uid,
+          brokerId: brokerId,
+          forceImmediateFetch: true,
+        );
+        if (!started) {
+          return false;
+        }
+      } else {
+        await DriverLocationService().stopOnlinePresence(isManual: true);
+      }
+
+      final Map<String, dynamic> statusPayload = {
         'availability_status': status,
         'status': isOnline ? 'active' : 'offline',
+        'is_online': isOnline,
+        'manual_offline': !isOnline,
+        'tracking_enabled': isOnline,
         'vehicle_available': isOnline,
+        'last_seen': FieldValue.serverTimestamp(),
+        if (isOnline) 'last_heartbeat': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      };
+
+      await _firestore
+          .collection("Driver")
+          .doc(uid)
+          .set(statusPayload, SetOptions(merge: true));
 
       // Also update linked broker's DriverNetwork if connected
-      if (_currentDriver?.brokerId != null && _currentDriver!.brokerId!.isNotEmpty) {
+      if (brokerId != null && brokerId.isNotEmpty) {
         try {
           await _firestore
               .collection("Broker")
-              .doc(_currentDriver!.brokerId)
+              .doc(brokerId)
               .collection("DriverNetwork")
               .doc(uid)
-              .set({
-            'availability_status': status,
-            'status': isOnline ? 'active' : 'offline',
-            'vehicle_available': isOnline,
-            'updated_at': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+              .set(statusPayload, SetOptions(merge: true));
         } catch (e, stack) {
-          AppLogger.error("Failed to sync availability to Broker DriverNetwork", e, stack, "DriverCubit");
+          AppLogger.error(
+              "Failed to sync availability to Broker DriverNetwork",
+              e,
+              stack,
+              "DriverCubit");
         }
       }
-
+      return true;
     } catch (e) {
       if (!isClosed) emit(DriverErrorState("Failed to update availability: $e"));
+      return false;
     }
   }
 

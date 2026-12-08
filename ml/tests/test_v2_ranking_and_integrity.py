@@ -648,3 +648,29 @@ def test_api_returns_live_location_active_orders_and_email_verified_status():
     assert rec["is_verified"] is True
 
 
+def test_driver_last_heartbeat_supports_online_and_blocks_stale_crash():
+    now_utc = datetime.now(timezone.utc)
+    drv_fresh_hb = {
+        "id": "d_hb",
+        "vehicle_type": "Truck",
+        "status": "active",
+        "email_verified": True,
+        "truck_details_completed": True,
+        "availability_status": "online",
+        "is_online": True,
+        "manual_offline": False,
+        "vehicle_available": True,
+        "driver_latitude": 31.530,
+        "driver_longitude": 74.365,
+        "last_heartbeat": now_utc - timedelta(seconds=5),
+        "last_location_update": now_utc - timedelta(seconds=150),
+    }
+    assert is_driver_active_and_available(drv_fresh_hb, now_utc=now_utc) is True
+
+    drv_stale_hb = {
+        **drv_fresh_hb,
+        "last_heartbeat": now_utc - timedelta(seconds=145),
+    }
+    assert is_driver_active_and_available(drv_stale_hb, now_utc=now_utc) is False
+
+

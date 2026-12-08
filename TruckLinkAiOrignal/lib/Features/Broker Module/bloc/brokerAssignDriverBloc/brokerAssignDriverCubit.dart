@@ -2,7 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
-import 'package:trucklinkai_orignal/Features/Broker Module/bloc/brokerAssignDriverBloc/brokerAssignDriverState.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerAssignDriverBloc/brokerAssignDriverState.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart';
 
 class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
   BrokerAssignDriverCubit() : super(BrokerAssignDriverInitialState());
@@ -44,17 +45,8 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
 
       final List<Map<String, dynamic>> eligible = [];
       for (final data in mergedDrivers.values) {
-        final accountStatus = (data['status'] ?? 'active').toString().trim().toLowerCase();
-        if (accountStatus == 'blocked' ||
-            accountStatus == 'suspended' ||
-            accountStatus == 'inactive' ||
-            accountStatus == 'deleted') {
-          continue;
-        }
-
-        final availStatus = (data['availability_status'] ?? 'online').toString().trim().toLowerCase();
-        final bool isVehicleAvailable = data['vehicle_available'] != false;
-        if (availStatus == 'offline' || availStatus == 'on_ride' || !isVehicleAvailable) {
+        final presence = BrokerDriverNetworkCubit.evaluatePresence(data);
+        if (!presence.isAvailableForAssignment) {
           continue;
         }
 

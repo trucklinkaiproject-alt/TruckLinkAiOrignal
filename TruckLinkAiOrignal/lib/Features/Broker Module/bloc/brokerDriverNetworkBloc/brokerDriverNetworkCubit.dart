@@ -48,6 +48,7 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _networkSubscription;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _driversSubscription;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _activeOrdersSubscription;
+  Timer? _heartbeatCheckTimer;
 
   Map<String, Map<String, dynamic>> _networkDocs = {};
   Map<String, Map<String, dynamic>> _liveDriverDocs = {};
@@ -168,13 +169,17 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
     // Check heartbeat & coordinates for real-time presence
     final availStatus =
         (driver['availability_status'] ?? '').toString().toLowerCase().trim();
-    final DateTime? lastSeen = _parseTimestamp(driver['last_seen']);
-    final DateTime? lastLoc = _parseTimestamp(driver['last_location_update']);
     DateTime? latestHeartbeat;
-    if (lastSeen != null && lastLoc != null) {
-      latestHeartbeat = lastSeen.isAfter(lastLoc) ? lastSeen : lastLoc;
-    } else {
-      latestHeartbeat = lastSeen ?? lastLoc;
+    for (final raw in [
+      driver['last_heartbeat'],
+      driver['last_seen'],
+      driver['last_location_update'],
+    ]) {
+      final parsed = _parseTimestamp(raw);
+      if (parsed != null &&
+          (latestHeartbeat == null || parsed.isAfter(latestHeartbeat))) {
+        latestHeartbeat = parsed;
+      }
     }
     final DateTime refNow = now ?? DateTime.now();
     final bool hasFreshHeartbeat = latestHeartbeat != null &&
@@ -277,6 +282,8 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
       await _networkSubscription?.cancel();
       await _driversSubscription?.cancel();
       await _activeOrdersSubscription?.cancel();
+      _heartbeatCheckTimer?.cancel();
+      _heartbeatCheckTimer = null;
       _networkDocs = {};
       _liveDriverDocs = {};
       _activeRideDriverIds = {};
@@ -352,6 +359,17 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
           // Non-fatal: Driver status falls back to Driver/DriverNetwork fields.
         },
       );
+
+      // Periodic presence check so stale driver heartbeats (> 120s after crash/kill)
+      // expire cleanly in Broker UI without waiting for another Firestore write.
+      _heartbeatCheckTimer = Timer.periodic(
+        const Duration(seconds: 20),
+        (_) {
+          if (!isClosed && _networkDocs.isNotEmpty) {
+            _emitMergedDrivers();
+          }
+        },
+      );
     } catch (e) {
       if (!isClosed) {
         emit(BrokerDriverNetworkErrorState(e.toString()));
@@ -360,6 +378,8 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
   }
 
   void stopListening() {
+    _heartbeatCheckTimer?.cancel();
+    _heartbeatCheckTimer = null;
     _networkSubscription?.cancel();
     _networkSubscription = null;
     _driversSubscription?.cancel();
@@ -370,6 +390,8 @@ class BrokerDriverNetworkCubit extends Cubit<BrokerDriverNetworkState> {
 
   @override
   Future<void> close() async {
+    _heartbeatCheckTimer?.cancel();
+    _heartbeatCheckTimer = null;
     await _networkSubscription?.cancel();
     await _driversSubscription?.cancel();
     await _activeOrdersSubscription?.cancel();

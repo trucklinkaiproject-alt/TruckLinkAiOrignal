@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Core/Theme/driverThemeCubit.dart';
@@ -14,18 +15,49 @@ import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocation
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperSupportPage.dart';
 
 void main() {
-  group('Driver 5s GPS Interval & Isolated Cubit', () {
-    test('updateInterval and minFirebaseUpdateInterval are both 5 seconds', () {
-      expect(DriverLocationCubit.updateInterval, const Duration(seconds: 5));
+  group('Driver 2s Persistent GPS Interval & Isolated Cubit', () {
+    test('updateInterval and minFirebaseUpdateInterval are both 2 seconds', () {
+      expect(DriverLocationCubit.updateInterval, const Duration(seconds: 2));
       expect(
         DriverLocationService.minFirebaseUpdateInterval,
-        const Duration(seconds: 5),
+        const Duration(seconds: 2),
+      );
+      expect(
+        DriverLocationService.heartbeatInterval,
+        const Duration(seconds: 2),
       );
     });
 
-    test('seedFromDriver, duplicate startTracking guard, pauseTracking and stopTracking work without side effects', () async {
-      final cubit = DriverLocationCubit();
-      addTearDown(() => cubit.close());
+    test('seedFromDriver, duplicate startTracking guard, manual pauseTracking and stopTracking work without side effects', () async {
+      SharedPreferences.setMockInitialValues({});
+      final service = DriverLocationService();
+      await service.resetForTesting();
+      final List<Map<String, dynamic>> writes = [];
+      service.configureForTesting(
+        authUidProvider: () => 'driver_1',
+        serviceEnabledProvider: () async => true,
+        checkPermissionProvider: () async => LocationPermission.always,
+        getCurrentPositionProvider: () async => Position(
+          latitude: 33.6844,
+          longitude: 73.0479,
+          timestamp: DateTime.now(),
+          accuracy: 10,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+        ),
+        onWriteDriverDoc: (_, payload) async => writes.add(payload),
+        skipPlatformStream: true,
+      );
+
+      final cubit = DriverLocationCubit(locationService: service);
+      addTearDown(() async {
+        await cubit.close();
+        await service.resetForTesting();
+      });
 
       cubit.seedFromDriver(
         uid: 'driver_1',
@@ -35,19 +67,25 @@ void main() {
         longitude: 73.0479,
         currentAddress: 'Islamabad, Pakistan',
       );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(cubit.state.latitude, 33.6844);
       expect(cubit.state.longitude, 73.0479);
       expect(cubit.state.currentAddress, 'Islamabad, Pakistan');
 
-      cubit.startTracking(uid: 'driver_1', brokerId: 'broker_1', isOnline: true);
-      expect(cubit.state.isTracking, isTrue);
-      expect(cubit.state.statusMessage, 'Auto GPS · 5s');
-
-      // Calling startTracking again with the same uid must be a no-op (duplicate timer guard)
-      cubit.startTracking(uid: 'driver_1', brokerId: 'broker_1', isOnline: true);
+      await cubit.startTracking(uid: 'driver_1', brokerId: 'broker_1', isOnline: true);
       expect(cubit.state.isTracking, isTrue);
 
-      cubit.pauseTracking();
+      // Calling startTracking again with the same uid must be a no-op (duplicate guard)
+      await cubit.startTracking(uid: 'driver_1', brokerId: 'broker_1', isOnline: true);
+      expect(cubit.state.isTracking, isTrue);
+
+      // Non-manual pause (background / navigation) must NOT turn Driver Offline
+      cubit.pauseTracking(isManual: false);
+      expect(service.isOnlinePresenceActive, isTrue);
+
+      // Explicit manual offline must stop tracking
+      cubit.pauseTracking(isManual: true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(cubit.state.isTracking, isFalse);
 
       await cubit.stopTracking();

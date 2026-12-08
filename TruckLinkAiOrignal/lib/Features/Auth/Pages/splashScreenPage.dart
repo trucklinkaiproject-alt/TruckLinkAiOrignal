@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:trucklinkai_orignal/Core/Services/notificationNavigationService.
 import 'package:trucklinkai_orignal/Features/Auth/Pages/roleSelectionPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokernavbar.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/transporterHomePage.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/Services/driverLocationService.dart';
 
 import '../../Auth/Pages/logInPage.dart';
 import '../../User Module/Widgets/shipperbottomnavbar.dart';
@@ -184,6 +186,15 @@ class _SplashPageState extends State<SplashPage> {
           }
         }
         FcmTokenService().registerToken(uid: uid, role: 'Driver');
+        final dMap = foundDoc?.data() as Map<String, dynamic>? ?? {};
+        unawaited(DriverLocationService().restoreIfPersistedAndEligible(
+          driverId: uid,
+          brokerId: (dMap['broker_id'] ?? dMap['brokerId'])?.toString(),
+          manualOffline: dMap['manual_offline'] == true,
+          firestoreTrackingEnabled: dMap['tracking_enabled'] == true,
+          availabilityStatus:
+              (dMap['availability_status'] ?? 'offline').toString().toLowerCase(),
+        ));
         if (!mounted) return;
         Navigator.pushReplacement(
           context,

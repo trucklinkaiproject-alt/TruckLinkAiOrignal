@@ -402,7 +402,12 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
       try {
         await _firestore.collection("Driver").doc(driverId).set({
           'availability_status': 'on_ride',
+          'is_online': true,
+          'tracking_enabled': true,
+          'manual_offline': false,
           'vehicle_available': false,
+          'last_heartbeat': FieldValue.serverTimestamp(),
+          'last_seen': FieldValue.serverTimestamp(),
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
@@ -414,7 +419,12 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
               .doc(driverId)
               .set({
             'availability_status': 'on_ride',
+            'is_online': true,
+            'tracking_enabled': true,
+            'manual_offline': false,
             'vehicle_available': false,
+            'last_heartbeat': FieldValue.serverTimestamp(),
+            'last_seen': FieldValue.serverTimestamp(),
             'updated_at': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
         }
@@ -616,8 +626,8 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
         return;
       }
 
-      // 1. Stop active GPS tracking immediately
-      await DriverLocationService().stopTracking();
+      // 1. End trip-specific tracking while keeping Driver Online background tracking running
+      await DriverLocationService().stopRideTrackingOnly(keepOnline: true);
 
       int? durationSeconds;
       final rawStarted = offer['ride_started_at'];
@@ -677,7 +687,12 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
           'completed_trips': FieldValue.increment(1),
           'total_trips': FieldValue.increment(1),
           'availability_status': 'online',
+          'is_online': true,
+          'tracking_enabled': true,
+          'manual_offline': false,
           'vehicle_available': true,
+          'last_heartbeat': FieldValue.serverTimestamp(),
+          'last_seen': FieldValue.serverTimestamp(),
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
@@ -691,7 +706,12 @@ class DriverOffersCubit extends Cubit<DriverOffersState> {
             'completed_trips': FieldValue.increment(1),
             'total_trips': FieldValue.increment(1),
             'availability_status': 'online',
+            'is_online': true,
+            'tracking_enabled': true,
+            'manual_offline': false,
             'vehicle_available': true,
+            'last_heartbeat': FieldValue.serverTimestamp(),
+            'last_seen': FieldValue.serverTimestamp(),
             'updated_at': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
         }

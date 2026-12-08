@@ -219,12 +219,16 @@ def is_driver_active_and_available(
         return False
 
     # Enforce live heartbeat freshness when required
-    last_seen_dt = _parse_timestamp_utc(driver.get("last_seen"))
-    last_loc_dt = _parse_timestamp_utc(driver.get("last_location_update"))
-    if last_seen_dt is not None and last_loc_dt is not None:
-        latest_hb = max(last_seen_dt, last_loc_dt)
-    else:
-        latest_hb = last_seen_dt or last_loc_dt
+    hb_candidates = [
+        dt
+        for dt in (
+            _parse_timestamp_utc(driver.get("last_heartbeat")),
+            _parse_timestamp_utc(driver.get("last_seen")),
+            _parse_timestamp_utc(driver.get("last_location_update")),
+        )
+        if dt is not None
+    ]
+    latest_hb = max(hb_candidates) if hb_candidates else None
 
     if latest_hb is None:
         if require_fresh_heartbeat:

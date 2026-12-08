@@ -12,6 +12,7 @@
  */
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const admin = require('firebase-admin');
 
 if (!admin.apps.length) {
@@ -350,3 +351,117 @@ exports.createShipperAccount = onCall({ enforceAppCheck: false }, async (request
     message: `Shipper account created for ${trimmedName} (${trimmedEmail}).`,
   };
 });
+
+/**
+ * cleanupStaleDriverPresence
+ * Scheduled Cloud Function running every 2 minutes to detect unexpectedly
+ * terminated or disconnected Driver sessions whose heartbeat (last_heartbeat,
+ * last_seen, or last_location_update) is older than 120 seconds.
+ *
+ * Preserves active 'on_ride' assignment states while marking stale connections
+ * offline across both Driver and linked Broker/DriverNetwork documents.
+ */
+const STALE_DRIVER_HEARTBEAT_MS = 120 * 1000;
+
+function parseFirestoreTimestampMs(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (raw instanceof Date) return raw.getTime();
+  if (typeof raw.toMillis === 'function') return raw.toMillis();
+  if (typeof raw.seconds === 'number') return raw.seconds * 1000;
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
+exports.cleanupStaleDriverPresence = onSchedule(
+  { schedule: 'every 2 minutes', retryCount: 0 },
+  async () => {
+    const [onlineFlagSnap, availOnlineSnap] = await Promise.all([
+      db.collection('Driver').where('is_online', '==', true).get(),
+      db.collection('Driver').where('availability_status', '==', 'online').get(),
+    ]);
+
+    const candidates = new Map();
+    for (const doc of onlineFlagSnap.docs) candidates.set(doc.id, doc);
+    for (const doc of availOnlineSnap.docs) candidates.set(doc.id, doc);
+
+    if (candidates.size === 0) return null;
+
+    const nowMs = Date.now();
+    const staleWrites = [];
+
+    for (const [driverId, docSnap] of candidates.entries()) {
+      const data = docSnap.data() || {};
+      const hbCandidates = [
+        parseFirestoreTimestampMs(data.last_heartbeat),
+        parseFirestoreTimestampMs(data.last_seen),
+        parseFirestoreTimestampMs(data.last_location_update),
+      ].filter((ms) => ms !== null);
+
+      const latestHbMs =
+        hbCandidates.length > 0
+          ? Math.max(...hbCandidates)
+          : parseFirestoreTimestampMs(data.updated_at);
+
+      if (latestHbMs !== null && nowMs - latestHbMs <= STALE_DRIVER_HEARTBEAT_MS) {
+        continue;
+      }
+
+      const avail = String(data.availability_status || '').toLowerCase().trim();
+      const isOnRide =
+        avail === 'on_ride' ||
+        data.has_active_ride === true ||
+        Boolean(String(data.current_order_id || '').trim());
+
+      const updatePayload = isOnRide
+        ? {
+            is_online: false,
+            gps_status: 'connection_lost',
+            stale_timeout_at: admin.firestore.FieldValue.serverTimestamp(),
+            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+          }
+        : {
+            is_online: false,
+            tracking_enabled: false,
+            availability_status: 'offline',
+            vehicle_available: false,
+            gps_status: 'offline',
+            stale_timeout_at: admin.firestore.FieldValue.serverTimestamp(),
+            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+          };
+
+      staleWrites.push({
+        driverId,
+        brokerId: String(data.broker_id || data.brokerId || '').trim(),
+        payload: updatePayload,
+      });
+    }
+
+    for (let i = 0; i < staleWrites.length; i += 200) {
+      const batch = db.batch();
+      const chunk = staleWrites.slice(i, i + 200);
+      for (const item of chunk) {
+        batch.set(db.collection('Driver').doc(item.driverId), item.payload, {
+          merge: true,
+        });
+        if (item.brokerId) {
+          batch.set(
+            db
+              .collection('Broker')
+              .doc(item.brokerId)
+              .collection('DriverNetwork')
+              .doc(item.driverId),
+            item.payload,
+            { merge: true }
+          );
+        }
+      }
+      await batch.commit();
+    }
+
+    return null;
+  }
+);
