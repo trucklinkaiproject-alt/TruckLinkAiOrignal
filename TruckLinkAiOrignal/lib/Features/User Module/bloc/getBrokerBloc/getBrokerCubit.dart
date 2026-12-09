@@ -13,6 +13,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
   Map<String, dynamic> selectedBroker = {};
   StreamSubscription<QuerySnapshot>? _brokerSubscription;
   StreamSubscription<QuerySnapshot>? _driverSubscription;
+  StreamSubscription<QuerySnapshot>? _completedOrdersSubscription;
   Timer? _debounceTimer;
   Timer? _heartbeatRefreshTimer;
   String? _activeVehicleTypeFilter;
@@ -20,6 +21,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
   double? _activePickupLng;
   List<Map<String, dynamic>> _latestBrokerDocs = const [];
   Map<String, Map<String, dynamic>> _latestDriverDocsById = const {};
+  Map<String, int> _completedOrderCountsByBroker = const {};
   bool _hasLoadedBrokersSnapshot = false;
   bool _hasLoadedDriversSnapshot = false;
 
@@ -84,17 +86,22 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return onRide > diff ? onRide : diff;
   }
 
-  /// Resolves a broker's actual completed orders count from Firestore counters.
-  static int resolveCompletedOrdersCount(Map<String, dynamic> broker) {
-    final dynamic raw = broker['completedOrdersCount'] ??
-        broker['completed_requests'] ??
-        broker['total_orders_completed'] ??
-        broker['completedRequests'] ??
-        broker['completed_orders'];
-    if (raw is num) {
-      return raw.toInt().clamp(0, 999999);
-    }
-    return 0;
+  /// Resolves a broker's actual completed orders count from Firestore counters
+  /// and live completed Orders stream.
+  static int resolveCompletedOrdersCount(
+    Map<String, dynamic> broker, {
+    int? liveCompletedFromOrders,
+  }) {
+    final int liveOrders = liveCompletedFromOrders ?? 0;
+    final List<int> docCandidates = [
+      (broker['completedOrdersCount'] as num?)?.toInt() ?? 0,
+      (broker['completed_requests'] as num?)?.toInt() ?? 0,
+      (broker['total_orders_completed'] as num?)?.toInt() ?? 0,
+      (broker['completedRequests'] as num?)?.toInt() ?? 0,
+      (broker['completed_orders'] as num?)?.toInt() ?? 0,
+    ];
+    final int docMax = docCandidates.reduce((a, b) => a > b ? a : b);
+    return (liveOrders > docMax ? liveOrders : docMax).clamp(0, 999999);
   }
 
   /// Helper to check if a broker account is active (not blocked/suspended/unverified) and online
@@ -947,7 +954,18 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     if (isClosed) return;
 
     final grouped = classifyAndSortBrokers(
-      rawBrokers: _latestBrokerDocs,
+      rawBrokers: _latestBrokerDocs.map((b) {
+        final id = (b['brokerId'] ?? b['uid'] ?? b['id'] ?? '').toString();
+        final liveCnt = _completedOrderCountsByBroker[id];
+        if (liveCnt == null) return b;
+        return {
+          ...b,
+          'completedOrdersCount': resolveCompletedOrdersCount(
+            b,
+            liveCompletedFromOrders: liveCnt,
+          ),
+        };
+      }).toList(),
       driversByBroker: driversByBroker,
       requiredVehicleType: targetVehicle,
       pickupLat: _activePickupLat,
@@ -980,7 +998,32 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
 
       _brokerSubscription?.cancel();
       _driverSubscription?.cancel();
+      _completedOrdersSubscription?.cancel();
       _heartbeatRefreshTimer?.cancel();
+
+      _completedOrdersSubscription = _firestore
+          .collection("Orders")
+          .where("status", whereIn: const ["completed", "delivered"])
+          .snapshots()
+          .listen(
+        (snapshot) {
+          if (isClosed) return;
+          final Map<String, int> nextCounts = {};
+          final Set<String> seenOrderIds = {};
+          for (final doc in snapshot.docs) {
+            if (!seenOrderIds.add(doc.id)) continue;
+            final data = doc.data();
+            final String bId =
+                (data['broker_id'] ?? data['brokerId'] ?? '').toString().trim();
+            if (bId.isNotEmpty) {
+              nextCounts[bId] = (nextCounts[bId] ?? 0) + 1;
+            }
+          }
+          _completedOrderCountsByBroker = nextCounts;
+          _scheduleEligibilityEvaluation();
+        },
+        onError: (_) {},
+      );
 
       _brokerSubscription =
           _firestore.collection("Broker").snapshots().listen(
@@ -1053,23 +1096,75 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
 
       _brokerSubscription?.cancel();
       _driverSubscription?.cancel();
+      _completedOrdersSubscription?.cancel();
       _heartbeatRefreshTimer?.cancel();
+      _completedOrdersSubscription = _firestore
+          .collection("Orders")
+          .where("status", whereIn: const ["completed", "delivered"])
+          .snapshots()
+          .listen(
+        (snapshot) {
+          if (isClosed) return;
+          final Map<String, int> nextCounts = {};
+          final Set<String> seenOrderIds = {};
+          for (final doc in snapshot.docs) {
+            if (!seenOrderIds.add(doc.id)) continue;
+            final data = doc.data();
+            final String bId =
+                (data['broker_id'] ?? data['brokerId'] ?? '').toString().trim();
+            if (bId.isNotEmpty) {
+              nextCounts[bId] = (nextCounts[bId] ?? 0) + 1;
+            }
+          }
+          _completedOrderCountsByBroker = nextCounts;
+          if (_latestBrokerDocs.isNotEmpty) {
+            brokers = _latestBrokerDocs
+                .map((raw) {
+                  final id = (raw['brokerId'] ?? raw['id'] ?? '').toString();
+                  return {
+                    ...raw,
+                    'activeOrdersCount': resolveActiveOrdersCount(raw),
+                    'completedOrdersCount': resolveCompletedOrdersCount(
+                      raw,
+                      liveCompletedFromOrders: _completedOrderCountsByBroker[id],
+                    ),
+                    'brokerLocation': resolveBrokerLocation(raw),
+                    'isVerified': isBrokerVerified(raw),
+                  };
+                })
+                .where((b) {
+                  final st = (b['status'] ?? 'active').toString().toLowerCase();
+                  return st != 'blocked' && st != 'suspended';
+                })
+                .toList();
+            emit(GetBrokerLoadedState(brokers: brokers, offlineBrokers: const []));
+          }
+        },
+        onError: (_) {},
+      );
       _brokerSubscription =
           _firestore.collection("Broker").snapshots().listen(
         (snapshot) {
           if (isClosed) return;
+          _latestBrokerDocs = snapshot.docs.map((doc) {
+            return {
+              "id": doc.id,
+              "brokerId": doc.id,
+              "uid": doc.id,
+              ...doc.data(),
+            };
+          }).toList();
 
-          brokers = snapshot.docs
-              .map((doc) {
-                final raw = {
-                  "id": doc.id,
-                  "brokerId": doc.id,
-                  "uid": doc.id,
-                  ...doc.data(),
-                };
+          brokers = _latestBrokerDocs
+              .map((raw) {
+                final id = (raw['brokerId'] ?? raw['id'] ?? '').toString();
                 return {
                   ...raw,
                   'activeOrdersCount': resolveActiveOrdersCount(raw),
+                  'completedOrdersCount': resolveCompletedOrdersCount(
+                    raw,
+                    liveCompletedFromOrders: _completedOrderCountsByBroker[id],
+                  ),
                   'brokerLocation': resolveBrokerLocation(raw),
                   'isVerified': isBrokerVerified(raw),
                 };
@@ -1101,14 +1196,17 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     _heartbeatRefreshTimer?.cancel();
     _brokerSubscription?.cancel();
     _driverSubscription?.cancel();
+    _completedOrdersSubscription?.cancel();
     _brokerSubscription = null;
     _driverSubscription = null;
+    _completedOrdersSubscription = null;
     _heartbeatRefreshTimer = null;
     brokers.clear();
     offlineBrokers.clear();
     selectedBroker.clear();
     _latestBrokerDocs = const [];
     _latestDriverDocsById = const {};
+    _completedOrderCountsByBroker = const {};
     _hasLoadedBrokersSnapshot = false;
     _hasLoadedDriversSnapshot = false;
     _activeVehicleTypeFilter = null;
@@ -1123,6 +1221,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     _heartbeatRefreshTimer?.cancel();
     _brokerSubscription?.cancel();
     _driverSubscription?.cancel();
+    _completedOrdersSubscription?.cancel();
     return super.close();
   }
 }

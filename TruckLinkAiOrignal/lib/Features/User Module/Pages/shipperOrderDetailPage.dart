@@ -82,11 +82,36 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
     }
   }
 
+  String? _cachedShipperName;
+
   @override
   void initState() {
     super.initState();
     _profilesFuture = _fetchProfiles(widget.orderDetails);
     _checkExistingOrderReviews();
+    _prefetchShipperName();
+  }
+
+  Future<void> _prefetchShipperName() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (userId.isEmpty) return;
+    try {
+      final userDoc = await FirebaseFirestore.instance
+          .collection('User')
+          .doc(userId)
+          .get();
+      final u = userDoc.data() ?? {};
+      for (final c in [u['name'], u['full_name'], u['username'], u['userName']]) {
+        final s = (c ?? '').toString().trim();
+        if (s.isNotEmpty &&
+            s.toLowerCase() != 'null' &&
+            !s.contains('@') &&
+            s != userId) {
+          _cachedShipperName = s;
+          return;
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _checkExistingOrderReviews() async {
@@ -1527,25 +1552,16 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               setModalState(() => isSubmitting = true);
                               final currentUser = FirebaseAuth.instance.currentUser;
                               final userId = currentUser?.uid ?? '';
-                              String userName = (currentUser?.displayName ?? '').trim();
+                              String userName = (_cachedShipperName ??
+                                      currentUser?.displayName ??
+                                      '')
+                                  .trim();
                               if (userId.isNotEmpty &&
                                   (userName.isEmpty ||
                                       userName.toLowerCase() == 'verified shipper' ||
                                       userName.contains('@'))) {
-                                try {
-                                  final userDoc = await FirebaseFirestore.instance
-                                      .collection('User')
-                                      .doc(userId)
-                                      .get();
-                                  final u = userDoc.data() ?? {};
-                                  for (final c in [u['name'], u['full_name'], u['username'], u['userName']]) {
-                                    final s = (c ?? '').toString().trim();
-                                    if (s.isNotEmpty && s.toLowerCase() != 'null' && !s.contains('@') && s != userId) {
-                                      userName = s;
-                                      break;
-                                    }
-                                  }
-                                } catch (_) {}
+                                await _prefetchShipperName();
+                                userName = (_cachedShipperName ?? 'Shipper').trim();
                               }
                               if (userName.isEmpty) userName = 'Shipper';
 
@@ -1631,7 +1647,29 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               }
                             },
                       child: isSubmitting
-                          ? const CircularProgressIndicator(color: Colors.white)
+                          ? const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                SizedBox(width: 10),
+                                Text(
+                                  "Submitting...",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            )
                           : const Text(
                               "Submit Reviews",
                               style: TextStyle(

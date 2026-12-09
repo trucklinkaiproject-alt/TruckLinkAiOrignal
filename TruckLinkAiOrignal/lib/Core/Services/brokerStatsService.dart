@@ -170,7 +170,6 @@ class BrokerStatsService {
 
         txn.set(brokerRef, {
           ...rates,
-          'broker_id': brokerId,
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
@@ -233,8 +232,6 @@ class BrokerStatsService {
 
         txn.set(brokerRef, {
           ...rates,
-          'item_type_counts': itemTypeCounts,
-          'broker_id': brokerId,
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
@@ -287,7 +284,6 @@ class BrokerStatsService {
 
         txn.set(brokerRef, {
           ...rates,
-          'broker_id': brokerId,
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 

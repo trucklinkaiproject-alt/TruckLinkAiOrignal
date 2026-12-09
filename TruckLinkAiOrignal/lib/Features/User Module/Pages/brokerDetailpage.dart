@@ -480,6 +480,25 @@ class BrokerDetailPage extends StatefulWidget {
 
 class _BrokerDetailPageState extends State<BrokerDetailPage> {
   static final Map<String, String> _reviewerNameCache = {};
+  late final String _brokerId;
+  late final Stream<QuerySnapshot> _completedOrdersStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _brokerId = (widget.brokerData["uid"] ??
+            widget.brokerData["brokerId"] ??
+            widget.brokerData["id"] ??
+            '')
+        .toString()
+        .trim();
+    _completedOrdersStream = _brokerId.isNotEmpty
+        ? FirebaseFirestore.instance
+            .collection("Orders")
+            .where("broker_id", isEqualTo: _brokerId)
+            .snapshots()
+        : const Stream.empty();
+  }
 
   static bool _isPlaceholderName(String raw, String uid) {
     final lower = raw.trim().toLowerCase();
@@ -531,41 +550,20 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
     return 'Former Shipper';
   }
 
-  String _formatLiveResponseTime(Map<String, dynamic> data) {
-    final int? lastSec = (data['last_response_time_seconds'] as num?)?.toInt();
-    final double? respMins =
-        (data['response_time_minutes'] as num?)?.toDouble() ??
-            (data['avg_response_time_minutes'] as num?)?.toDouble() ??
-            (data['last_response_time_minutes'] as num?)?.toDouble();
-
-    if (lastSec != null && lastSec > 0) {
-      if (lastSec < 60) return '< 1 min';
-      final int mins = (lastSec / 60).round();
-      if (mins < 60) return '$mins min';
-      final int hrs = mins ~/ 60;
-      final int rem = mins % 60;
-      return rem > 0 ? '${hrs}h ${rem}m' : '${hrs}h';
-    }
-
-    if (respMins != null && respMins > 0) {
-      if (respMins < 1.0) return '< 1 min';
-      final int mins = respMins.round();
-      if (mins < 60) return '$mins min';
-      final int hrs = mins ~/ 60;
-      final int rem = mins % 60;
-      return rem > 0 ? '${hrs}h ${rem}m' : '${hrs}h';
-    }
-
-    return 'No response data yet';
+  int _resolveCompletedOrdersFromMap(Map<String, dynamic> data) {
+    final List<int> candidates = [
+      (data['completed_requests'] as num?)?.toInt() ?? 0,
+      (data['total_orders_completed'] as num?)?.toInt() ?? 0,
+      (data['completed_orders'] as num?)?.toInt() ?? 0,
+      (data['completedOrders'] as num?)?.toInt() ?? 0,
+      (data['completedOrdersCount'] as num?)?.toInt() ?? 0,
+    ];
+    return candidates.reduce((a, b) => a > b ? a : b);
   }
 
   @override
   Widget build(BuildContext context) {
-    final String brokerId = (widget.brokerData["uid"] ??
-            widget.brokerData["brokerId"] ??
-            widget.brokerData["id"] ??
-            '')
-        .toString();
+    final String brokerId = _brokerId;
     final String currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
@@ -625,8 +623,8 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
             final String acceptanceDisplay =
                 "${computedAccRate.toStringAsFixed(1)}% ($acceptedReqCount/$totalReqCount)";
 
-            final String responseTimeDisplay =
-                _formatLiveResponseTime(liveBrokerData);
+            final int docCompletedOrders =
+                _resolveCompletedOrdersFromMap(liveBrokerData);
 
             final bool isOfflineBrokerContext =
                 widget.brokerData['isOfflineContext'] == true ||
@@ -730,11 +728,35 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                 label: "Acceptance Rate",
                                 value: acceptanceDisplay,
                               ),
-                              _DetailRow(
-                                icon: Icons.timer_outlined,
-                                label: "Response Time",
-                                value: responseTimeDisplay,
-                                isLast: true,
+                              StreamBuilder<QuerySnapshot>(
+                                stream: _completedOrdersStream,
+                                builder: (context, orderSnap) {
+                                  int liveOrdersCount = 0;
+                                  if (orderSnap.hasData) {
+                                    final Set<String> seenIds = {};
+                                    for (final doc in orderSnap.data!.docs) {
+                                      if (!seenIds.add(doc.id)) continue;
+                                      final d = doc.data() as Map<String, dynamic>;
+                                      final st = (d['status'] ?? '')
+                                          .toString()
+                                          .toLowerCase()
+                                          .trim();
+                                      if (st == 'completed' || st == 'delivered') {
+                                        liveOrdersCount++;
+                                      }
+                                    }
+                                  }
+                                  final int effectiveCompleted =
+                                      liveOrdersCount > docCompletedOrders
+                                          ? liveOrdersCount
+                                          : docCompletedOrders;
+                                  return _DetailRow(
+                                    icon: Icons.check_circle_outline_rounded,
+                                    label: "Completed Orders",
+                                    value: "$effectiveCompleted",
+                                    isLast: true,
+                                  );
+                                },
                               ),
                             ],
                           ),

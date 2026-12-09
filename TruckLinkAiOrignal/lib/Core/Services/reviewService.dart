@@ -64,46 +64,6 @@ class ReviewService {
     };
   }
 
-  Future<Map<String, dynamic>?> _fetchEligibleOrderData({
-    required String orderId,
-    required String reviewerId,
-    required String reviewerRole,
-  }) async {
-    final authUid = FirebaseAuth.instance.currentUser?.uid;
-    if (authUid == null || authUid != reviewerId) {
-      debugPrint("ReviewService: Reviewer UID mismatch or unauthenticated.");
-      return null;
-    }
-
-    final orderSnap = await _firestore.collection("Orders").doc(orderId).get();
-    if (!orderSnap.exists) {
-      debugPrint("ReviewService: Order #$orderId does not exist.");
-      return null;
-    }
-
-    final oData = orderSnap.data() ?? {};
-    final status = (oData['status'] ?? '').toString().trim().toLowerCase();
-    if (status != 'completed' && status != 'delivered') {
-      debugPrint("ReviewService: Order #$orderId is not completed (status=$status).");
-      return null;
-    }
-
-    if (reviewerRole == 'user') {
-      final orderUserId = (oData['user_id'] ??
-              oData['userId'] ??
-              oData['user_uid'] ??
-              oData['userUid'] ??
-              '')
-          .toString();
-      return orderUserId == reviewerId ? oData : null;
-    }
-    if (reviewerRole == 'broker') {
-      final orderBrokerId = (oData['broker_id'] ?? oData['brokerId'] ?? '').toString();
-      return orderBrokerId == reviewerId ? oData : null;
-    }
-    return null;
-  }
-
   /// Submits a review for a Broker by a User.
   /// Enforces unique review per order (deterministic ID: review_order_{orderId}_user_{userId}_broker_{brokerId}).
   /// Atomically checks uniqueness and recomputes Broker rating aggregates.
@@ -120,20 +80,13 @@ class ReviewService {
       return false;
     }
 
-    try {
-      final brokerRef = _firestore.collection("Broker").doc(brokerId);
-      final preChecks = await Future.wait<dynamic>([
-        _fetchEligibleOrderData(
-          orderId: orderId,
-          reviewerId: userId,
-          reviewerRole: 'user',
-        ),
-        brokerRef.get(),
-      ]);
-      final oData = preChecks[0] as Map<String, dynamic>?;
-      if (oData == null) return false;
+    final authUid = FirebaseAuth.instance.currentUser?.uid;
+    if (authUid == null || authUid != userId) {
+      debugPrint("ReviewService: Reviewer UID mismatch or unauthenticated.");
+      return false;
+    }
 
-      final brokerSnap = preChecks[1] as DocumentSnapshot<Map<String, dynamic>>;
+    try {
       final String reviewDocId = "review_order_${orderId}_user_${userId}_broker_$brokerId";
       final reviewRef = _firestore
           .collection("Broker")
@@ -141,123 +94,153 @@ class ReviewService {
           .collection("Reviews")
           .doc(reviewDocId);
       final rootReviewRef = _firestore.collection("Reviews").doc(reviewDocId);
+      final brokerRef = _firestore.collection("Broker").doc(brokerId);
       final orderRef = _firestore.collection("Orders").doc(orderId);
 
-      final brokerName = (brokerSnap.data()?['companyName'] ??
-              brokerSnap.data()?['company_name'] ??
-              brokerSnap.data()?['name'] ??
-              '')
-          .toString();
-
-      final reviewData = {
-        'review_id': reviewDocId,
-        'order_id': orderId,
-        'reviewer_id': userId,
-        'reviewer_name': userName,
-        'reviewer_role': 'user',
-        'reviewee_id': brokerId,
-        if (brokerName.isNotEmpty) 'reviewee_name': brokerName,
-        'reviewee_role': 'broker',
-        'rating': rating,
-        'comment': comment.trim(),
-        'created_at': FieldValue.serverTimestamp(),
-      };
-
-      // 1. Atomic duplicate-safe write using Firestore transaction
       bool alreadySubmitted = false;
+      bool ineligible = false;
+
       await _firestore.runTransaction((txn) async {
-        final existingSub = await txn.get(reviewRef);
-        final existingRoot = await txn.get(rootReviewRef);
-        if (existingSub.exists || existingRoot.exists) {
+        final snaps = await Future.wait([
+          txn.get(orderRef),
+          txn.get(brokerRef),
+          txn.get(rootReviewRef),
+        ]);
+        final orderSnap = snaps[0];
+        final brokerSnap = snaps[1];
+        final existingRoot = snaps[2];
+
+        if (!orderSnap.exists) {
+          ineligible = true;
+          return;
+        }
+        final oData = orderSnap.data() ?? {};
+        final status = (oData['status'] ?? '').toString().trim().toLowerCase();
+        final orderUserId = (oData['user_id'] ??
+                oData['userId'] ??
+                oData['user_uid'] ??
+                oData['userUid'] ??
+                '')
+            .toString();
+        if ((status != 'completed' && status != 'delivered') ||
+            orderUserId != userId) {
+          ineligible = true;
+          return;
+        }
+
+        if (existingRoot.exists) {
           alreadySubmitted = true;
           return;
         }
+
+        final brokerData = brokerSnap.data() ?? {};
+        final brokerName = (brokerData['companyName'] ??
+                brokerData['company_name'] ??
+                brokerData['name'] ??
+                '')
+            .toString();
+
+        final int prevCount = (brokerData['total_reviews'] as num?)?.toInt() ??
+            (brokerData['reviews'] as num?)?.toInt() ??
+            (brokerData['review_count'] as num?)?.toInt() ??
+            0;
+        final double prevRating = (brokerData['rating'] as num?)?.toDouble() ??
+            (brokerData['overall_rating'] as num?)?.toDouble() ??
+            0.0;
+        final double prevSum = (brokerData['rating_sum'] as num?)?.toDouble() ??
+            (prevRating * prevCount);
+
+        final int newCount = prevCount + 1;
+        final double newTotalRating = prevSum + rating;
+        final double avgRating =
+            double.parse((newTotalRating / newCount).toStringAsFixed(1));
+
+        final int bucket = rating.round().clamp(1, 5);
+        final Map<String, int> stars = {
+          'star_1': (brokerData['star_1'] as num?)?.toInt() ?? 0,
+          'star_2': (brokerData['star_2'] as num?)?.toInt() ?? 0,
+          'star_3': (brokerData['star_3'] as num?)?.toInt() ?? 0,
+          'star_4': (brokerData['star_4'] as num?)?.toInt() ?? 0,
+          'star_5': (brokerData['star_5'] as num?)?.toInt() ?? 0,
+        };
+        stars['star_$bucket'] = (stars['star_$bucket'] ?? 0) + 1;
+
+        final reviewData = {
+          'review_id': reviewDocId,
+          'order_id': orderId,
+          'reviewer_id': userId,
+          'reviewer_name': userName,
+          'reviewer_role': 'user',
+          'reviewee_id': brokerId,
+          if (brokerName.isNotEmpty) 'reviewee_name': brokerName,
+          'reviewee_role': 'broker',
+          'rating': rating,
+          'comment': comment.trim(),
+          'created_at': FieldValue.serverTimestamp(),
+        };
+
         txn.set(reviewRef, reviewData);
         txn.set(rootReviewRef, reviewData);
+        txn.set(brokerRef, {
+          'rating': avgRating,
+          'overall_rating': avgRating,
+          'broker_rating': avgRating,
+          'rating_sum': newTotalRating,
+          'total_reviews': newCount,
+          'reviews': newCount,
+          'review_count': newCount,
+          ...stars,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        txn.set(orderRef, {
+          'user_reviewed_broker': true,
+          'broker_user_rating': rating,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
       });
 
-      if (alreadySubmitted) {
-        debugPrint("ReviewService: Broker review already submitted for order #$orderId");
+      if (ineligible || alreadySubmitted) {
         return false;
       }
 
-      // 2. Recompute exact aggregate from Broker/{brokerId}/Reviews (idempotent)
-      final reviewsSnap = await _firestore
-          .collection("Broker")
-          .doc(brokerId)
-          .collection("Reviews")
-          .get();
-
-      double newTotalRating = 0.0;
-      final int newCount = reviewsSnap.docs.length;
-      final Map<String, int> stars = {'star_1': 0, 'star_2': 0, 'star_3': 0, 'star_4': 0, 'star_5': 0};
-      for (final d in reviewsSnap.docs) {
-        final r = (d.data()['rating'] as num?)?.toDouble() ?? 0.0;
-        newTotalRating += r;
-        final bucket = r.round().clamp(1, 5);
-        stars['star_$bucket'] = (stars['star_$bucket'] ?? 0) + 1;
-      }
-      final double avgRating = newCount > 0
-          ? double.parse((newTotalRating / newCount).toStringAsFixed(1))
-          : 0.0;
-
+      // Non-blocking secondary mirror flags & notification
       final orderUpdate = {
         'user_reviewed_broker': true,
         'broker_user_rating': rating,
         'updated_at': FieldValue.serverTimestamp(),
       };
-
-      final batch = _firestore.batch();
-      batch.set(brokerRef, {
-        'rating': avgRating,
-        'overall_rating': avgRating,
-        'broker_rating': avgRating,
-        'rating_sum': newTotalRating,
-        'total_reviews': newCount,
-        'reviews': newCount,
-        'review_count': newCount,
-        ...stars,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      batch.set(orderRef, orderUpdate, SetOptions(merge: true));
-      batch.set(
+      unawaited(Future.wait([
         _firestore
             .collection("User")
             .doc(userId)
             .collection("Requests")
-            .doc(orderId),
-        orderUpdate,
-        SetOptions(merge: true),
-      );
-      batch.set(
+            .doc(orderId)
+            .set(orderUpdate, SetOptions(merge: true))
+            .catchError((_) {}),
         _firestore
             .collection("Broker")
             .doc(brokerId)
             .collection("IncomingRequests")
-            .doc(orderId),
-        orderUpdate,
-        SetOptions(merge: true),
-      );
-      await batch.commit();
-
-      // 4. Send real-time notification asynchronously without blocking UI
-      final String notifId = "notif_brk_rev_${orderId}_$userId";
-      unawaited(NotificationService().sendNotification(
-        targetCollection: 'Broker',
-        recipientId: brokerId,
-        type: NotificationTypes.newReview,
-        title: 'New Broker Review',
-        body: '$userName rated you $rating stars: "${comment.isNotEmpty ? comment : 'No comment'}"',
-        notificationId: notifId,
-        orderId: orderId,
-        senderId: userId,
-        senderName: userName,
-        receiverRole: 'Broker',
-        additionalData: {
-          'rating': rating,
-          'comment': comment,
-        },
-      ));
+            .doc(orderId)
+            .set(orderUpdate, SetOptions(merge: true))
+            .catchError((_) {}),
+        NotificationService().sendNotification(
+          targetCollection: 'Broker',
+          recipientId: brokerId,
+          type: NotificationTypes.newReview,
+          title: 'New Broker Review',
+          body: '$userName rated you $rating stars: "${comment.isNotEmpty ? comment : 'No comment'}"',
+          notificationId: "notif_brk_rev_${orderId}_$userId",
+          orderId: orderId,
+          senderId: userId,
+          senderName: userName,
+          receiverRole: 'Broker',
+          additionalData: {
+            'rating': rating,
+            'comment': comment,
+          },
+        ),
+      ]));
 
       return true;
     } catch (e) {
@@ -284,174 +267,219 @@ class ReviewService {
       return false;
     }
 
-    try {
-      final driverRef = _firestore.collection("Driver").doc(driverId);
-      final preChecks = await Future.wait<dynamic>([
-        _fetchEligibleOrderData(
-          orderId: orderId,
-          reviewerId: reviewerId,
-          reviewerRole: reviewerRole,
-        ),
-        driverRef.get(),
-      ]);
-      final oData = preChecks[0] as Map<String, dynamic>?;
-      if (oData == null) return false;
+    final authUid = FirebaseAuth.instance.currentUser?.uid;
+    if (authUid == null || authUid != reviewerId) {
+      debugPrint("ReviewService: Reviewer UID mismatch or unauthenticated.");
+      return false;
+    }
 
-      final driverSnap = preChecks[1] as DocumentSnapshot<Map<String, dynamic>>;
-      final String reviewDocId = "review_order_${orderId}_${reviewerRole}_${reviewerId}_driver_$driverId";
+    try {
+      final String reviewDocId =
+          "review_order_${orderId}_${reviewerRole}_${reviewerId}_driver_$driverId";
       final reviewRef = _firestore
           .collection("Driver")
           .doc(driverId)
           .collection("Reviews")
           .doc(reviewDocId);
       final rootReviewRef = _firestore.collection("Reviews").doc(reviewDocId);
+      final driverRef = _firestore.collection("Driver").doc(driverId);
+      final orderRef = _firestore.collection("Orders").doc(orderId);
 
       String targetBrokerId = brokerId ?? '';
-      final driverData = driverSnap.data() ?? {};
-      final String driverName = (driverData['full_name'] ?? driverData['name'] ?? '').toString();
-      if (targetBrokerId.isEmpty) {
-        targetBrokerId = (driverData['broker_id'] ??
-                driverData['brokerId'] ??
-                oData['broker_id'] ??
-                oData['brokerId'] ??
-                '')
-            .toString();
-      }
-
-      final reviewData = {
-        'review_id': reviewDocId,
-        'order_id': orderId,
-        'reviewer_id': reviewerId,
-        'reviewer_name': reviewerName,
-        'reviewer_role': reviewerRole,
-        'reviewee_id': driverId,
-        if (driverName.isNotEmpty) 'reviewee_name': driverName,
-        'reviewee_role': 'driver',
-        'rating': rating,
-        'comment': comment.trim(),
-        'created_at': FieldValue.serverTimestamp(),
-      };
-
-      // 1. Atomic duplicate-safe write using Firestore transaction
+      double avgRating = rating;
+      int newCount = 1;
       bool alreadySubmitted = false;
+      bool ineligible = false;
+
       await _firestore.runTransaction((txn) async {
-        final existingSub = await txn.get(reviewRef);
-        final existingRoot = await txn.get(rootReviewRef);
-        if (existingSub.exists || existingRoot.exists) {
+        final snaps = await Future.wait([
+          txn.get(orderRef),
+          txn.get(driverRef),
+          txn.get(rootReviewRef),
+        ]);
+        final orderSnap = snaps[0];
+        final driverSnap = snaps[1];
+        final existingRoot = snaps[2];
+
+        if (!orderSnap.exists) {
+          ineligible = true;
+          return;
+        }
+        final oData = orderSnap.data() ?? {};
+        final status = (oData['status'] ?? '').toString().trim().toLowerCase();
+        if (status != 'completed' && status != 'delivered') {
+          ineligible = true;
+          return;
+        }
+        if (reviewerRole == 'user') {
+          final orderUserId = (oData['user_id'] ??
+                  oData['userId'] ??
+                  oData['user_uid'] ??
+                  oData['userUid'] ??
+                  '')
+              .toString();
+          if (orderUserId != reviewerId) {
+            ineligible = true;
+            return;
+          }
+        } else if (reviewerRole == 'broker') {
+          final orderBrokerId =
+              (oData['broker_id'] ?? oData['brokerId'] ?? '').toString();
+          if (orderBrokerId != reviewerId) {
+            ineligible = true;
+            return;
+          }
+        } else {
+          ineligible = true;
+          return;
+        }
+
+        if (existingRoot.exists) {
           alreadySubmitted = true;
           return;
         }
+
+        final driverData = driverSnap.data() ?? {};
+        final String driverName =
+            (driverData['full_name'] ?? driverData['name'] ?? '').toString();
+        if (targetBrokerId.isEmpty) {
+          targetBrokerId = (driverData['broker_id'] ??
+                  driverData['brokerId'] ??
+                  oData['broker_id'] ??
+                  oData['brokerId'] ??
+                  '')
+              .toString();
+        }
+
+        final int prevCount = (driverData['total_reviews'] as num?)?.toInt() ??
+            (driverData['reviews'] as num?)?.toInt() ??
+            (driverData['review_count'] as num?)?.toInt() ??
+            0;
+        final double prevRating =
+            (driverData['driver_rating'] as num?)?.toDouble() ??
+                (driverData['rating'] as num?)?.toDouble() ??
+                (driverData['overall_rating'] as num?)?.toDouble() ??
+                0.0;
+        final double prevSum = (driverData['rating_sum'] as num?)?.toDouble() ??
+            (prevRating * prevCount);
+
+        newCount = prevCount + 1;
+        final double newTotalRating = prevSum + rating;
+        avgRating =
+            double.parse((newTotalRating / newCount).toStringAsFixed(1));
+
+        final int bucket = rating.round().clamp(1, 5);
+        final Map<String, int> stars = {
+          'star_1': (driverData['star_1'] as num?)?.toInt() ?? 0,
+          'star_2': (driverData['star_2'] as num?)?.toInt() ?? 0,
+          'star_3': (driverData['star_3'] as num?)?.toInt() ?? 0,
+          'star_4': (driverData['star_4'] as num?)?.toInt() ?? 0,
+          'star_5': (driverData['star_5'] as num?)?.toInt() ?? 0,
+        };
+        stars['star_$bucket'] = (stars['star_$bucket'] ?? 0) + 1;
+
+        final reviewData = {
+          'review_id': reviewDocId,
+          'order_id': orderId,
+          'reviewer_id': reviewerId,
+          'reviewer_name': reviewerName,
+          'reviewer_role': reviewerRole,
+          'reviewee_id': driverId,
+          if (driverName.isNotEmpty) 'reviewee_name': driverName,
+          'reviewee_role': 'driver',
+          'rating': rating,
+          'comment': comment.trim(),
+          'created_at': FieldValue.serverTimestamp(),
+        };
+
+        final String flagKey = reviewerRole == 'broker'
+            ? 'broker_reviewed_driver'
+            : 'user_reviewed_driver';
+
         txn.set(reviewRef, reviewData);
         txn.set(rootReviewRef, reviewData);
+        txn.set(driverRef, {
+          'driver_rating': avgRating,
+          'rating': avgRating,
+          'overall_rating': avgRating,
+          'rating_sum': newTotalRating,
+          'total_reviews': newCount,
+          'reviews': newCount,
+          'review_count': newCount,
+          ...stars,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        txn.set(orderRef, {
+          flagKey: true,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
       });
 
-      if (alreadySubmitted) {
-        debugPrint("ReviewService: Driver review already submitted by $reviewerRole for order #$orderId");
+      if (ineligible || alreadySubmitted) {
         return false;
       }
 
-      // 2. Recompute exact aggregate from Driver/{driverId}/Reviews (idempotent)
-      final reviewsSnap = await _firestore
-          .collection("Driver")
-          .doc(driverId)
-          .collection("Reviews")
-          .get();
-
-      double newTotalRating = 0.0;
-      int count = reviewsSnap.docs.length;
-      final Map<String, int> stars = {'star_1': 0, 'star_2': 0, 'star_3': 0, 'star_4': 0, 'star_5': 0};
-      for (final d in reviewsSnap.docs) {
-        final r = (d.data()['rating'] as num?)?.toDouble() ?? 0.0;
-        newTotalRating += r;
-        final bucket = r.round().clamp(1, 5);
-        stars['star_$bucket'] = (stars['star_$bucket'] ?? 0) + 1;
-      }
-      final double avgRating = count > 0
-          ? double.parse((newTotalRating / count).toStringAsFixed(1))
-          : 0.0;
-
-      final String flagKey = reviewerRole == 'broker' ? 'broker_reviewed_driver' : 'user_reviewed_driver';
+      // Non-blocking secondary mirrors & notification
+      final String flagKey = reviewerRole == 'broker'
+          ? 'broker_reviewed_driver'
+          : 'user_reviewed_driver';
       final orderUpdate = {
         flagKey: true,
         'updated_at': FieldValue.serverTimestamp(),
       };
-
-      final batch = _firestore.batch();
-      batch.set(driverRef, {
-        'driver_rating': avgRating,
-        'rating': avgRating,
-        'overall_rating': avgRating,
-        'rating_sum': newTotalRating,
-        'total_reviews': count,
-        'reviews': count,
-        'review_count': count,
-        ...stars,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      if (targetBrokerId.isNotEmpty) {
-        batch.set(
-          _firestore
-              .collection("Broker")
-              .doc(targetBrokerId)
-              .collection("DriverNetwork")
-              .doc(driverId),
-          {
-            'driver_rating': avgRating,
-            'rating': avgRating,
-            'total_reviews': count,
-            'reviews': count,
-            'review_count': count,
-            'updated_at': FieldValue.serverTimestamp(),
+      final List<Future<void>> asyncUpdates = [
+        NotificationService().sendNotification(
+          targetCollection: 'Driver',
+          recipientId: driverId,
+          type: NotificationTypes.newReview,
+          title: 'New Rating Received',
+          body: '$reviewerName rated your trip $rating stars: "${comment.isNotEmpty ? comment : 'Good trip'}"',
+          notificationId: "notif_drv_rev_${orderId}_$reviewerId",
+          orderId: orderId,
+          senderId: reviewerId,
+          senderName: reviewerName,
+          receiverRole: 'Driver',
+          additionalData: {
+            'rating': rating,
+            'comment': comment,
+            'reviewer_role': reviewerRole,
           },
-          SetOptions(merge: true),
-        );
+        ),
+      ];
+      if (targetBrokerId.isNotEmpty) {
+        asyncUpdates.add(_firestore
+            .collection("Broker")
+            .doc(targetBrokerId)
+            .collection("DriverNetwork")
+            .doc(driverId)
+            .set({
+              'driver_rating': avgRating,
+              'rating': avgRating,
+              'total_reviews': newCount,
+              'reviews': newCount,
+              'review_count': newCount,
+              'updated_at': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true))
+            .catchError((_) {}));
       }
-
-      batch.set(_firestore.collection("Orders").doc(orderId), orderUpdate, SetOptions(merge: true));
-
       if (reviewerRole == 'user') {
-        batch.set(
-          _firestore
-              .collection("User")
-              .doc(reviewerId)
-              .collection("Requests")
-              .doc(orderId),
-          orderUpdate,
-          SetOptions(merge: true),
-        );
-      } else if (reviewerRole == 'broker') {
-        batch.set(
-          _firestore
-              .collection("Broker")
-              .doc(reviewerId)
-              .collection("IncomingRequests")
-              .doc(orderId),
-          orderUpdate,
-          SetOptions(merge: true),
-        );
+        asyncUpdates.add(_firestore
+            .collection("User")
+            .doc(reviewerId)
+            .collection("Requests")
+            .doc(orderId)
+            .set(orderUpdate, SetOptions(merge: true))
+            .catchError((_) {}));
+      } else {
+        asyncUpdates.add(_firestore
+            .collection("Broker")
+            .doc(reviewerId)
+            .collection("IncomingRequests")
+            .doc(orderId)
+            .set(orderUpdate, SetOptions(merge: true))
+            .catchError((_) {}));
       }
-      await batch.commit();
-
-      // 5. Send notification to Driver asynchronously without blocking UI
-      final String notifId = "notif_drv_rev_${orderId}_$reviewerId";
-      unawaited(NotificationService().sendNotification(
-        targetCollection: 'Driver',
-        recipientId: driverId,
-        type: NotificationTypes.newReview,
-        title: 'New Rating Received',
-        body: '$reviewerName rated your trip $rating stars: "${comment.isNotEmpty ? comment : 'Good trip'}"',
-        notificationId: notifId,
-        orderId: orderId,
-        senderId: reviewerId,
-        senderName: reviewerName,
-        receiverRole: 'Driver',
-        additionalData: {
-          'rating': rating,
-          'comment': comment,
-          'reviewer_role': reviewerRole,
-        },
-      ));
+      unawaited(Future.wait(asyncUpdates));
 
       return true;
     } catch (e) {

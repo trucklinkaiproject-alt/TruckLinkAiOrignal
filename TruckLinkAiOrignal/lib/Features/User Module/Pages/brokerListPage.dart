@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
@@ -15,11 +17,34 @@ class BrokerListPage extends StatefulWidget {
 class _BrokerListPageState extends State<BrokerListPage> {
   final TextEditingController _searchController = TextEditingController();
   late final Stream<QuerySnapshot> _brokersStream;
+  StreamSubscription<QuerySnapshot>? _completedOrdersSub;
+  final ValueNotifier<Map<String, int>> _completedCountsNotifier =
+      ValueNotifier<Map<String, int>>({});
 
   @override
   void initState() {
     super.initState();
     _brokersStream = FirebaseFirestore.instance.collection("Broker").snapshots();
+    _completedOrdersSub = FirebaseFirestore.instance
+        .collection("Orders")
+        .where("status", whereIn: const ["completed", "delivered"])
+        .snapshots()
+        .listen((snapshot) {
+      final Map<String, int> nextCounts = {};
+      final Set<String> seenOrderIds = {};
+      for (final doc in snapshot.docs) {
+        if (!seenOrderIds.add(doc.id)) continue;
+        final data = doc.data();
+        final String bId =
+            (data['broker_id'] ?? data['brokerId'] ?? '').toString().trim();
+        if (bId.isNotEmpty) {
+          nextCounts[bId] = (nextCounts[bId] ?? 0) + 1;
+        }
+      }
+      if (!mapEquals(_completedCountsNotifier.value, nextCounts)) {
+        _completedCountsNotifier.value = nextCounts;
+      }
+    }, onError: (_) {});
   }
 
   List<Map<String, dynamic>> _filterBrokers(List<Map<String, dynamic>> rawBrokers) {
@@ -47,6 +72,8 @@ class _BrokerListPageState extends State<BrokerListPage> {
 
   @override
   void dispose() {
+    _completedOrdersSub?.cancel();
+    _completedCountsNotifier.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -154,7 +181,9 @@ class _BrokerListPageState extends State<BrokerListPage> {
                               itemBuilder: (context, index) {
                                 final brokerData = filteredBrokers[index];
                                 return _BrokerCard(
+                                  key: ValueKey('all_broker_${brokerData['id']}'),
                                   brokerData: brokerData,
+                                  completedCountsListenable: _completedCountsNotifier,
                                   onTap: () {
                                     Navigator.push(
                                       context,
@@ -256,9 +285,15 @@ class _SearchField extends StatelessWidget {
 
 class _BrokerCard extends StatelessWidget {
   final Map<String, dynamic> brokerData;
+  final ValueListenable<Map<String, int>> completedCountsListenable;
   final VoidCallback onTap;
 
-  const _BrokerCard({required this.brokerData, required this.onTap});
+  const _BrokerCard({
+    super.key,
+    required this.brokerData,
+    required this.completedCountsListenable,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -434,13 +469,22 @@ class _BrokerCard extends StatelessWidget {
                         color: Appcolors.tertiaryGreen,
                       ),
                       const SizedBox(width: 4),
-                      Text(
-                        "$completedOrders completed orders",
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: muted,
-                        ),
+                      ValueListenableBuilder<Map<String, int>>(
+                        valueListenable: completedCountsListenable,
+                        builder: (context, liveCounts, _) {
+                          final int liveCount = liveCounts[brokerId] ?? 0;
+                          final int displayCount = liveCount > completedOrders
+                              ? liveCount
+                              : completedOrders;
+                          return Text(
+                            "$displayCount completed orders",
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: muted,
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

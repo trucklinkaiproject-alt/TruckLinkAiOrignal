@@ -760,6 +760,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
       itemCount: brokers.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) => _BrokerListCard(
+        key: ValueKey('choose_broker_${_brokerUniqueId(brokers[index])}'),
         broker: brokers[index],
         isOffline: isOfflineList,
         onTap: () => _openBrokerDetailFromMap(
@@ -1047,6 +1048,7 @@ class _BrokerListCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _BrokerListCard({
+    super.key,
     required this.broker,
     required this.isOffline,
     required this.onTap,
