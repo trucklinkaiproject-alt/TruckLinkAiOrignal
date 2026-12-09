@@ -65,11 +65,14 @@ const isDriverGenuinelyOnline = (driver: DriverProfile, nowMs: number): boolean 
   if (statusStr === 'blocked' || statusStr === 'suspended') return false;
   if (d.manual_offline === true || availStr === 'offline') return false;
   if (extractRealDriverCoords(driver) === null) return false;
-  const lastSeenMs = parseTimestampMs(
-    d.last_seen || d.lastLocationUpdate || d.last_location_update || d.updatedAt
-  );
-  if (!lastSeenMs) return false;
-  return nowMs - lastSeenMs <= PRESENCE_STALE_MS;
+  const hbCandidates = [
+    parseTimestampMs(d.last_heartbeat ?? d.lastHeartbeat),
+    parseTimestampMs(d.last_seen),
+    parseTimestampMs(d.last_location_update ?? d.lastLocationUpdate ?? d.currentLocation?.updatedAt),
+  ].filter((t): t is number => t !== null);
+  const latestHbMs = hbCandidates.length > 0 ? Math.max(...hbCandidates) : null;
+  if (!latestHbMs) return false;
+  return nowMs - latestHbMs <= PRESENCE_STALE_MS;
 };
 
 const parseTimestampMs = (ts: any): number | null => {

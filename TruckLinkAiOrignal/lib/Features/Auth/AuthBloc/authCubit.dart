@@ -501,8 +501,15 @@ Future<void> cancelSignUp({
       }
 
       try {
+        final bool isDriverSession =
+            selectedRole == 'Driver' ||
+            (_auth.currentUser?.uid != null &&
+                DriverLocationService().activeDriverId ==
+                    _auth.currentUser?.uid);
         driverCubit.stopListening();
-        await driverLocationCubit.stopTracking();
+        if (isDriverSession) {
+          await driverLocationCubit.stopTracking();
+        }
       } catch (e) {
         AppLogger.warn("Failed to stop DriverCubit: $e", "AuthCubit");
       }
@@ -538,7 +545,14 @@ Future<void> cancelSignUp({
       }
 
       try {
-        await DriverLocationService().stopTracking(writeOfflineToFirestore: true);
+        if (selectedRole == 'Driver' ||
+            (_auth.currentUser?.uid != null &&
+                DriverLocationService().activeDriverId ==
+                    _auth.currentUser?.uid)) {
+          await DriverLocationService().stopTracking(
+            writeOfflineToFirestore: true,
+          );
+        }
       } catch (e) {
         AppLogger.warn("Failed to stop DriverLocationService tracking: $e", "AuthCubit");
       }

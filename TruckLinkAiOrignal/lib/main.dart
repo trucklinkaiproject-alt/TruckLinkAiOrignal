@@ -27,6 +27,7 @@ import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/pushNotificationService.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/brokerRecommendationBloc/brokerRecommendationCubit.dart';
 import 'Core/Constants/firebase_options.dart';
+import 'Features/Driver Module/Services/web_heartbeat_bridge.dart';
 import 'router.dart';
 
 void main() async {
@@ -55,6 +56,11 @@ void main() async {
       await FirebaseAuth.instance.setPersistence(Persistence.SESSION);
     } catch (e) {
       AppLogger.warn("Failed to set web auth persistence: $e", "Main");
+    }
+    try {
+      WebHeartbeatBridge.startTabRelay();
+    } catch (e) {
+      AppLogger.warn("Failed to start web presence relay: $e", "Main");
     }
   }
 

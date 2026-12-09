@@ -4,9 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:trucklinkai_orignal/Core/Constants/firebase_options.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
 import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/Services/web_heartbeat_bridge.dart';
 
 /// Immutable snapshot of the persistent background [DriverLocationService].
 class DriverTrackingSnapshot {
@@ -201,7 +203,9 @@ class DriverLocationService {
 
   // ── Internal service state ─────────────────────────────────────────────
   StreamSubscription<Position>? _positionSubscription;
+  StreamSubscription<User?>? _webIdTokenSubscription;
   Timer? _heartbeatTimer;
+  bool _webBridgeListenerRegistered = false;
 
   String? _activeOrderId;
   String? _activeDriverId;
@@ -279,8 +283,13 @@ class DriverLocationService {
     ));
   }
 
+  static String _enabledKeyFor(String uid) => '${_prefTrackingEnabledKey}_$uid';
+  static String _brokerKeyFor(String uid) => '${_prefTrackingBrokerKey}_$uid';
+
   /// Persists the driver's desired Online tracking state so reopening or
   /// returning to the app restores background tracking seamlessly.
+  /// Keys are scoped per Driver UID so multi-tab sessions on Web never clear
+  /// another Driver tab's state when a User/Broker logs out in a sibling tab.
   Future<void> _persistTrackingState({
     required bool enabled,
     String? driverId,
@@ -288,13 +297,32 @@ class DriverLocationService {
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_prefTrackingEnabledKey, enabled);
-      if (enabled && driverId != null && driverId.isNotEmpty) {
-        await prefs.setString(_prefTrackingUidKey, driverId);
+      final String targetUid =
+          (driverId != null && driverId.trim().isNotEmpty)
+              ? driverId.trim()
+              : (prefs.getString(_prefTrackingUidKey) ?? '');
+
+      if (targetUid.isNotEmpty) {
+        await prefs.setBool(_enabledKeyFor(targetUid), enabled);
+        if (enabled) {
+          await prefs.setString(_brokerKeyFor(targetUid), brokerId ?? '');
+        } else {
+          await prefs.remove(_brokerKeyFor(targetUid));
+        }
+      }
+
+      if (enabled && targetUid.isNotEmpty) {
+        await prefs.setBool(_prefTrackingEnabledKey, true);
+        await prefs.setString(_prefTrackingUidKey, targetUid);
         await prefs.setString(_prefTrackingBrokerKey, brokerId ?? '');
-      } else {
-        await prefs.remove(_prefTrackingUidKey);
-        await prefs.remove(_prefTrackingBrokerKey);
+      } else if (!enabled) {
+        final String currentGlobalUid =
+            prefs.getString(_prefTrackingUidKey) ?? '';
+        if (targetUid.isEmpty || currentGlobalUid == targetUid) {
+          await prefs.setBool(_prefTrackingEnabledKey, false);
+          await prefs.remove(_prefTrackingUidKey);
+          await prefs.remove(_prefTrackingBrokerKey);
+        }
       }
     } catch (_) {}
   }
@@ -304,6 +332,10 @@ class DriverLocationService {
     if (uid.isEmpty) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final bool? scopedEnabled = prefs.getBool(_enabledKeyFor(uid));
+      if (scopedEnabled != null) {
+        return scopedEnabled;
+      }
       final bool enabled = prefs.getBool(_prefTrackingEnabledKey) ?? false;
       final String savedUid = prefs.getString(_prefTrackingUidKey) ?? '';
       return enabled && savedUid == uid;
@@ -467,6 +499,10 @@ class DriverLocationService {
           brokerId: cleanBrokerId,
         );
       }
+      unawaited(_startWebBackgroundKeepalive(
+        driverId: driverId,
+        brokerId: cleanBrokerId ?? _activeBrokerId,
+      ));
       _emitSnapshot(statusNotifier.value.copyWith(
         driverId: driverId,
         brokerId: cleanBrokerId ?? _activeBrokerId,
@@ -535,6 +571,10 @@ class DriverLocationService {
 
       await _ensurePositionStreamRunning(isRide: _isRideTracking);
       _ensureHeartbeatTimerRunning();
+      unawaited(_startWebBackgroundKeepalive(
+        driverId: driverId,
+        brokerId: _activeBrokerId,
+      ));
       return true;
     } catch (e, stack) {
       AppLogger.error(
@@ -560,7 +600,8 @@ class DriverLocationService {
 
     if (manualOffline || availabilityStatus == 'offline') {
       // Do not turn back online behind user's back when manually offline
-      await _persistTrackingState(enabled: false);
+      await _persistTrackingState(enabled: false, driverId: driverId);
+      await _stopWebBackgroundKeepalive(driverId: driverId);
       return;
     }
 
@@ -672,13 +713,14 @@ class DriverLocationService {
     _isCommittingHeartbeat = true;
     try {
       final now = DateTime.now();
+      final bool webHidden = kIsWeb && WebHeartbeatBridge.isDocumentHidden;
       final bool positionFresh = _lastValidPositionTime != null &&
           now.difference(_lastValidPositionTime!) < const Duration(seconds: 2);
 
       Position? activePos = _lastValidPosition;
       bool gpsTempUnavailable = false;
 
-      if (!positionFresh && !_isAcquiringPosition) {
+      if (!webHidden && !positionFresh && !_isAcquiringPosition) {
         _isAcquiringPosition = true;
         try {
           final polled = await _acquireCurrentPosition(
@@ -1075,6 +1117,10 @@ class DriverLocationService {
 
       await _ensurePositionStreamRunning(isRide: true);
       _ensureHeartbeatTimerRunning();
+      unawaited(_startWebBackgroundKeepalive(
+        driverId: driverId,
+        brokerId: _activeBrokerId,
+      ));
       return true;
     } catch (e, stack) {
       AppLogger.error(
@@ -1117,7 +1163,7 @@ class DriverLocationService {
     final String? uid = _activeDriverId ?? _currentAuthUid;
     final String? brokerId = _activeBrokerId;
 
-    await _persistTrackingState(enabled: false);
+    await _persistTrackingState(enabled: false, driverId: uid);
 
     if (_isRideTracking) {
       _isOnlinePresenceActive = false;
@@ -1125,6 +1171,7 @@ class DriverLocationService {
       return;
     }
 
+    await _stopWebBackgroundKeepalive(driverId: uid);
     await _stopSubscriptionsOnly();
 
     if (uid != null && uid.isNotEmpty) {
@@ -1140,7 +1187,8 @@ class DriverLocationService {
     final String? uid = _activeDriverId ?? _currentAuthUid;
     final String? brokerId = _activeBrokerId;
 
-    await _persistTrackingState(enabled: false);
+    await _persistTrackingState(enabled: false, driverId: uid);
+    await _stopWebBackgroundKeepalive(driverId: uid);
     await _stopSubscriptionsOnly();
 
     if (writeOfflineToFirestore && uid != null && uid.isNotEmpty) {
@@ -1396,6 +1444,152 @@ class DriverLocationService {
       }
     } catch (e) {
       debugPrint('DriverLocationService _onReachedDrop error: $e');
+    }
+  }
+
+  Future<void> _startWebBackgroundKeepalive({
+    required String driverId,
+    String? brokerId,
+  }) async {
+    if (!kIsWeb || _firestoreOverride != null || _authUidOverride != null) {
+      return;
+    }
+    if (driverId.isEmpty) return;
+
+    try {
+      if (!_webBridgeListenerRegistered) {
+        _webBridgeListenerRegistered = true;
+        WebHeartbeatBridge.registerEventListener(_handleWebPresenceEvent);
+      }
+
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null || user.uid != driverId) return;
+
+      final String? idToken = await user.getIdToken();
+      if (idToken == null || idToken.isEmpty) return;
+
+      WebHeartbeatBridge.start(
+        uid: driverId,
+        brokerId: brokerId,
+        projectId: DefaultFirebaseOptions.web.projectId,
+        apiKey: DefaultFirebaseOptions.web.apiKey,
+        idToken: idToken,
+        refreshToken: user.refreshToken,
+        intervalMs: 10000,
+      );
+
+      _webIdTokenSubscription ??=
+          FirebaseAuth.instance.idTokenChanges().listen((User? refreshedUser) {
+        if (!_isOnlinePresenceActive && !_isRideTracking) return;
+        if (refreshedUser == null || refreshedUser.uid != _activeDriverId) {
+          return;
+        }
+        unawaited(_syncWebWorkerTokens(
+          driverId: refreshedUser.uid,
+          brokerId: _activeBrokerId,
+        ));
+      });
+    } catch (e) {
+      AppLogger.warn(
+        'Web background keepalive setup notice: $e',
+        'DriverLocationService',
+      );
+    }
+  }
+
+  Future<void> _syncWebWorkerTokens({
+    required String driverId,
+    String? brokerId,
+  }) async {
+    if (!kIsWeb || _firestoreOverride != null || _authUidOverride != null) {
+      return;
+    }
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null || user.uid != driverId) return;
+      final String? idToken = await user.getIdToken();
+      if (idToken == null || idToken.isEmpty) return;
+      WebHeartbeatBridge.updateTokens(
+        uid: driverId,
+        brokerId: brokerId,
+        idToken: idToken,
+        refreshToken: user.refreshToken,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _stopWebBackgroundKeepalive({String? driverId}) async {
+    if (!kIsWeb) return;
+    await _webIdTokenSubscription?.cancel();
+    _webIdTokenSubscription = null;
+    WebHeartbeatBridge.stop(uid: driverId);
+  }
+
+  Future<void> _restartWebPositionStream() async {
+    if (!kIsWeb || (!_isOnlinePresenceActive && !_isRideTracking)) return;
+    try {
+      await _positionSubscription?.cancel();
+      _positionSubscription = null;
+      await _ensurePositionStreamRunning(isRide: _isRideTracking);
+    } catch (_) {}
+  }
+
+  void _handleWebPresenceEvent(String eventType, String? uid) {
+    if (!_isOnlinePresenceActive && !_isRideTracking) return;
+    final String? activeId = _activeDriverId;
+    if (uid != null &&
+        uid.isNotEmpty &&
+        activeId != null &&
+        uid != activeId) {
+      return;
+    }
+
+    switch (eventType) {
+      case 'hidden':
+        WebHeartbeatBridge.beatNow();
+        unawaited(_pushUpdateToFirestore(
+          position: _lastValidPosition,
+          gpsTemporarilyUnavailable: !_isValidPosition(_lastValidPosition),
+          force: true,
+        ));
+        break;
+      case 'visible':
+        if (activeId != null) {
+          unawaited(_syncWebWorkerTokens(
+            driverId: activeId,
+            brokerId: _activeBrokerId,
+          ));
+        }
+        WebHeartbeatBridge.beatNow();
+        unawaited(_onHeartbeatTick());
+        final bool gpsStale = _lastValidPositionTime == null ||
+            DateTime.now().difference(_lastValidPositionTime!) >
+                const Duration(seconds: 10);
+        if (gpsStale && !_testSkipPlatformStream) {
+          unawaited(_restartWebPositionStream());
+        }
+        break;
+      case 'workerTick':
+        if (WebHeartbeatBridge.isDocumentHidden) {
+          unawaited(_pushUpdateToFirestore(
+            position: _lastValidPosition,
+            gpsTemporarilyUnavailable: !_isValidPosition(_lastValidPosition),
+            force: true,
+          ));
+        } else {
+          unawaited(_onHeartbeatTick());
+        }
+        break;
+      case 'stoppedRemotely':
+        unawaited(() async {
+          await _persistTrackingState(enabled: false, driverId: activeId);
+          await _stopWebBackgroundKeepalive(driverId: activeId);
+          await _stopSubscriptionsOnly();
+          _resetMemoryState(gpsStatus: 'offline', message: 'Offline');
+        }());
+        break;
+      default:
+        break;
     }
   }
 }

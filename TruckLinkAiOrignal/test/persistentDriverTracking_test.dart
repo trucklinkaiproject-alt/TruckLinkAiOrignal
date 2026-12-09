@@ -322,5 +322,42 @@ void main() {
       expect(model.gpsStatus, 'temporarily_unavailable');
       expect(model.lastHeartbeat, isNotNull);
     });
+
+    test(
+      'Scoped per-UID tracking persistence isolates multi-tab sessions from sibling role logouts',
+      () async {
+        service.configureForTesting(
+          authUidProvider: () => 'drv_tab1',
+          serviceEnabledProvider: () async => true,
+          checkPermissionProvider: () async => LocationPermission.always,
+          getCurrentPositionProvider: () async => _pos(33.6844, 73.0479),
+          onWriteDriverDoc: (_, _) async {},
+          skipPlatformStream: true,
+        );
+
+        final started = await service.startOnlinePresence(
+          driverId: 'drv_tab1',
+          brokerId: 'brk_1',
+        );
+        expect(started, isTrue);
+        expect(await service.hasPersistedTrackingEnabledFor('drv_tab1'), isTrue);
+
+        // Simulate a different UID (sibling tab) disabling/clearing its own state
+        await service.restoreIfPersistedAndEligible(
+          driverId: 'other_user_tab2',
+          manualOffline: true,
+          firestoreTrackingEnabled: false,
+          availabilityStatus: 'offline',
+        );
+
+        // Tab 1 Driver must remain persisted as Online and active!
+        expect(await service.hasPersistedTrackingEnabledFor('drv_tab1'), isTrue);
+        expect(service.isOnlinePresenceActive, isTrue);
+
+        // Explicit manual offline for drv_tab1 itself DOES clear drv_tab1's flag
+        await service.stopOnlinePresence(isManual: true);
+        expect(await service.hasPersistedTrackingEnabledFor('drv_tab1'), isFalse);
+      },
+    );
   });
 }
