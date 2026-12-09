@@ -479,6 +479,86 @@ class BrokerDetailPage extends StatefulWidget {
 }
 
 class _BrokerDetailPageState extends State<BrokerDetailPage> {
+  static final Map<String, String> _reviewerNameCache = {};
+
+  static bool _isPlaceholderName(String raw, String uid) {
+    final lower = raw.trim().toLowerCase();
+    return lower.isEmpty ||
+        lower == 'null' ||
+        lower == 'verified shipper' ||
+        lower == 'verified customer' ||
+        lower == 'user' ||
+        lower == 'shipper' ||
+        (uid.isNotEmpty && raw.trim() == uid) ||
+        raw.contains('@');
+  }
+
+  Future<String> _resolveReviewerName(
+    String reviewerId,
+    String rawName,
+  ) async {
+    if (!_isPlaceholderName(rawName, reviewerId)) {
+      return rawName.trim();
+    }
+    if (reviewerId.isEmpty) {
+      return 'Former Shipper';
+    }
+    if (_reviewerNameCache.containsKey(reviewerId)) {
+      return _reviewerNameCache[reviewerId]!;
+    }
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('User')
+          .doc(reviewerId)
+          .get();
+      if (snap.exists && snap.data() != null) {
+        final u = snap.data()!;
+        for (final cand in [
+          u['name'],
+          u['full_name'],
+          u['username'],
+          u['userName'],
+        ]) {
+          final s = (cand ?? '').toString().trim();
+          if (!_isPlaceholderName(s, reviewerId)) {
+            _reviewerNameCache[reviewerId] = s;
+            return s;
+          }
+        }
+      }
+    } catch (_) {}
+    _reviewerNameCache[reviewerId] = 'Former Shipper';
+    return 'Former Shipper';
+  }
+
+  String _formatLiveResponseTime(Map<String, dynamic> data) {
+    final int? lastSec = (data['last_response_time_seconds'] as num?)?.toInt();
+    final double? respMins =
+        (data['response_time_minutes'] as num?)?.toDouble() ??
+            (data['avg_response_time_minutes'] as num?)?.toDouble() ??
+            (data['last_response_time_minutes'] as num?)?.toDouble();
+
+    if (lastSec != null && lastSec > 0) {
+      if (lastSec < 60) return '< 1 min';
+      final int mins = (lastSec / 60).round();
+      if (mins < 60) return '$mins min';
+      final int hrs = mins ~/ 60;
+      final int rem = mins % 60;
+      return rem > 0 ? '${hrs}h ${rem}m' : '${hrs}h';
+    }
+
+    if (respMins != null && respMins > 0) {
+      if (respMins < 1.0) return '< 1 min';
+      final int mins = respMins.round();
+      if (mins < 60) return '$mins min';
+      final int hrs = mins ~/ 60;
+      final int rem = mins % 60;
+      return rem > 0 ? '${hrs}h ${rem}m' : '${hrs}h';
+    }
+
+    return 'No response data yet';
+  }
+
   @override
   Widget build(BuildContext context) {
     final String brokerId = (widget.brokerData["uid"] ??
@@ -545,11 +625,23 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
             final String acceptanceDisplay =
                 "${computedAccRate.toStringAsFixed(1)}% ($acceptedReqCount/$totalReqCount)";
 
-            final String estimatedTimeDisplay = (liveBrokerData["estimatedTime"] != null &&
-                    liveBrokerData["estimatedTime"].toString().isNotEmpty &&
-                    !liveBrokerData["estimatedTime"].toString().contains("2 hours"))
-                ? liveBrokerData["estimatedTime"].toString()
-                : "Depends on pickup distance";
+            final String responseTimeDisplay =
+                _formatLiveResponseTime(liveBrokerData);
+
+            final bool isOfflineBrokerContext =
+                widget.brokerData['isOfflineContext'] == true ||
+                    liveBrokerData['is_online'] == false ||
+                    (liveBrokerData['availability_status'] ?? '')
+                            .toString()
+                            .toLowerCase()
+                            .trim() ==
+                        'offline' ||
+                    (liveBrokerData['status'] ?? '')
+                            .toString()
+                            .toLowerCase()
+                            .trim() ==
+                        'offline' ||
+                    liveBrokerData['hasMatchingOnRideDriver'] == true;
 
             return LayoutBuilder(
               builder: (context, constraints) {
@@ -639,9 +731,9 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                 value: acceptanceDisplay,
                               ),
                               _DetailRow(
-                                icon: Icons.schedule_outlined,
-                                label: "Estimated Time",
-                                value: estimatedTimeDisplay,
+                                icon: Icons.timer_outlined,
+                                label: "Response Time",
+                                value: responseTimeDisplay,
                                 isLast: true,
                               ),
                             ],
@@ -727,6 +819,48 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                         ),
 
                         SizedBox(height: isMobile ? 26 : 32),
+
+                        if (isOfflineBrokerContext) ...[
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: Colors.amber.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 18,
+                                  color: Colors.amber[800],
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    "You can send a request to this broker. They will be able to review your request when they come online.",
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w500,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
 
                         BlocConsumer<CreateReqCubit, CreateReqState>(
                           listener: (context, state) {
@@ -857,20 +991,45 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                               itemBuilder: (context, index) {
                                 final rData =
                                     docs[index].data() as Map<String, dynamic>;
-                                final rName =
-                                    (rData["reviewer_name"] ?? "Verified Customer")
-                                        .toString();
+                                final String reviewerId =
+                                    (rData["reviewer_id"] ??
+                                            rData["reviewerId"] ??
+                                            "")
+                                        .toString()
+                                        .trim();
+                                final String rawName =
+                                    (rData["reviewer_name"] ?? "").toString();
                                 final rRating =
                                     (rData["rating"] as num?)?.toDouble() ?? 5.0;
                                 final rComment =
                                     (rData["comment"] ?? "").toString();
 
-                                return _ReviewCard(
-                                  name: rName,
-                                  rating: "${rRating.toStringAsFixed(1)}/5.0",
-                                  review: rComment.isNotEmpty
-                                      ? rComment
-                                      : "Great and reliable service.",
+                                if (!_isPlaceholderName(rawName, reviewerId)) {
+                                  return _ReviewCard(
+                                    name: rawName.trim(),
+                                    rating: "${rRating.toStringAsFixed(1)}/5.0",
+                                    review: rComment.isNotEmpty
+                                        ? rComment
+                                        : "Great and reliable service.",
+                                  );
+                                }
+
+                                return FutureBuilder<String>(
+                                  future: _resolveReviewerName(
+                                    reviewerId,
+                                    rawName,
+                                  ),
+                                  initialData: _reviewerNameCache[reviewerId],
+                                  builder: (context, nameSnap) {
+                                    final resolvedName = nameSnap.data ?? 'Shipper';
+                                    return _ReviewCard(
+                                      name: resolvedName,
+                                      rating: "${rRating.toStringAsFixed(1)}/5.0",
+                                      review: rComment.isNotEmpty
+                                          ? rComment
+                                          : "Great and reliable service.",
+                                    );
+                                  },
                                 );
                               },
                             );

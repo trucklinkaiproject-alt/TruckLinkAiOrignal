@@ -301,4 +301,97 @@ class BrokerStatsService {
       debugPrint('[BrokerStatsService] recordCancelledRequest error: $e');
     }
   }
+
+  DateTime? _parseTimestamp(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    if (raw is int) return DateTime.fromMillisecondsSinceEpoch(raw);
+    if (raw is String && raw.trim().isNotEmpty) {
+      return DateTime.tryParse(raw.trim());
+    }
+    return null;
+  }
+
+  /// Records actual elapsed response duration (in seconds) between request creation
+  /// and Broker accept/reject action, updating live response-time aggregates atomically.
+  Future<void> recordResponseDuration({
+    required String brokerId,
+    required String orderId,
+    dynamic requestCreatedAt,
+  }) async {
+    if (brokerId.isEmpty || orderId.isEmpty) return;
+
+    try {
+      final orderRef = _firestore.collection('Orders').doc(orderId);
+      final incomingRef = _firestore
+          .collection('Broker')
+          .doc(brokerId)
+          .collection('IncomingRequests')
+          .doc(orderId);
+      final brokerRef = _firestore.collection('Broker').doc(brokerId);
+
+      await _firestore.runTransaction((txn) async {
+        final orderSnap = await txn.get(orderRef);
+        final orderData = orderSnap.data() ?? {};
+
+        if (orderData['response_time_recorded'] == true) {
+          return;
+        }
+
+        DateTime? createdAt = _parseTimestamp(
+          requestCreatedAt ??
+              orderData['created_at'] ??
+              orderData['createdAt'],
+        );
+
+        if (createdAt == null) {
+          final incomingSnap = await txn.get(incomingRef);
+          final incomingData = incomingSnap.data() ?? {};
+          createdAt = _parseTimestamp(
+            incomingData['created_at'] ?? incomingData['createdAt'],
+          );
+        }
+
+        if (createdAt == null) return;
+
+        final int elapsedSeconds =
+            DateTime.now().difference(createdAt).inSeconds.clamp(1, 7 * 86400);
+
+        final brokerSnap = await txn.get(brokerRef);
+        final brokerData = brokerSnap.data() ?? {};
+
+        final int prevCount =
+            (brokerData['response_time_count'] as num?)?.toInt() ?? 0;
+        final int prevTotalSec =
+            (brokerData['response_time_total_seconds'] as num?)?.toInt() ?? 0;
+
+        final int newCount = prevCount + 1;
+        final int newTotalSec = prevTotalSec + elapsedSeconds;
+        final double avgMinutes =
+            double.parse(((newTotalSec / newCount) / 60.0).toStringAsFixed(1));
+        final double latestMinutes =
+            double.parse((elapsedSeconds / 60.0).toStringAsFixed(1));
+
+        txn.set(brokerRef, {
+          'response_time_count': newCount,
+          'response_time_total_seconds': newTotalSec,
+          'last_response_time_seconds': elapsedSeconds,
+          'last_response_time_minutes': latestMinutes,
+          'avg_response_time_minutes': avgMinutes,
+          'response_time_minutes': avgMinutes,
+          'response_time_updated_at': FieldValue.serverTimestamp(),
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+
+        txn.set(orderRef, {
+          'response_time_recorded': true,
+          'response_duration_seconds': elapsedSeconds,
+          'responded_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      });
+    } catch (e) {
+      debugPrint('[BrokerStatsService] recordResponseDuration error: $e');
+    }
+  }
 }

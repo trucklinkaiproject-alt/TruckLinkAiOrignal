@@ -84,6 +84,19 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
     return onRide > diff ? onRide : diff;
   }
 
+  /// Resolves a broker's actual completed orders count from Firestore counters.
+  static int resolveCompletedOrdersCount(Map<String, dynamic> broker) {
+    final dynamic raw = broker['completedOrdersCount'] ??
+        broker['completed_requests'] ??
+        broker['total_orders_completed'] ??
+        broker['completedRequests'] ??
+        broker['completed_orders'];
+    if (raw is num) {
+      return raw.toInt().clamp(0, 999999);
+    }
+    return 0;
+  }
+
   /// Helper to check if a broker account is active (not blocked/suspended/unverified) and online
   static bool isBrokerOnline(Map<String, dynamic> brokerData) {
     final accountStatus =
@@ -687,6 +700,7 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
       int onRideDriverCount = 0;
       int matchingCount = 0;
       int onlineMatchingCount = 0;
+      int matchingOnRideCount = 0;
       final Set<String> vehicleTypes = {};
 
       for (final d in driversByBroker[brokerId] ?? const <Map<String, dynamic>>[]) {
@@ -743,6 +757,9 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
 
         if (isDriverVehicleMatch(d, requiredVehicleType)) {
           matchingCount++;
+          if (isOnRide) {
+            matchingOnRideCount++;
+          }
           if (isStrictlyOnline) {
             onlineMatchingCount++;
           }
@@ -787,6 +804,10 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         broker,
         onRideDriverCount: onRideDriverCount,
       );
+      final int completedOrders = resolveCompletedOrdersCount(broker);
+      final bool hasMatchingOnRideDriver = matchingOnRideCount > 0;
+      final String offlineStatusLabel =
+          hasMatchingOnRideDriver ? 'On Ride' : 'Offline';
       final String brokerLocation = resolveBrokerLocation(broker);
       final bool brokerVerified = isBrokerVerified(broker);
 
@@ -799,6 +820,10 @@ class GetBrokerCubit extends Cubit<GetBrokerState> {
         'availableDriverCount': availableDriverCount,
         'onRideDriverCount': onRideDriverCount,
         'activeOrdersCount': liveActiveOrders,
+        'completedOrdersCount': completedOrders,
+        'matchingOnRideDriverCount': matchingOnRideCount,
+        'hasMatchingOnRideDriver': hasMatchingOnRideDriver,
+        'offlineStatusLabel': offlineStatusLabel,
         'brokerLocation': brokerLocation,
         'isVerified': brokerVerified,
         'driverVehicleTypes': vehicleTypes.toList(),

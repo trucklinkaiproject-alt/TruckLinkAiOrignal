@@ -59,10 +59,24 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
   static String normalizeParticipantRole(String? rawRole) =>
       BrokerChatInboxPage.normalizeParticipantRole(rawRole);
 
+  static String _pickCleanName(List<dynamic> candidates, String uid, String fallback) {
+    for (final raw in candidates) {
+      final s = (raw ?? '').toString().trim();
+      if (s.isEmpty ||
+          s.toLowerCase() == 'null' ||
+          s == uid ||
+          s.contains('@')) {
+        continue;
+      }
+      return s;
+    }
+    return fallback;
+  }
+
   Future<Map<String, dynamic>> _getParticipantProfile(
       String participantId, String? explicitRole) async {
     if (participantId.isEmpty) {
-      return {'name': 'Unknown User', 'role': 'Customer', 'avatar': null, 'phone': ''};
+      return {'exists': false, 'name': '', 'role': 'Customer', 'avatar': null, 'phone': ''};
     }
 
     if (_participantCache.containsKey(participantId)) {
@@ -71,7 +85,8 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
 
     final normalizedExplicit = normalizeParticipantRole(explicitRole);
     Map<String, dynamic> result = {
-      'name': 'Participant',
+      'exists': false,
+      'name': '',
       'role': normalizedExplicit.isNotEmpty ? normalizedExplicit : 'Customer',
       'avatar': null,
       'phone': '',
@@ -83,15 +98,15 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
           await _firestore.collection('Driver').doc(participantId).get();
       if (driverDoc.exists && driverDoc.data() != null) {
         final d = driverDoc.data()!;
-        final name = (d['name'] ??
-                d['driver_name'] ??
-                d['driverName'] ??
-                d['full_name'] ??
-                'Driver')
-            .toString();
-        final avatar = d['profile_image'] ?? d['profileImage'] ?? d['avatar'];
+        final name = _pickCleanName([
+          d['name'],
+          d['driver_name'],
+          d['driverName'],
+          d['full_name'],
+        ], participantId, 'Driver');
+        final avatar = d['profile_image_url'] ?? d['profile_image'] ?? d['profileImage'] ?? d['avatar'];
         final phone = (d['phone'] ?? d['phoneNumber'] ?? d['phone_number'] ?? '').toString();
-        result = {'name': name, 'role': 'Driver', 'avatar': avatar, 'phone': phone};
+        result = {'exists': true, 'name': name, 'role': 'Driver', 'avatar': avatar, 'phone': phone};
         _participantCache[participantId] = result;
         return result;
       }
@@ -101,9 +116,15 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
           await _firestore.collection('Broker').doc(participantId).get();
       if (brokerDoc.exists && brokerDoc.data() != null) {
         final b = brokerDoc.data()!;
-        final name = (b['name'] ?? b['broker_name'] ?? b['brokerName'] ?? 'Broker').toString();
-        final avatar = b['profile_image'] ?? b['profileImage'] ?? b['avatar'];
-        result = {'name': name, 'role': 'Broker', 'avatar': avatar, 'phone': ''};
+        final name = _pickCleanName([
+          b['companyName'],
+          b['company_name'],
+          b['name'],
+          b['broker_name'],
+          b['brokerName'],
+        ], participantId, 'Broker');
+        final avatar = b['profile_image_url'] ?? b['profile_image'] ?? b['profileImage'] ?? b['avatar'];
+        result = {'exists': true, 'name': name, 'role': 'Broker', 'avatar': avatar, 'phone': ''};
         _participantCache[participantId] = result;
         return result;
       }
@@ -112,17 +133,17 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
       final userDoc = await _firestore.collection('User').doc(participantId).get();
       if (userDoc.exists && userDoc.data() != null) {
         final u = userDoc.data()!;
-        final name = (u['name'] ??
-                u['full_name'] ??
-                u['username'] ??
-                u['userName'] ??
-                'Customer')
-            .toString();
-        final avatar = u['profile_image'] ?? u['profileImage'] ?? u['avatar'];
+        final name = _pickCleanName([
+          u['name'],
+          u['full_name'],
+          u['username'],
+          u['userName'],
+        ], participantId, 'Customer');
+        final avatar = u['profile_image_url'] ?? u['profile_image'] ?? u['profileImage'] ?? u['avatar'];
         final phone = (u['phone'] ?? u['phoneNumber'] ?? u['phone_number'] ?? '').toString();
         final storedRole = normalizeParticipantRole(u['role']?.toString());
         final resolvedRole = storedRole.isNotEmpty ? storedRole : 'Customer';
-        result = {'name': name, 'role': resolvedRole, 'avatar': avatar, 'phone': phone};
+        result = {'exists': true, 'name': name, 'role': resolvedRole, 'avatar': avatar, 'phone': phone};
         _participantCache[participantId] = result;
         return result;
       }
@@ -487,35 +508,28 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                               conv.otherParticipantId,
                               initialRole,
                             ),
-                            initialData: cachedProfile ??
-                                (conv.denormalizedName != null &&
-                                        conv.denormalizedName!.isNotEmpty &&
-                                        initialRole != null &&
-                                        initialRole.isNotEmpty
-                                    ? {
-                                        'name': conv.denormalizedName!,
-                                        'role': initialRole,
-                                        'avatar': null,
-                                      }
-                                    : null),
+                            initialData: cachedProfile,
                             builder: (context, profileSnap) {
-                              final profile = profileSnap.data ?? {
-                                'name': conv.denormalizedName?.isNotEmpty == true
-                                    ? conv.denormalizedName!
-                                    : 'Participant',
-                                'role': initialRole ?? 'Customer',
-                                'avatar': null,
-                              };
+                              if (!profileSnap.hasData) {
+                                return const SizedBox.shrink();
+                              }
+                              final profile = profileSnap.data!;
+                              if (profile['exists'] != true) {
+                                return const SizedBox.shrink();
+                              }
 
                               final String participantName =
-                                  (profile['name'] ?? conv.denormalizedName ?? 'User').toString();
+                                  (profile['name'] ?? '').toString().trim();
+                              if (participantName.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
                               final String rawResolvedRole =
                                   (profile['role'] ?? initialRole ?? 'Customer').toString();
                               final String participantRole =
                                   normalizeParticipantRole(rawResolvedRole).isNotEmpty
                                       ? normalizeParticipantRole(rawResolvedRole)
                                       : 'Customer';
-                              final String? avatarUrl = profile['avatar'];
+                              final String? avatarUrl = profile['avatar']?.toString();
 
                               // Filter by search query
                               if (_searchQuery.isNotEmpty) {

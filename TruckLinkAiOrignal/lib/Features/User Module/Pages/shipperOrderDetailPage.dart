@@ -1527,7 +1527,27 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               setModalState(() => isSubmitting = true);
                               final currentUser = FirebaseAuth.instance.currentUser;
                               final userId = currentUser?.uid ?? '';
-                              final userName = currentUser?.displayName ?? 'Verified Shipper';
+                              String userName = (currentUser?.displayName ?? '').trim();
+                              if (userId.isNotEmpty &&
+                                  (userName.isEmpty ||
+                                      userName.toLowerCase() == 'verified shipper' ||
+                                      userName.contains('@'))) {
+                                try {
+                                  final userDoc = await FirebaseFirestore.instance
+                                      .collection('User')
+                                      .doc(userId)
+                                      .get();
+                                  final u = userDoc.data() ?? {};
+                                  for (final c in [u['name'], u['full_name'], u['username'], u['userName']]) {
+                                    final s = (c ?? '').toString().trim();
+                                    if (s.isNotEmpty && s.toLowerCase() != 'null' && !s.contains('@') && s != userId) {
+                                      userName = s;
+                                      break;
+                                    }
+                                  }
+                                } catch (_) {}
+                              }
+                              if (userName.isEmpty) userName = 'Shipper';
 
                               if (userId.isEmpty) {
                                 if (ctx.mounted) setModalState(() => isSubmitting = false);
@@ -1542,22 +1562,23 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                 return;
                               }
 
-                              bool brokerOk = true;
-                              bool driverOk = true;
-
+                              final List<Future<bool>> submissions = [];
+                              bool submittingBroker = false;
+                              bool submittingDriver = false;
                               if (!userReviewedBroker && brokerId.isNotEmpty) {
-                                brokerOk = await ReviewService().submitBrokerReview(
+                                submittingBroker = true;
+                                submissions.add(ReviewService().submitBrokerReview(
                                   orderId: orderId,
                                   brokerId: brokerId,
                                   userId: userId,
                                   userName: userName,
                                   rating: brokerRating,
                                   comment: brokerCommentCtrl.text,
-                                );
+                                ));
                               }
-
                               if (!userReviewedDriver && driverId.isNotEmpty) {
-                                driverOk = await ReviewService().submitDriverReview(
+                                submittingDriver = true;
+                                submissions.add(ReviewService().submitDriverReview(
                                   orderId: orderId,
                                   driverId: driverId,
                                   reviewerId: userId,
@@ -1566,8 +1587,13 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                   rating: driverRating,
                                   comment: driverCommentCtrl.text,
                                   brokerId: brokerId,
-                                );
+                                ));
                               }
+
+                              final results = await Future.wait(submissions);
+                              int resIdx = 0;
+                              final bool brokerOk = !submittingBroker || results[resIdx++];
+                              final bool driverOk = !submittingDriver || results[resIdx];
 
                               if (!mounted) return;
 

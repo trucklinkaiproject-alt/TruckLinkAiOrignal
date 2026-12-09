@@ -182,10 +182,15 @@ class BrokerCubit extends Cubit<BrokerState> {
         AppLogger.error("Failed to send accept notification to broker", e, stack, "BrokerCubit");
       }
 
-      // ── AI STATS: increment accepted_requests atomically & idempotently ──
+      // ── AI STATS: increment accepted_requests & record live response duration ─
       await BrokerStatsService().recordAcceptedRequest(
         brokerId: brokerId,
         orderId: orderId,
+      );
+      await BrokerStatsService().recordResponseDuration(
+        brokerId: brokerId,
+        orderId: orderId,
+        requestCreatedAt: requestData['created_at'] ?? requestData['createdAt'],
       );
       // ────────────────────────────────────────────────────────────────────
     } catch (e) {
@@ -234,11 +239,16 @@ class BrokerCubit extends Cubit<BrokerState> {
 
       await batch.commit();
 
-      // ── AI STATS: increment cancelled_requests atomically & idempotently ─
+      // ── AI STATS: increment cancelled_requests & record live response duration ─
       await BrokerStatsService().recordCancelledRequest(
         brokerId: brokerId,
         orderId: orderId,
         reason: 'broker_rejected',
+      );
+      await BrokerStatsService().recordResponseDuration(
+        brokerId: brokerId,
+        orderId: orderId,
+        requestCreatedAt: requestData['created_at'] ?? requestData['createdAt'],
       );
       // ────────────────────────────────────────────────────────────────────
     } catch (e) {
@@ -340,4 +350,4 @@ class BrokerCubit extends Cubit<BrokerState> {
     _incomingReqSubscription?.cancel();
     return super.close();
   }
-}
+}

@@ -217,7 +217,10 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     );
   }
 
-  void _openBrokerDetailFromMap(Map<String, dynamic> broker) {
+  void _openBrokerDetailFromMap(
+    Map<String, dynamic> broker, {
+    bool isOffline = false,
+  }) {
     final String brokerId = _brokerUniqueId(broker);
     final currentReq = context.read<CreateReqCubit>().currentRequest;
     if (currentReq != null && brokerId.isNotEmpty) {
@@ -236,10 +239,13 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
             : null,
       );
     }
+    final Map<String, dynamic> detailPayload = isOffline
+        ? {...broker, 'isOfflineContext': true}
+        : broker;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => BrokerDetailPage(brokerData: broker),
+        builder: (_) => BrokerDetailPage(brokerData: detailPayload),
       ),
     );
   }
@@ -345,6 +351,17 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                           onlineList, topRec.brokerId)
                                       : null;
 
+                              final Set<String> aiRecommendedIds = {
+                                if (topRec != null &&
+                                    topRec.brokerId.trim().isNotEmpty)
+                                  topRec.brokerId.trim(),
+                              };
+                              final List<Map<String, dynamic>>
+                                  remainingOnlineList = onlineList
+                                      .where((b) => !aiRecommendedIds
+                                          .contains(_brokerUniqueId(b)))
+                                      .toList();
+
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -364,7 +381,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                   _buildSegmentedTabs(
                                     context,
                                     isDark: isDark,
-                                    onlineCount: onlineList.length,
+                                    onlineCount: remainingOnlineList.length,
                                     offlineCount: offlineList.length,
                                   ),
                                   const SizedBox(height: 16),
@@ -379,8 +396,9 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                   else
                                     _buildBrokersList(
                                       context,
-                                      brokers: onlineList,
+                                      brokers: remainingOnlineList,
                                       isOfflineList: false,
+                                      hasAiRecommendation: topRec != null,
                                     ),
 
                                   const SizedBox(height: 16),
@@ -391,7 +409,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                     isDark: isDark,
                                     validTopRec: topRec,
                                     liveTopBroker: liveTopBroker,
-                                    onlineCount: onlineList.length,
+                                    onlineCount: remainingOnlineList.length,
                                     offlineCount: offlineList.length,
                                   ),
                                   const SizedBox(height: 20),
@@ -570,7 +588,10 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     if (aiState is BrokerRecommendationLoadingState) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: _buildAiSkeletonCard(context),
+        child: _buildAiAnalyzingCard(
+          context,
+          statusMessage: aiState.message,
+        ),
       );
     }
 
@@ -704,6 +725,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     BuildContext context, {
     required List<Map<String, dynamic>> brokers,
     required bool isOfflineList,
+    bool hasAiRecommendation = false,
   }) {
     final theme = Theme.of(context);
     final String vehLabel =
@@ -721,7 +743,9 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
         child: Text(
           isOfflineList
               ? 'No offline brokers currently have $vehLabel vehicles in their network.'
-              : 'No online brokers are currently available for $vehLabel.',
+              : (hasAiRecommendation
+                  ? 'The best available broker for $vehLabel is featured above in AI Recommended.'
+                  : 'No online brokers are currently available for $vehLabel.'),
           style: TextStyle(
             fontSize: 13,
             color: theme.colorScheme.onSurfaceVariant,
@@ -738,7 +762,10 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
       itemBuilder: (context, index) => _BrokerListCard(
         broker: brokers[index],
         isOffline: isOfflineList,
-        onTap: () => _openBrokerDetailFromMap(brokers[index]),
+        onTap: () => _openBrokerDetailFromMap(
+          brokers[index],
+          isOffline: isOfflineList,
+        ),
       ),
     );
   }
@@ -821,37 +848,83 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     );
   }
 
-  Widget _buildAiSkeletonCard(BuildContext context) {
+  Widget _buildAiAnalyzingCard(
+    BuildContext context, {
+    String? statusMessage,
+  }) {
     final theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color brandBlue = isDark ? Appcolors.primaryBlue : _cobaltBlue;
+    final String effectiveStatus =
+        (statusMessage != null && statusMessage.trim().isNotEmpty)
+            ? statusMessage.trim()
+            : 'Matching vehicle availability & evaluating broker performance...';
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: brandBlue.withValues(alpha: isDark ? 0.45 : 0.25),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: brandBlue.withValues(alpha: isDark ? 0.14 : 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShimmerBox(
-            width: 140,
-            height: 22,
-            borderRadius: BorderRadius.all(Radius.circular(20)),
-          ),
-          SizedBox(height: 14),
           Row(
             children: [
-              ShimmerBox(width: 46, height: 46, shape: BoxShape.circle),
-              SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ShimmerBox(width: 150, height: 16),
-                  SizedBox(height: 6),
-                  ShimmerBox(width: 110, height: 12),
-                ],
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: brandBlue.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 18,
+                  color: brandBlue,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'AI is analyzing your shipment requirements and finding the most suitable brokers for your request.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              minHeight: 5,
+              backgroundColor: brandBlue.withValues(alpha: 0.14),
+              valueColor: AlwaysStoppedAnimation<Color>(brandBlue),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            effectiveStatus,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -862,7 +935,10 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildAiSkeletonCard(context),
+        _buildAiAnalyzingCard(
+          context,
+          statusMessage: 'Analyzing shipment requirements...',
+        ),
         const SizedBox(height: 16),
         const ShimmerBox(
           width: double.infinity,
@@ -997,11 +1073,15 @@ class _BrokerListCard extends StatelessWidget {
         (broker['brokerLocation'] as String?)?.trim().isNotEmpty == true
             ? (broker['brokerLocation'] as String).trim()
             : GetBrokerCubit.resolveBrokerLocation(broker);
-    final int activeOrders =
-        GetBrokerCubit.resolveActiveOrdersCount(broker);
+    final int completedOrders =
+        GetBrokerCubit.resolveCompletedOrdersCount(broker);
     final bool verified = GetBrokerCubit.isBrokerVerified(broker);
     final double? distKm =
         (broker['nearestDriverDistanceKm'] as num?)?.toDouble();
+    final String? offlineStatusLabel = isOffline
+        ? (broker['offlineStatusLabel']?.toString() ??
+            (broker['hasMatchingOnRideDriver'] == true ? 'On Ride' : 'Offline'))
+        : null;
 
     return Material(
       color: isOffline
@@ -1034,10 +1114,11 @@ class _BrokerListCard extends StatelessWidget {
             rating: rating,
             totalReviews: reviews,
             location: location,
-            activeOrdersCount: activeOrders,
+            completedOrdersCount: completedOrders,
             isVerified: verified,
             distanceKm: distKm,
             isOffline: isOffline,
+            offlineStatusLabel: offlineStatusLabel,
           ),
         ),
       ),

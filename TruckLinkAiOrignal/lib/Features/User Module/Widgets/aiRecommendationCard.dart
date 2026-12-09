@@ -72,9 +72,9 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
         ? (GetBrokerCubit.isBrokerVerified(live) || rec.isVerified)
         : rec.isVerified;
 
-    final int displayActiveOrders = live != null
-        ? GetBrokerCubit.resolveActiveOrdersCount(live)
-        : rec.activeOrdersCount;
+    final int displayCompletedOrders = live != null
+        ? GetBrokerCubit.resolveCompletedOrdersCount(live)
+        : rec.completedRequests;
 
     final double displayDistanceKm = live != null &&
             live['nearestDriverDistanceKm'] is num
@@ -121,7 +121,7 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
                       rating: displayRating,
                       totalReviews: displayReviews,
                       location: displayLocation,
-                      activeOrdersCount: displayActiveOrders,
+                      completedOrdersCount: displayCompletedOrders,
                       isVerified: displayVerified,
                       distanceKm: displayDistanceKm,
                       isOffline: false,

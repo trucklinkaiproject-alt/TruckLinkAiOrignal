@@ -425,7 +425,7 @@ void main() {
               'city': 'Lahore',
               'onlineMatchingDriverCount': 2,
               'nearestDriverDistanceKm': 6.8,
-              'activeOrdersCount': 1,
+              'completed_requests': 1,
               'isVerified': true,
               'rating': 4.8,
               'total_reviews': 12,
@@ -438,7 +438,7 @@ void main() {
               'city': 'Balakot',
               'onlineMatchingDriverCount': 1,
               'nearestDriverDistanceKm': 12.4,
-              'activeOrdersCount': 0,
+              'completed_requests': 0,
               'isVerified': true,
               'rating': 0.0,
               'total_reviews': 5,
@@ -451,37 +451,39 @@ void main() {
               'city': 'Quetta',
               'rating': 4.5,
               'total_reviews': 3,
-              'activeOrdersCount': 0,
+              'completed_requests': 0,
               'isVerified': true,
               'matchingDriverCount': 2,
+              'offlineStatusLabel': 'On Ride',
+              'hasMatchingOnRideDriver': true,
             },
           ],
         );
 
         await tester.pumpAndSettle();
 
-        // Header + Top-1 AI Recommendation + Online Brokers (2) / Offline Brokers (1) tabs
+        // Header + Top-1 AI Recommendation + Online Brokers (1, AI-recommended deduplicated!) / Offline Brokers (1) tabs
         expect(find.text('Choose Broker'), findsOneWidget);
         expect(find.text('Find the best broker for your logistics needs'),
             findsOneWidget);
         expect(find.byType(AiRecommendationCard), findsOneWidget);
         expect(find.text('AI Recommendation'), findsOneWidget);
-        expect(find.text('Online Brokers (2)'), findsOneWidget);
+        expect(find.text('Online Brokers (1)'), findsOneWidget);
         expect(find.text('Offline Brokers (1)'), findsOneWidget);
 
-        // Sajjad Dotani in AI card + Online Brokers list; Hashim Swati in Online list
-        expect(find.text('Sajjad Dotani'), findsNWidgets(2));
+        // Sajjad Dotani ONLY in AI card (never duplicated in Online Brokers); Hashim Swati in Online list
+        expect(find.text('Sajjad Dotani'), findsOneWidget);
         expect(find.text('Hashim Swati'), findsOneWidget);
         expect(find.text('Balakot'), findsOneWidget);
-        expect(find.text('1 Active Order'), findsNWidgets(2));
-        expect(find.text('0 Active Orders'), findsOneWidget);
+        expect(find.text('1 Completed Order'), findsOneWidget);
+        expect(find.text('0 Completed Orders'), findsOneWidget);
         expect(find.text('Quetta Offline Fleet'), findsNothing);
         expect(
           find.textContaining('straight-line Haversine distance'),
           findsOneWidget,
         );
 
-        // Live Firestore stream update propagates active orders + location immediately without stale cache
+        // Live Firestore stream update propagates completed orders + location immediately without stale cache
         stubBrokers.pushLoaded(
           online: [
             {
@@ -490,7 +492,7 @@ void main() {
               'city': 'Lahore',
               'onlineMatchingDriverCount': 2,
               'nearestDriverDistanceKm': 5.2,
-              'activeOrdersCount': 3,
+              'completed_requests': 3,
               'isVerified': true,
               'rating': 4.8,
               'total_reviews': 12,
@@ -503,7 +505,7 @@ void main() {
               'city': 'Balakot',
               'onlineMatchingDriverCount': 1,
               'nearestDriverDistanceKm': 12.4,
-              'activeOrdersCount': 0,
+              'completed_requests': 0,
               'isVerified': true,
               'rating': 0.0,
               'total_reviews': 5,
@@ -516,23 +518,26 @@ void main() {
               'city': 'Quetta',
               'rating': 4.5,
               'total_reviews': 3,
-              'activeOrdersCount': 0,
+              'completed_requests': 0,
               'isVerified': true,
               'matchingDriverCount': 2,
+              'offlineStatusLabel': 'On Ride',
+              'hasMatchingOnRideDriver': true,
             },
           ],
         );
         await tester.pumpAndSettle();
-        expect(find.text('3 Active Orders'), findsNWidgets(2));
-        expect(find.text('5.2 km'), findsNWidgets(2));
+        expect(find.text('3 Completed Orders'), findsOneWidget);
+        expect(find.text('5.2 km'), findsOneWidget);
 
-        // Tapping Offline Brokers tab hides AI card & online brokers and shows offline list
+        // Tapping Offline Brokers tab hides AI card & online brokers and shows offline list (including On Ride badge)
         await tester.tap(find.byKey(const Key('offline_brokers_toggle_btn')));
         await tester.pumpAndSettle();
         expect(find.byType(AiRecommendationCard), findsNothing);
         expect(find.text('Hashim Swati'), findsNothing);
         expect(find.text('Quetta Offline Fleet'), findsOneWidget);
         expect(find.text('Quetta'), findsOneWidget);
+        expect(find.text('On Ride'), findsOneWidget);
 
         // Switch back to Online Brokers tab
         await tester.tap(find.byKey(const Key('online_brokers_toggle_btn')));

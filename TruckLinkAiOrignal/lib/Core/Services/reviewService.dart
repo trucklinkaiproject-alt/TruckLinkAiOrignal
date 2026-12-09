@@ -1,4 +1,5 @@
 // lib/Core/Services/reviewService.dart
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -29,22 +30,29 @@ class ReviewService {
       final bId = (brokerId ?? '').trim();
       final dId = (driverId ?? '').trim();
 
+      final List<Future<void>> checks = [];
       if (bId.isNotEmpty) {
         final bRevId = "review_order_${orderId}_user_${userId}_broker_$bId";
-        final snaps = await Future.wait([
+        checks.add(Future.wait([
           _firestore.collection("Reviews").doc(bRevId).get(),
           _firestore.collection("Broker").doc(bId).collection("Reviews").doc(bRevId).get(),
-        ]);
-        brokerReviewed = snaps[0].exists || snaps[1].exists;
+        ]).then((snaps) {
+          brokerReviewed = snaps[0].exists || snaps[1].exists;
+        }));
       }
 
       if (dId.isNotEmpty) {
         final dRevId = "review_order_${orderId}_user_${userId}_driver_$dId";
-        final snaps = await Future.wait([
+        checks.add(Future.wait([
           _firestore.collection("Reviews").doc(dRevId).get(),
           _firestore.collection("Driver").doc(dId).collection("Reviews").doc(dRevId).get(),
-        ]);
-        driverReviewed = snaps[0].exists || snaps[1].exists;
+        ]).then((snaps) {
+          driverReviewed = snaps[0].exists || snaps[1].exists;
+        }));
+      }
+
+      if (checks.isNotEmpty) {
+        await Future.wait(checks);
       }
     } catch (e) {
       debugPrint("ReviewService getUserOrderReviewStatus error: $e");
@@ -56,7 +64,7 @@ class ReviewService {
     };
   }
 
-  Future<bool> _verifyOrderReviewEligibility({
+  Future<Map<String, dynamic>?> _fetchEligibleOrderData({
     required String orderId,
     required String reviewerId,
     required String reviewerRole,
@@ -64,20 +72,20 @@ class ReviewService {
     final authUid = FirebaseAuth.instance.currentUser?.uid;
     if (authUid == null || authUid != reviewerId) {
       debugPrint("ReviewService: Reviewer UID mismatch or unauthenticated.");
-      return false;
+      return null;
     }
 
     final orderSnap = await _firestore.collection("Orders").doc(orderId).get();
     if (!orderSnap.exists) {
       debugPrint("ReviewService: Order #$orderId does not exist.");
-      return false;
+      return null;
     }
 
     final oData = orderSnap.data() ?? {};
     final status = (oData['status'] ?? '').toString().trim().toLowerCase();
     if (status != 'completed' && status != 'delivered') {
       debugPrint("ReviewService: Order #$orderId is not completed (status=$status).");
-      return false;
+      return null;
     }
 
     if (reviewerRole == 'user') {
@@ -87,13 +95,13 @@ class ReviewService {
               oData['userUid'] ??
               '')
           .toString();
-      return orderUserId == reviewerId;
+      return orderUserId == reviewerId ? oData : null;
     }
     if (reviewerRole == 'broker') {
       final orderBrokerId = (oData['broker_id'] ?? oData['brokerId'] ?? '').toString();
-      return orderBrokerId == reviewerId;
+      return orderBrokerId == reviewerId ? oData : null;
     }
-    return false;
+    return null;
   }
 
   /// Submits a review for a Broker by a User.
@@ -113,13 +121,19 @@ class ReviewService {
     }
 
     try {
-      final eligible = await _verifyOrderReviewEligibility(
-        orderId: orderId,
-        reviewerId: userId,
-        reviewerRole: 'user',
-      );
-      if (!eligible) return false;
+      final brokerRef = _firestore.collection("Broker").doc(brokerId);
+      final preChecks = await Future.wait<dynamic>([
+        _fetchEligibleOrderData(
+          orderId: orderId,
+          reviewerId: userId,
+          reviewerRole: 'user',
+        ),
+        brokerRef.get(),
+      ]);
+      final oData = preChecks[0] as Map<String, dynamic>?;
+      if (oData == null) return false;
 
+      final brokerSnap = preChecks[1] as DocumentSnapshot<Map<String, dynamic>>;
       final String reviewDocId = "review_order_${orderId}_user_${userId}_broker_$brokerId";
       final reviewRef = _firestore
           .collection("Broker")
@@ -127,10 +141,8 @@ class ReviewService {
           .collection("Reviews")
           .doc(reviewDocId);
       final rootReviewRef = _firestore.collection("Reviews").doc(reviewDocId);
-      final brokerRef = _firestore.collection("Broker").doc(brokerId);
       final orderRef = _firestore.collection("Orders").doc(orderId);
 
-      final brokerSnap = await brokerRef.get();
       final brokerName = (brokerSnap.data()?['companyName'] ??
               brokerSnap.data()?['company_name'] ??
               brokerSnap.data()?['name'] ??
@@ -189,7 +201,14 @@ class ReviewService {
           ? double.parse((newTotalRating / newCount).toStringAsFixed(1))
           : 0.0;
 
-      await brokerRef.set({
+      final orderUpdate = {
+        'user_reviewed_broker': true,
+        'broker_user_rating': rating,
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+
+      final batch = _firestore.batch();
+      batch.set(brokerRef, {
         'rating': avgRating,
         'overall_rating': avgRating,
         'broker_rating': avgRating,
@@ -200,41 +219,30 @@ class ReviewService {
         ...stars,
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-
-      // 3. Update order flags to mark reviewed
-      final orderUpdate = {
-        'user_reviewed_broker': true,
-        'broker_user_rating': rating,
-        'updated_at': FieldValue.serverTimestamp(),
-      };
-
-      await orderRef.set(orderUpdate, SetOptions(merge: true));
-
-      try {
-        await _firestore
+      batch.set(orderRef, orderUpdate, SetOptions(merge: true));
+      batch.set(
+        _firestore
             .collection("User")
             .doc(userId)
             .collection("Requests")
-            .doc(orderId)
-            .set(orderUpdate, SetOptions(merge: true));
-      } catch (e) {
-        debugPrint("ReviewService: Failed to update User/Requests flag: $e");
-      }
-
-      try {
-        await _firestore
+            .doc(orderId),
+        orderUpdate,
+        SetOptions(merge: true),
+      );
+      batch.set(
+        _firestore
             .collection("Broker")
             .doc(brokerId)
             .collection("IncomingRequests")
-            .doc(orderId)
-            .set(orderUpdate, SetOptions(merge: true));
-      } catch (e) {
-        debugPrint("ReviewService: Failed to update Broker/IncomingRequests flag: $e");
-      }
+            .doc(orderId),
+        orderUpdate,
+        SetOptions(merge: true),
+      );
+      await batch.commit();
 
-      // 4. Send real-time notification to Broker
+      // 4. Send real-time notification asynchronously without blocking UI
       final String notifId = "notif_brk_rev_${orderId}_$userId";
-      await NotificationService().sendNotification(
+      unawaited(NotificationService().sendNotification(
         targetCollection: 'Broker',
         recipientId: brokerId,
         type: NotificationTypes.newReview,
@@ -249,7 +257,7 @@ class ReviewService {
           'rating': rating,
           'comment': comment,
         },
-      );
+      ));
 
       return true;
     } catch (e) {
@@ -277,13 +285,19 @@ class ReviewService {
     }
 
     try {
-      final eligible = await _verifyOrderReviewEligibility(
-        orderId: orderId,
-        reviewerId: reviewerId,
-        reviewerRole: reviewerRole,
-      );
-      if (!eligible) return false;
+      final driverRef = _firestore.collection("Driver").doc(driverId);
+      final preChecks = await Future.wait<dynamic>([
+        _fetchEligibleOrderData(
+          orderId: orderId,
+          reviewerId: reviewerId,
+          reviewerRole: reviewerRole,
+        ),
+        driverRef.get(),
+      ]);
+      final oData = preChecks[0] as Map<String, dynamic>?;
+      if (oData == null) return false;
 
+      final driverSnap = preChecks[1] as DocumentSnapshot<Map<String, dynamic>>;
       final String reviewDocId = "review_order_${orderId}_${reviewerRole}_${reviewerId}_driver_$driverId";
       final reviewRef = _firestore
           .collection("Driver")
@@ -291,19 +305,17 @@ class ReviewService {
           .collection("Reviews")
           .doc(reviewDocId);
       final rootReviewRef = _firestore.collection("Reviews").doc(reviewDocId);
-      final driverRef = _firestore.collection("Driver").doc(driverId);
 
       String targetBrokerId = brokerId ?? '';
-      String driverName = '';
-      try {
-        final driverSnap = await driverRef.get();
-        final driverData = driverSnap.data() ?? {};
-        driverName = (driverData['full_name'] ?? driverData['name'] ?? '').toString();
-        if (targetBrokerId.isEmpty) {
-          targetBrokerId = (driverData['broker_id'] ?? driverData['brokerId'] ?? '').toString();
-        }
-      } catch (e) {
-        debugPrint("ReviewService: Could not read driver doc: $e");
+      final driverData = driverSnap.data() ?? {};
+      final String driverName = (driverData['full_name'] ?? driverData['name'] ?? '').toString();
+      if (targetBrokerId.isEmpty) {
+        targetBrokerId = (driverData['broker_id'] ??
+                driverData['brokerId'] ??
+                oData['broker_id'] ??
+                oData['brokerId'] ??
+                '')
+            .toString();
       }
 
       final reviewData = {
@@ -358,7 +370,14 @@ class ReviewService {
           ? double.parse((newTotalRating / count).toStringAsFixed(1))
           : 0.0;
 
-      await driverRef.set({
+      final String flagKey = reviewerRole == 'broker' ? 'broker_reviewed_driver' : 'user_reviewed_driver';
+      final orderUpdate = {
+        flagKey: true,
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+
+      final batch = _firestore.batch();
+      batch.set(driverRef, {
         'driver_rating': avgRating,
         'rating': avgRating,
         'overall_rating': avgRating,
@@ -370,72 +389,53 @@ class ReviewService {
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      // 3. Sync rating to Broker's DriverNetwork mirror (Phase 2.3)
-      if (targetBrokerId.isEmpty) {
-        try {
-          final orderSnap = await _firestore.collection("Orders").doc(orderId).get();
-          targetBrokerId = (orderSnap.data()?['broker_id'] ?? orderSnap.data()?['brokerId'] ?? '').toString();
-        } catch (e) {
-          debugPrint("ReviewService: Could not resolve brokerId from Orders: $e");
-        }
-      }
-
       if (targetBrokerId.isNotEmpty) {
-        try {
-          await _firestore
+        batch.set(
+          _firestore
               .collection("Broker")
               .doc(targetBrokerId)
               .collection("DriverNetwork")
-              .doc(driverId)
-              .set({
+              .doc(driverId),
+          {
             'driver_rating': avgRating,
             'rating': avgRating,
             'total_reviews': count,
             'reviews': count,
             'review_count': count,
             'updated_at': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        } catch (e) {
-          debugPrint("ReviewService: Failed to sync DriverNetwork rating: $e");
-        }
+          },
+          SetOptions(merge: true),
+        );
       }
 
-      // 4. Update order flag
-      final String flagKey = reviewerRole == 'broker' ? 'broker_reviewed_driver' : 'user_reviewed_driver';
-      final orderUpdate = {
-        flagKey: true,
-        'updated_at': FieldValue.serverTimestamp(),
-      };
-
-      await _firestore.collection("Orders").doc(orderId).set(orderUpdate, SetOptions(merge: true));
+      batch.set(_firestore.collection("Orders").doc(orderId), orderUpdate, SetOptions(merge: true));
 
       if (reviewerRole == 'user') {
-        try {
-          await _firestore
+        batch.set(
+          _firestore
               .collection("User")
               .doc(reviewerId)
               .collection("Requests")
-              .doc(orderId)
-              .set(orderUpdate, SetOptions(merge: true));
-        } catch (e) {
-          debugPrint("ReviewService: Failed to update User/Requests flag: $e");
-        }
+              .doc(orderId),
+          orderUpdate,
+          SetOptions(merge: true),
+        );
       } else if (reviewerRole == 'broker') {
-        try {
-          await _firestore
+        batch.set(
+          _firestore
               .collection("Broker")
               .doc(reviewerId)
               .collection("IncomingRequests")
-              .doc(orderId)
-              .set(orderUpdate, SetOptions(merge: true));
-        } catch (e) {
-          debugPrint("ReviewService: Failed to update Broker/IncomingRequests flag: $e");
-        }
+              .doc(orderId),
+          orderUpdate,
+          SetOptions(merge: true),
+        );
       }
+      await batch.commit();
 
-      // 5. Send notification to Driver
+      // 5. Send notification to Driver asynchronously without blocking UI
       final String notifId = "notif_drv_rev_${orderId}_$reviewerId";
-      await NotificationService().sendNotification(
+      unawaited(NotificationService().sendNotification(
         targetCollection: 'Driver',
         recipientId: driverId,
         type: NotificationTypes.newReview,
@@ -451,7 +451,7 @@ class ReviewService {
           'comment': comment,
           'reviewer_role': reviewerRole,
         },
-      );
+      ));
 
       return true;
     } catch (e) {

@@ -634,87 +634,48 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                             separatorBuilder: (_, _) => const SizedBox(height: 10),
                             itemBuilder: (context, index) {
                               final rData = docs[index].data() as Map<String, dynamic>;
-                              final String reviewerName = (rData['reviewer_name'] ?? 'Verified Shipper').toString();
+                              final String reviewerId =
+                                  (rData['reviewer_id'] ?? rData['reviewerId'] ?? '').toString().trim();
+                              final String rawReviewerName = (rData['reviewer_name'] ?? '').toString().trim();
                               final String reviewerRole = (rData['reviewer_role'] ?? 'User').toString().toUpperCase();
-                              final double revRating = (rData['rating'] as num?)?.toDouble() ?? 5.0;
-                              final String comment = (rData['comment'] ?? '').toString();
-                              final String orderId = (rData['order_id'] ?? '').toString();
+                              final bool needsLookup = rawReviewerName.isEmpty ||
+                                  rawReviewerName.toLowerCase() == 'verified shipper' ||
+                                  rawReviewerName.toLowerCase() == 'verified customer' ||
+                                  rawReviewerName == reviewerId ||
+                                  rawReviewerName.contains('@');
 
-                              return Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).cardColor,
-                                  borderRadius: BorderRadius.circular(18),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.03),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 16,
-                                          backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
-                                          child: Text(
-                                            reviewerName.isNotEmpty ? reviewerName[0].toUpperCase() : "U",
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w800,
-                                              color: Appcolors.secondaryPurple,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                                Text(
-                                                  reviewerName,
-                                                  style: TextStyle(
-                                                    fontSize: 13.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: Theme.of(context).colorScheme.onSurface,
-                                                  ),
-                                                ),
-                                              Text(
-                                                "$reviewerRole${orderId.isNotEmpty ? ' • Order #$orderId' : ''}",
-                                                style: TextStyle(fontSize: 11, color: Colors.grey[500]),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: List.generate(5, (sIdx) {
-                                            return Icon(
-                                              sIdx < revRating.round() ? Icons.star_rounded : Icons.star_outline_rounded,
-                                              size: 16,
-                                              color: Colors.amber[700],
-                                            );
-                                          }),
-                                        ),
-                                      ],
-                                    ),
-                                    if (comment.isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        comment,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          color: Colors.grey[800],
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
+                              if (!needsLookup) {
+                                return _DriverReviewTile(
+                                  reviewerName: rawReviewerName,
+                                  reviewerRole: reviewerRole,
+                                  rData: rData,
+                                );
+                              }
+
+                              return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                                future: reviewerId.isNotEmpty
+                                    ? FirebaseFirestore.instance.collection('User').doc(reviewerId).get()
+                                    : null,
+                                builder: (context, uSnap) {
+                                  String resolved = 'Former Shipper';
+                                  if (uSnap.hasData && uSnap.data!.exists) {
+                                    final u = uSnap.data!.data() ?? {};
+                                    for (final c in [u['name'], u['full_name'], u['username'], u['userName']]) {
+                                      final s = (c ?? '').toString().trim();
+                                      if (s.isNotEmpty && s.toLowerCase() != 'null' && !s.contains('@') && s != reviewerId) {
+                                        resolved = s;
+                                        break;
+                                      }
+                                    }
+                                  } else if (uSnap.connectionState == ConnectionState.waiting) {
+                                    resolved = 'Shipper';
+                                  }
+                                  return _DriverReviewTile(
+                                    reviewerName: resolved,
+                                    reviewerRole: reviewerRole,
+                                    rData: rData,
+                                  );
+                                },
                               );
                             },
                           );
@@ -809,6 +770,102 @@ class _StatCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 10.5, color: Colors.grey[500]),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DriverReviewTile extends StatelessWidget {
+  final String reviewerName;
+  final String reviewerRole;
+  final Map<String, dynamic> rData;
+
+  const _DriverReviewTile({
+    required this.reviewerName,
+    required this.reviewerRole,
+    required this.rData,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final double revRating = (rData['rating'] as num?)?.toDouble() ?? 5.0;
+    final String comment = (rData['comment'] ?? '').toString();
+    final String orderId = (rData['order_id'] ?? '').toString();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                child: Text(
+                  reviewerName.isNotEmpty ? reviewerName[0].toUpperCase() : "S",
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Appcolors.secondaryPurple,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reviewerName,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      "$reviewerRole${orderId.isNotEmpty ? ' • Order #$orderId' : ''}",
+                      style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(5, (sIdx) {
+                  return Icon(
+                    sIdx < revRating.round() ? Icons.star_rounded : Icons.star_outline_rounded,
+                    size: 16,
+                    color: Colors.amber[700],
+                  );
+                }),
+              ),
+            ],
+          ),
+          if (comment.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              comment,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Colors.grey[800],
+                height: 1.35,
+              ),
+            ),
+          ],
         ],
       ),
     );

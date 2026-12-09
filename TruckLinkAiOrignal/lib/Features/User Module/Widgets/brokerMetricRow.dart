@@ -10,9 +10,11 @@ class BrokerMetricRow extends StatelessWidget {
   final int totalReviews;
   final String location;
   final int activeOrdersCount;
+  final int? completedOrdersCount;
   final bool isVerified;
   final double? distanceKm;
   final bool isOffline;
+  final String? offlineStatusLabel;
 
   const BrokerMetricRow({
     super.key,
@@ -21,10 +23,12 @@ class BrokerMetricRow extends StatelessWidget {
     required this.rating,
     required this.totalReviews,
     required this.location,
-    required this.activeOrdersCount,
+    this.activeOrdersCount = 0,
+    this.completedOrdersCount,
     required this.isVerified,
     this.distanceKm,
     this.isOffline = false,
+    this.offlineStatusLabel,
   });
 
   static const Color _cobaltBlue = Color(0xFF0A4EB8);
@@ -53,14 +57,26 @@ class BrokerMetricRow extends StatelessWidget {
     final String reviewLabel = totalReviews == 1 ? 'review' : 'reviews';
     final String locText =
         location.trim().isNotEmpty ? location.trim() : 'Pakistan';
-    final String ordersLabel = activeOrdersCount == 1
-        ? '1 Active Order'
-        : '$activeOrdersCount Active Orders';
+    final int displayCompleted = completedOrdersCount ?? activeOrdersCount;
+    final String ordersLabel = displayCompleted == 1
+        ? '1 Completed Order'
+        : '$displayCompleted Completed Orders';
 
-    final String distPrimary =
-        distanceKm != null ? _formatDistanceKm(distanceKm!) : (isOffline ? 'Offline' : 'N/A');
-    final String distSub =
-        distanceKm != null ? 'to driver' : (isOffline ? 'unavailable' : 'live GPS');
+    final String effectiveOfflineLabel =
+        (offlineStatusLabel != null && offlineStatusLabel!.trim().isNotEmpty)
+            ? offlineStatusLabel!.trim()
+            : 'Offline';
+    final bool isOnRideOffline = isOffline && effectiveOfflineLabel == 'On Ride';
+    final String distPrimary = isOnRideOffline
+        ? 'On Ride'
+        : (distanceKm != null
+            ? _formatDistanceKm(distanceKm!)
+            : (isOffline ? effectiveOfflineLabel : 'N/A'));
+    final String distSub = isOnRideOffline
+        ? 'active trip'
+        : (distanceKm != null
+            ? 'to driver'
+            : (isOffline ? 'unavailable' : 'live GPS'));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -143,9 +159,11 @@ class BrokerMetricRow extends StatelessWidget {
                     context,
                     primary: distPrimary,
                     sub: distSub,
-                    iconColor: isOffline
-                        ? theme.colorScheme.onSurfaceVariant
-                        : brandBlue,
+                    iconColor: isOnRideOffline
+                        ? Appcolors.primaryBlue
+                        : (isOffline
+                            ? theme.colorScheme.onSurfaceVariant
+                            : brandBlue),
                   ),
                 ),
               ),
@@ -218,9 +236,11 @@ class BrokerMetricRow extends StatelessWidget {
                   context,
                   primary: distPrimary,
                   sub: distSub,
-                  iconColor: isOffline
-                      ? theme.colorScheme.onSurfaceVariant
-                      : brandBlue,
+                  iconColor: isOnRideOffline
+                      ? Appcolors.primaryBlue
+                      : (isOffline
+                          ? theme.colorScheme.onSurfaceVariant
+                          : brandBlue),
                 ),
               ],
             ),

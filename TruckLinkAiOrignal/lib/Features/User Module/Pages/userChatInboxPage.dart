@@ -48,10 +48,24 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
     super.dispose();
   }
 
+  static String _pickCleanName(List<dynamic> candidates, String uid, String fallback) {
+    for (final raw in candidates) {
+      final s = (raw ?? '').toString().trim();
+      if (s.isEmpty ||
+          s.toLowerCase() == 'null' ||
+          s == uid ||
+          s.contains('@')) {
+        continue;
+      }
+      return s;
+    }
+    return fallback;
+  }
+
   Future<Map<String, dynamic>> _getParticipantProfile(
       String participantId, String? explicitRole) async {
     if (participantId.isEmpty) {
-      return {'name': 'Unknown', 'role': 'User', 'avatar': null, 'phone': ''};
+      return {'exists': false, 'name': '', 'role': 'Broker', 'avatar': null, 'phone': ''};
     }
 
     if (_participantCache.containsKey(participantId)) {
@@ -59,7 +73,8 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
     }
 
     Map<String, dynamic> result = {
-      'name': 'Participant',
+      'exists': false,
+      'name': '',
       'role': explicitRole ?? 'Broker',
       'avatar': null,
       'phone': '',
@@ -71,15 +86,17 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
           await _firestore.collection('Broker').doc(participantId).get();
       if (brokerDoc.exists && brokerDoc.data() != null) {
         final b = brokerDoc.data()!;
-        final name = (b['name'] ??
-                b['broker_name'] ??
-                b['brokerName'] ??
-                b['full_name'] ??
-                'Broker')
-            .toString();
-        final avatar = b['profile_image'] ?? b['profileImage'] ?? b['avatar'];
+        final name = _pickCleanName([
+          b['companyName'],
+          b['company_name'],
+          b['name'],
+          b['broker_name'],
+          b['brokerName'],
+          b['full_name'],
+        ], participantId, 'Broker');
+        final avatar = b['profile_image_url'] ?? b['profile_image'] ?? b['profileImage'] ?? b['avatar'];
         final phone = (b['phone'] ?? b['phone_number'] ?? '').toString();
-        result = {'name': name, 'role': 'Broker', 'avatar': avatar, 'phone': phone};
+        result = {'exists': true, 'name': name, 'role': 'Broker', 'avatar': avatar, 'phone': phone};
         _participantCache[participantId] = result;
         return result;
       }
@@ -89,32 +106,32 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
           await _firestore.collection('Driver').doc(participantId).get();
       if (driverDoc.exists && driverDoc.data() != null) {
         final d = driverDoc.data()!;
-        final name = (d['name'] ??
-                d['driver_name'] ??
-                d['driverName'] ??
-                d['full_name'] ??
-                'Driver')
-            .toString();
-        final avatar = d['profile_image'] ?? d['profileImage'] ?? d['avatar'];
+        final name = _pickCleanName([
+          d['name'],
+          d['driver_name'],
+          d['driverName'],
+          d['full_name'],
+        ], participantId, 'Driver');
+        final avatar = d['profile_image_url'] ?? d['profile_image'] ?? d['profileImage'] ?? d['avatar'];
         final phone = (d['phone'] ?? d['phoneNumber'] ?? d['phone_number'] ?? '').toString();
-        result = {'name': name, 'role': 'Driver', 'avatar': avatar, 'phone': phone};
+        result = {'exists': true, 'name': name, 'role': 'Driver', 'avatar': avatar, 'phone': phone};
         _participantCache[participantId] = result;
         return result;
       }
 
-      // 3. Check User collection (if chatting with another shipper/user)
+      // 3. Check User collection (used when Driver chats with Shipper)
       final userDoc = await _firestore.collection('User').doc(participantId).get();
       if (userDoc.exists && userDoc.data() != null) {
         final u = userDoc.data()!;
-        final name = (u['name'] ??
-                u['full_name'] ??
-                u['username'] ??
-                u['userName'] ??
-                'Customer')
-            .toString();
-        final avatar = u['profile_image'] ?? u['profileImage'] ?? u['avatar'];
+        final name = _pickCleanName([
+          u['name'],
+          u['full_name'],
+          u['username'],
+          u['userName'],
+        ], participantId, 'Customer');
+        final avatar = u['profile_image_url'] ?? u['profile_image'] ?? u['profileImage'] ?? u['avatar'];
         final phone = (u['phone'] ?? u['phoneNumber'] ?? u['phone_number'] ?? '').toString();
-        result = {'name': name, 'role': 'Customer', 'avatar': avatar, 'phone': phone};
+        result = {'exists': true, 'name': name, 'role': 'Customer', 'avatar': avatar, 'phone': phone};
         _participantCache[participantId] = result;
         return result;
       }
@@ -292,30 +309,26 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                   ),
                 ),
 
-                // ── Category Filter Pills ───────────────────────────────
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 6),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildFilterPill("All"),
-                        const SizedBox(width: 8),
-                        _buildFilterPill("Brokers"),
-                        if (!widget.isDriverMode) ...[
+                // ── Category Filter Pills (Driver mode only; Shipper shows all valid chats directly) ──
+                if (widget.isDriverMode) ...[
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 6),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildFilterPill("All"),
                           const SizedBox(width: 8),
-                          _buildFilterPill("Drivers"),
-                        ],
-                        if (widget.isDriverMode) ...[
+                          _buildFilterPill("Brokers"),
                           const SizedBox(width: 8),
                           _buildFilterPill("Shippers"),
                         ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-
-                const SizedBox(height: 6),
+                  const SizedBox(height: 6),
+                ] else
+                  const SizedBox(height: 6),
 
                 // ── Real-Time Conversations List ─────────────────────────
                 Expanded(
@@ -479,73 +492,37 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                         itemBuilder: (context, index) {
                           final conv = sortedConversations[index];
 
-                          // FAST PATH (Phase 2.14): Use denormalized participant data if available, eliminating N+1 queries
-                          if (conv.denormalizedName != null && conv.denormalizedName!.isNotEmpty) {
-                            final String displayName = conv.denormalizedName!;
-                            final String role = conv.denormalizedRole.isNotEmpty ? conv.denormalizedRole : (conv.explicitRole.isNotEmpty ? conv.explicitRole : 'Broker');
-
-                            // Apply Search Query Filter
-                            if (_searchQuery.isNotEmpty) {
-                              final matchesName = displayName.toLowerCase().contains(_searchQuery);
-                              final matchesMessage = conv.lastMessage.toLowerCase().contains(_searchQuery);
-                              final matchesOrder = conv.orderId.toLowerCase().contains(_searchQuery);
-                              if (!matchesName && !matchesMessage && !matchesOrder) {
+                          // Always validate against authoritative Firebase records so
+                          // deleted/non-existent brokers or wrong roles are never displayed.
+                          final cachedProfile = _participantCache[conv.otherUserId];
+                          return FutureBuilder<Map<String, dynamic>>(
+                            future: _getParticipantProfile(
+                              conv.otherUserId,
+                              conv.explicitRole.isNotEmpty ? conv.explicitRole : null,
+                            ),
+                            initialData: cachedProfile,
+                            builder: (context, profileSnap) {
+                              if (!profileSnap.hasData) {
                                 return const SizedBox.shrink();
                               }
-                            }
+                              final profile = profileSnap.data!;
+                              if (profile['exists'] != true) {
+                                return const SizedBox.shrink();
+                              }
 
-                            // In User/Shipper mode, never show conversations with other Shippers/Users
-                            final String roleLower = role.toLowerCase();
-                            if (!widget.isDriverMode &&
-                                (roleLower == "customer" ||
-                                    roleLower == "user" ||
-                                    roleLower == "shipper")) {
-                              return const SizedBox.shrink();
-                            }
+                              final String displayName = (profile['name'] ?? '').toString().trim();
+                              final String role = (profile['role'] ?? 'Broker').toString();
+                              final String roleLower = role.toLowerCase();
+                              final String? avatarUrl = profile['avatar']?.toString();
 
-                            // Apply Category Filter
-                            if (_selectedFilter == "Brokers" && roleLower != "broker") {
-                              return const SizedBox.shrink();
-                            }
-                            if (_selectedFilter == "Drivers" && roleLower != "driver") {
-                              return const SizedBox.shrink();
-                            }
-                            if (_selectedFilter == "Shippers" &&
-                                roleLower != "customer" &&
-                                roleLower != "user" &&
-                                roleLower != "shipper") {
-                              return const SizedBox.shrink();
-                            }
+                              if (displayName.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
 
-                            return _buildConversationTile(
-                              context: context,
-                              chatId: conv.canonicalChatId,
-                              currentUserId: currentUserId,
-                              otherUserId: conv.otherUserId,
-                              name: displayName,
-                              role: role,
-                              avatarUrl: null,
-                              lastMessage: conv.lastMessage,
-                              timestamp: conv.lastMessageTime,
-                              unreadCount: conv.unreadCount,
-                              orderId: conv.orderId,
-                            );
-                          }
-
-                          // FALLBACK: Query profile if chat document is from legacy data
-                          return FutureBuilder<Map<String, dynamic>>(
-                            future: _getParticipantProfile(conv.otherUserId, conv.explicitRole.isNotEmpty ? conv.explicitRole : null),
-                            builder: (context, profileSnap) {
-                              final profile = profileSnap.data ?? {
-                                'name': 'Participant',
-                                'role': conv.explicitRole.isNotEmpty ? conv.explicitRole : 'Broker',
-                                'avatar': null,
-                                'phone': '',
-                              };
-
-                              final String displayName = profile['name'] ?? 'Participant';
-                              final String role = profile['role'] ?? (conv.explicitRole.isNotEmpty ? conv.explicitRole : 'Broker');
-                              final String? avatarUrl = profile['avatar'];
+                              // In User/Shipper mode, show only existing Firebase Broker conversations
+                              if (!widget.isDriverMode && roleLower != "broker") {
+                                return const SizedBox.shrink();
+                              }
 
                               // Apply Search Query Filter
                               if (_searchQuery.isNotEmpty) {
@@ -557,18 +534,17 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                                 }
                               }
 
-                              // Apply Category Filter
-                              if (_selectedFilter == "Brokers" && role.toLowerCase() != "broker") {
-                                return const SizedBox.shrink();
-                              }
-                              if (_selectedFilter == "Drivers" && role.toLowerCase() != "driver") {
-                                return const SizedBox.shrink();
-                              }
-                              if (_selectedFilter == "Shippers" &&
-                                  role.toLowerCase() != "customer" &&
-                                  role.toLowerCase() != "user" &&
-                                  role.toLowerCase() != "shipper") {
-                                return const SizedBox.shrink();
+                              // Apply Category Filter (Driver mode only)
+                              if (widget.isDriverMode) {
+                                if (_selectedFilter == "Brokers" && roleLower != "broker") {
+                                  return const SizedBox.shrink();
+                                }
+                                if (_selectedFilter == "Shippers" &&
+                                    roleLower != "customer" &&
+                                    roleLower != "user" &&
+                                    roleLower != "shipper") {
+                                  return const SizedBox.shrink();
+                                }
                               }
 
                               return _buildConversationTile(
