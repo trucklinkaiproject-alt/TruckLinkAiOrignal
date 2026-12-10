@@ -80,7 +80,9 @@ export const AiDataManagementPanel: React.FC<{ onStats?: (p: AiDataStatsPayload)
       }
       setError(
         err instanceof QuotaExceededError
-          ? 'Firebase daily quota exceeded. Live figures are unavailable until the quota resets.'
+          ? `${err.message} ${
+              cached ? 'Showing the last figures saved in this browser.' : 'No figures have been saved in this browser yet.'
+            }`
           : err?.message || 'Could not load AI data figures.'
       );
     } finally {

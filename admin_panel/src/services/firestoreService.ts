@@ -19,6 +19,7 @@ import {
   QueryConstraint
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { createSharedListener, onListenersReset } from './sharedListener';
 import {
   UserProfile,
   BrokerProfile,
@@ -84,43 +85,45 @@ export const logAdminAction = async (
   }
 };
 
+// While Firestore is unreachable (including when the daily limit is used up) the SDK
+// reports an empty offline result. Never let that replace figures already loaded.
+const isEmptyOfflineSnapshot = (snapshot: { empty: boolean; metadata: { fromCache: boolean } }) =>
+  snapshot.empty && snapshot.metadata.fromCache;
+
 // ================= SHARED USER SUBSCRIPTION =================
 let userSubscribers: ((users: UserProfile[]) => void)[] = [];
-let userSnapshotUnsub: (() => void) | null = null;
 let lastUsersCache: UserProfile[] | null = null;
+
+const acquireUsers = createSharedListener((onDead) =>
+  onSnapshot(
+    collection(db, 'User'),
+    (snapshot) => {
+      if (lastUsersCache && isEmptyOfflineSnapshot(snapshot)) return;
+      const list: UserProfile[] = [];
+      cachedUsers = {};
+      snapshot.forEach((docSnap) => {
+        const item = { id: docSnap.id, ...docSnap.data() } as UserProfile;
+        list.push(item);
+        cachedUsers[docSnap.id] = item;
+      });
+      lastUsersCache = list;
+      userSubscribers.forEach((cb) => cb(list));
+      if (allRequestsSubscribers.length > 0) emitAllRequests();
+    },
+    (err) => {
+      console.warn('[subscribeUsers] Snapshot error:', err);
+      onDead();
+    }
+  )
+);
 
 export const subscribeUsers = (callback: (users: UserProfile[]) => void) => {
   userSubscribers.push(callback);
-  if (lastUsersCache) {
-    callback(lastUsersCache);
-  }
-  if (!userSnapshotUnsub) {
-    const usersRef = collection(db, 'User');
-    userSnapshotUnsub = onSnapshot(
-      usersRef,
-      (snapshot) => {
-        const list: UserProfile[] = [];
-        cachedUsers = {};
-        snapshot.forEach((docSnap) => {
-          const item = { id: docSnap.id, ...docSnap.data() } as UserProfile;
-          list.push(item);
-          cachedUsers[docSnap.id] = item;
-        });
-        lastUsersCache = list;
-        userSubscribers.forEach((cb) => cb(list));
-        if (allRequestsSubscribers.length > 0) emitAllRequests();
-      },
-      (err) => {
-        console.warn('[subscribeUsers] Snapshot error:', err);
-      }
-    );
-  }
+  if (lastUsersCache) callback(lastUsersCache);
+  const release = acquireUsers();
   return () => {
     userSubscribers = userSubscribers.filter((cb) => cb !== callback);
-    if (userSubscribers.length === 0 && allRequestsSubscribers.length === 0 && userSnapshotUnsub) {
-      userSnapshotUnsub();
-      userSnapshotUnsub = null;
-    }
+    release();
   };
 };
 
@@ -156,41 +159,38 @@ export const deleteUserDoc = async (userId: string, adminId: string, adminEmail:
 
 // ================= SHARED BROKER SUBSCRIPTION =================
 let brokerSubscribers: ((brokers: BrokerProfile[]) => void)[] = [];
-let brokerSnapshotUnsub: (() => void) | null = null;
 let lastBrokersCache: BrokerProfile[] | null = null;
+
+const acquireBrokers = createSharedListener((onDead) =>
+  onSnapshot(
+    collection(db, 'Broker'),
+    (snapshot) => {
+      if (lastBrokersCache && isEmptyOfflineSnapshot(snapshot)) return;
+      const list: BrokerProfile[] = [];
+      cachedBrokers = {};
+      snapshot.forEach((docSnap) => {
+        const item = { id: docSnap.id, ...docSnap.data() } as BrokerProfile;
+        list.push(item);
+        cachedBrokers[docSnap.id] = item;
+      });
+      lastBrokersCache = list;
+      brokerSubscribers.forEach((cb) => cb(list));
+      if (allRequestsSubscribers.length > 0) emitAllRequests();
+    },
+    (err) => {
+      console.warn('[subscribeBrokers] Snapshot error:', err);
+      onDead();
+    }
+  )
+);
 
 export const subscribeBrokers = (callback: (brokers: BrokerProfile[]) => void) => {
   brokerSubscribers.push(callback);
-  if (lastBrokersCache) {
-    callback(lastBrokersCache);
-  }
-  if (!brokerSnapshotUnsub) {
-    const brokersRef = collection(db, 'Broker');
-    brokerSnapshotUnsub = onSnapshot(
-      brokersRef,
-      (snapshot) => {
-        const list: BrokerProfile[] = [];
-        cachedBrokers = {};
-        snapshot.forEach((docSnap) => {
-          const item = { id: docSnap.id, ...docSnap.data() } as BrokerProfile;
-          list.push(item);
-          cachedBrokers[docSnap.id] = item;
-        });
-        lastBrokersCache = list;
-        brokerSubscribers.forEach((cb) => cb(list));
-        if (allRequestsSubscribers.length > 0) emitAllRequests();
-      },
-      (err) => {
-        console.warn('[subscribeBrokers] Snapshot error:', err);
-      }
-    );
-  }
+  if (lastBrokersCache) callback(lastBrokersCache);
+  const release = acquireBrokers();
   return () => {
     brokerSubscribers = brokerSubscribers.filter((cb) => cb !== callback);
-    if (brokerSubscribers.length === 0 && allRequestsSubscribers.length === 0 && brokerSnapshotUnsub) {
-      brokerSnapshotUnsub();
-      brokerSnapshotUnsub = null;
-    }
+    release();
   };
 };
 
@@ -312,41 +312,38 @@ export const normalizeDriver = (docId: string, data: Record<string, any>): Drive
 
 // ================= SHARED DRIVER SUBSCRIPTION =================
 let driverSubscribers: ((drivers: DriverProfile[]) => void)[] = [];
-let driverSnapshotUnsub: (() => void) | null = null;
 let lastDriversCache: DriverProfile[] | null = null;
+
+const acquireDrivers = createSharedListener((onDead) =>
+  onSnapshot(
+    collection(db, 'Driver'),
+    (snapshot) => {
+      if (lastDriversCache && isEmptyOfflineSnapshot(snapshot)) return;
+      const list: DriverProfile[] = [];
+      cachedDrivers = {};
+      snapshot.forEach((docSnap) => {
+        const item = normalizeDriver(docSnap.id, docSnap.data());
+        list.push(item);
+        cachedDrivers[docSnap.id] = item;
+      });
+      lastDriversCache = list;
+      driverSubscribers.forEach((cb) => cb(list));
+      if (allRequestsSubscribers.length > 0) emitAllRequests();
+    },
+    (err) => {
+      console.warn('[subscribeDrivers] Snapshot error:', err);
+      onDead();
+    }
+  )
+);
 
 export const subscribeDrivers = (callback: (drivers: DriverProfile[]) => void) => {
   driverSubscribers.push(callback);
-  if (lastDriversCache) {
-    callback(lastDriversCache);
-  }
-  if (!driverSnapshotUnsub) {
-    const driversRef = collection(db, 'Driver');
-    driverSnapshotUnsub = onSnapshot(
-      driversRef,
-      (snapshot) => {
-        const list: DriverProfile[] = [];
-        cachedDrivers = {};
-        snapshot.forEach((docSnap) => {
-          const item = normalizeDriver(docSnap.id, docSnap.data());
-          list.push(item);
-          cachedDrivers[docSnap.id] = item;
-        });
-        lastDriversCache = list;
-        driverSubscribers.forEach((cb) => cb(list));
-        if (allRequestsSubscribers.length > 0) emitAllRequests();
-      },
-      (err) => {
-        console.warn('[subscribeDrivers] Snapshot error:', err);
-      }
-    );
-  }
+  if (lastDriversCache) callback(lastDriversCache);
+  const release = acquireDrivers();
   return () => {
     driverSubscribers = driverSubscribers.filter((cb) => cb !== callback);
-    if (driverSubscribers.length === 0 && allRequestsSubscribers.length === 0 && driverSnapshotUnsub) {
-      driverSnapshotUnsub();
-      driverSnapshotUnsub = null;
-    }
+    release();
   };
 };
 
@@ -392,15 +389,39 @@ export const deleteDriverDoc = async (driverId: string, adminId: string, adminEm
 };
 
 // ================= ORDERS OPERATIONS =================
+let orderSubscribers: ((orders: OrderItem[]) => void)[] = [];
+let lastOrdersCache: OrderItem[] | null = null;
+
+const acquireOrders = createSharedListener((onDead) =>
+  onSnapshot(
+    collection(db, 'Orders'),
+    (snapshot) => {
+      if (lastOrdersCache && isEmptyOfflineSnapshot(snapshot)) return;
+      const list: OrderItem[] = [];
+      sourceOrdersMap.clear();
+      snapshot.forEach((docSnap) => {
+        list.push({ id: docSnap.id, ...docSnap.data() } as OrderItem);
+        sourceOrdersMap.set(docSnap.id, docSnap.data());
+      });
+      lastOrdersCache = list;
+      orderSubscribers.forEach((cb) => cb(list));
+      if (allRequestsSubscribers.length > 0) emitAllRequests();
+    },
+    (err) => {
+      console.warn('[subscribeOrders] Snapshot error:', err);
+      onDead();
+    }
+  )
+);
+
 export const subscribeOrders = (callback: (orders: OrderItem[]) => void) => {
-  const ordersRef = collection(db, 'Orders');
-  return onSnapshot(ordersRef, (snapshot) => {
-    const list: OrderItem[] = [];
-    snapshot.forEach((docSnap) => {
-      list.push({ id: docSnap.id, ...docSnap.data() } as OrderItem);
-    });
-    callback(list);
-  });
+  orderSubscribers.push(callback);
+  if (lastOrdersCache) callback(lastOrdersCache);
+  const release = acquireOrders();
+  return () => {
+    orderSubscribers = orderSubscribers.filter((cb) => cb !== callback);
+    release();
+  };
 };
 
 export const updateOrderStatus = async (
@@ -620,18 +641,11 @@ export const normalizeRequest = (
 
 // ================= SHARED ALL REQUESTS & ORDERS SUBSCRIPTION =================
 let allRequestsSubscribers: ((requests: UserRequest[]) => void)[] = [];
-let reqGroupUnsub: (() => void) | null = null;
-let incomingGroupUnsub: (() => void) | null = null;
-let offersGroupUnsub: (() => void) | null = null;
-let ordersUnsub: (() => void) | null = null;
 let sourceOrdersMap: Map<string, Record<string, any>> = new Map();
 let sourceRequestsMap: Map<string, Record<string, any>> = new Map();
 let sourceIncomingMap: Map<string, Record<string, any>> = new Map();
 let sourceOffersMap: Map<string, Record<string, any>> = new Map();
 let lastRequestsCache: UserRequest[] | null = null;
-let activeUsersUnsubHook: (() => void) | null = null;
-let activeBrokersUnsubHook: (() => void) | null = null;
-let activeDriversUnsubHook: (() => void) | null = null;
 
 const mergeOrderSources = (docId: string): { id: string; data: Record<string, any> } => {
   const offerData = sourceOffersMap.get(docId);
@@ -695,128 +709,97 @@ const emitAllRequests = () => {
   allRequestsSubscribers.forEach((cb) => cb(list));
 };
 
-const hydrateFallbackRequests = async () => {
-  try {
-    const list = await fetchAllRequestsRaw();
-    list.forEach(({ source, id, data }) => {
-      if (source === 'Orders') sourceOrdersMap.set(id, data);
-      else if (source === 'Requests') sourceRequestsMap.set(id, data);
-      else if (source === 'IncomingRequests') sourceIncomingMap.set(id, data);
-      else if (source === 'ReceivedOffers') sourceOffersMap.set(id, data);
-    });
-    emitAllRequests();
-  } catch (err) {
-    console.warn('[hydrateFallbackRequests] Fallback load error:', err);
-  }
+// Reading every user's, broker's and driver's records one by one is very expensive,
+// so it runs at most once, and only if Firestore refuses the combined queries.
+let fallbackRequestsLoad: Promise<void> | null = null;
+
+const hydrateFallbackRequests = (err: { code?: string }) => {
+  if (err.code !== 'permission-denied' && err.code !== 'failed-precondition') return;
+  fallbackRequestsLoad ??= fetchAllRequestsRaw()
+    .then((list) => {
+      list.forEach(({ source, id, data }) => {
+        if (source === 'Orders') sourceOrdersMap.set(id, data);
+        else if (source === 'Requests') sourceRequestsMap.set(id, data);
+        else if (source === 'IncomingRequests') sourceIncomingMap.set(id, data);
+        else if (source === 'ReceivedOffers') sourceOffersMap.set(id, data);
+      });
+      emitAllRequests();
+    })
+    .catch((loadErr) => console.warn('[hydrateFallbackRequests] Fallback load error:', loadErr));
 };
+
+const createRequestSourceListener = (
+  groupName: string,
+  target: Map<string, Record<string, any>>,
+  keyOf: (id: string, data: Record<string, any>) => string = (id) => id
+) =>
+  createSharedListener((onDead) =>
+    onSnapshot(
+      collectionGroup(db, groupName),
+      (snapshot) => {
+        if (target.size > 0 && isEmptyOfflineSnapshot(snapshot)) return;
+        target.clear();
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const key = keyOf(docSnap.id, data);
+          const existing = target.get(key);
+          target.set(key, existing ? { ...existing, ...data } : data);
+        });
+        if (allRequestsSubscribers.length > 0) emitAllRequests();
+      },
+      (err) => {
+        console.warn(`[subscribeAllRequests] ${groupName} collectionGroup error:`, err);
+        onDead();
+        hydrateFallbackRequests(err);
+      }
+    )
+  );
+
+const acquireRequestGroup = createRequestSourceListener('Requests', sourceRequestsMap);
+const acquireIncomingGroup = createRequestSourceListener('IncomingRequests', sourceIncomingMap);
+const acquireOffersGroup = createRequestSourceListener('ReceivedOffers', sourceOffersMap, (id, d) =>
+  (d.order_id || d.orderId || id).toString()
+);
 
 export const subscribeAllRequests = (callback: (requests: UserRequest[]) => void) => {
   allRequestsSubscribers.push(callback);
-  if (lastRequestsCache) {
-    callback(lastRequestsCache);
-  }
+  // Rebuild rather than replay: names or orders may have changed while no page was listening.
+  if (lastRequestsCache || lastOrdersCache) emitAllRequests();
 
-  // Ensure shared stakeholder listeners are active
-  if (!activeUsersUnsubHook) activeUsersUnsubHook = subscribeUsers(() => {});
-  if (!activeBrokersUnsubHook) activeBrokersUnsubHook = subscribeBrokers(() => {});
-  if (!activeDriversUnsubHook) activeDriversUnsubHook = subscribeDrivers(() => {});
-
-  if (!reqGroupUnsub) {
-    reqGroupUnsub = onSnapshot(
-      collectionGroup(db, 'Requests'),
-      (snapshot) => {
-        sourceRequestsMap.clear();
-        snapshot.forEach((docSnap) => {
-          const existing = sourceRequestsMap.get(docSnap.id);
-          sourceRequestsMap.set(docSnap.id, existing ? { ...existing, ...docSnap.data() } : docSnap.data());
-        });
-        emitAllRequests();
-      },
-      (err) => {
-        console.warn('[subscribeAllRequests] Requests collectionGroup error, falling back:', err);
-        hydrateFallbackRequests();
-      }
-    );
-  }
-
-  if (!incomingGroupUnsub) {
-    incomingGroupUnsub = onSnapshot(
-      collectionGroup(db, 'IncomingRequests'),
-      (snapshot) => {
-        sourceIncomingMap.clear();
-        snapshot.forEach((docSnap) => {
-          const existing = sourceIncomingMap.get(docSnap.id);
-          sourceIncomingMap.set(docSnap.id, existing ? { ...existing, ...docSnap.data() } : docSnap.data());
-        });
-        emitAllRequests();
-      },
-      (err) => {
-        console.warn('[subscribeAllRequests] IncomingRequests collectionGroup error, falling back:', err);
-        hydrateFallbackRequests();
-      }
-    );
-  }
-
-  if (!offersGroupUnsub) {
-    offersGroupUnsub = onSnapshot(
-      collectionGroup(db, 'ReceivedOffers'),
-      (snapshot) => {
-        sourceOffersMap.clear();
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          const key = (d.order_id || d.orderId || docSnap.id).toString();
-          const existing = sourceOffersMap.get(key);
-          sourceOffersMap.set(key, existing ? { ...existing, ...d } : d);
-        });
-        emitAllRequests();
-      },
-      (err) => {
-        console.warn('[subscribeAllRequests] ReceivedOffers collectionGroup error, falling back:', err);
-        hydrateFallbackRequests();
-      }
-    );
-  }
-
-  if (!ordersUnsub) {
-    ordersUnsub = onSnapshot(
-      collection(db, 'Orders'),
-      (snapshot) => {
-        sourceOrdersMap.clear();
-        snapshot.forEach((docSnap) => {
-          sourceOrdersMap.set(docSnap.id, docSnap.data());
-        });
-        emitAllRequests();
-      },
-      (err) => {
-        console.warn('[subscribeAllRequests] Orders listener error:', err);
-      }
-    );
-  }
-
-  // Trigger initial hydration fallback once so historical subcollections never start blank
-  if (!lastRequestsCache || lastRequestsCache.length === 0) {
-    hydrateFallbackRequests();
-  }
+  const releases = [
+    acquireUsers,
+    acquireBrokers,
+    acquireDrivers,
+    acquireRequestGroup,
+    acquireIncomingGroup,
+    acquireOffersGroup,
+    acquireOrders,
+  ].map((acquire) => acquire());
 
   return () => {
     allRequestsSubscribers = allRequestsSubscribers.filter((cb) => cb !== callback);
-
-    if (allRequestsSubscribers.length === 0) {
-      if (reqGroupUnsub) { reqGroupUnsub(); reqGroupUnsub = null; }
-      if (incomingGroupUnsub) { incomingGroupUnsub(); incomingGroupUnsub = null; }
-      if (offersGroupUnsub) { offersGroupUnsub(); offersGroupUnsub = null; }
-      if (ordersUnsub) { ordersUnsub(); ordersUnsub = null; }
-      if (activeUsersUnsubHook) { activeUsersUnsubHook(); activeUsersUnsubHook = null; }
-      if (activeBrokersUnsubHook) { activeBrokersUnsubHook(); activeBrokersUnsubHook = null; }
-      if (activeDriversUnsubHook) { activeDriversUnsubHook(); activeDriversUnsubHook = null; }
-      sourceOrdersMap.clear();
-      sourceRequestsMap.clear();
-      sourceIncomingMap.clear();
-      sourceOffersMap.clear();
-      lastRequestsCache = null;
-    }
+    releases.forEach((release) => release());
   };
 };
+
+// Signing out or switching admin account: forget everything loaded so far.
+onListenersReset(() => {
+  cachedUsers = {};
+  cachedBrokers = {};
+  cachedDrivers = {};
+  lastUsersCache = null;
+  lastBrokersCache = null;
+  lastDriversCache = null;
+  lastOrdersCache = null;
+  lastRequestsCache = null;
+  fallbackRequestsLoad = null;
+  sourceOrdersMap.clear();
+  sourceRequestsMap.clear();
+  sourceIncomingMap.clear();
+  sourceOffersMap.clear();
+  rawReviews.clear();
+  reviewsLoaded = false;
+});
 
 const fetchAllRequestsRaw = async (): Promise<
   Array<{ source: 'Orders' | 'Requests' | 'IncomingRequests' | 'ReceivedOffers'; id: string; data: Record<string, any> }>
@@ -1038,18 +1021,12 @@ export const subscribeAuditLogs = (callback: (logs: AuditLog[]) => void) => {
 };
 
 // ================= RATINGS & REVIEWS =================
-export const subscribeAllReviews = (callback: (reviews: ReviewRating[]) => void) => {
-  const reviewsMap = new Map<string, ReviewRating>();
+let reviewSubscribers: ((reviews: ReviewRating[]) => void)[] = [];
+const rawReviews = new Map<string, Record<string, any>>();
+let reviewsLoaded = false;
 
-  const emit = () => {
-    const list = Array.from(reviewsMap.values());
-    list.sort((a, b) => {
-      const timeA = a.created_at?.toMillis ? a.created_at.toMillis() : (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0);
-      const timeB = b.created_at?.toMillis ? b.created_at.toMillis() : (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0);
-      return timeB - timeA;
-    });
-    callback(list);
-  };
+const buildReviews = (): ReviewRating[] => {
+  const reviewsMap = new Map<string, ReviewRating>();
 
   const processDoc = (id: string, data: any) => {
     const revieweeId = data.reviewee_id || data.targetId || '';
@@ -1099,21 +1076,43 @@ export const subscribeAllReviews = (callback: (reviews: ReviewRating[]) => void)
     reviewsMap.set(id, item);
   };
 
-  // 1. Listen to root Reviews collection
-  const unsubRoot = onSnapshot(collection(db, 'Reviews'), (snapshot) => {
-    snapshot.forEach((d) => processDoc(d.id, d.data()));
-    emit();
-  }, (err) => console.warn('Reviews root collection listener:', err));
+  rawReviews.forEach((data, id) => processDoc(id, data));
+  const list = Array.from(reviewsMap.values());
+  list.sort((a, b) => {
+    const timeA = a.created_at?.toMillis ? a.created_at.toMillis() : (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0);
+    const timeB = b.created_at?.toMillis ? b.created_at.toMillis() : (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0);
+    return timeB - timeA;
+  });
+  return list;
+};
 
-  // 2. Listen to collectionGroup('Reviews') to capture any subcollection reviews
-  const unsubGroup = onSnapshot(collectionGroup(db, 'Reviews'), (snapshot) => {
-    snapshot.forEach((d) => processDoc(d.id, d.data()));
-    emit();
-  }, (err) => console.warn('Reviews collectionGroup listener:', err));
+// The collection-group query already includes the root Reviews collection, so
+// listening to both would pay for every root review twice.
+const acquireReviews = createSharedListener((onDead) =>
+  onSnapshot(
+    collectionGroup(db, 'Reviews'),
+    (snapshot) => {
+      if (reviewsLoaded && isEmptyOfflineSnapshot(snapshot)) return;
+      reviewsLoaded = true;
+      rawReviews.clear();
+      snapshot.forEach((d) => rawReviews.set(d.id, d.data()));
+      const list = buildReviews();
+      reviewSubscribers.forEach((cb) => cb(list));
+    },
+    (err) => {
+      console.warn('Reviews collectionGroup listener:', err);
+      onDead();
+    }
+  )
+);
 
+export const subscribeAllReviews = (callback: (reviews: ReviewRating[]) => void) => {
+  reviewSubscribers.push(callback);
+  if (reviewsLoaded) callback(buildReviews());
+  const release = acquireReviews();
   return () => {
-    unsubRoot();
-    unsubGroup();
+    reviewSubscribers = reviewSubscribers.filter((cb) => cb !== callback);
+    release();
   };
 };
 

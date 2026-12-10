@@ -10,6 +10,8 @@ import logging
 from typing import Optional, Dict, Any
 from fastapi import Header, HTTPException, status
 
+from api.firestore_errors import ADMIN_CHECK_QUOTA_MESSAGE, is_quota_error
+
 logger = logging.getLogger("trucklink.auth")
 
 try:
@@ -133,6 +135,12 @@ async def verify_admin_token(
         raise
     except Exception as e:
         logger.error(f"Error verifying Admins doc for {uid}: {e}")
+        # Access is still refused; only the reason reported is different.
+        if is_quota_error(e):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=ADMIN_CHECK_QUOTA_MESSAGE,
+            )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to verify admin record.",

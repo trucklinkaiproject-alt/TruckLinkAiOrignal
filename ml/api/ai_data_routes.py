@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from api.auth import verify_admin_token
+from api.firestore_errors import is_quota_error
 
 logger = logging.getLogger("trucklink.ai_data_routes")
 
@@ -68,14 +69,6 @@ def _db() -> Any:
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def is_quota_error(exc: BaseException) -> bool:
-    """True for Firestore 'RESOURCE_EXHAUSTED' / HTTP 429 (daily quota used up)."""
-    name = type(exc).__name__
-    text = str(exc).lower()
-    return name in ("ResourceExhausted", "TooManyRequests") or "resource_exhausted" in text \
-        or "quota exceeded" in text or "429" in text
 
 
 # ────────────────────────────── milestones ───────────────────────────────

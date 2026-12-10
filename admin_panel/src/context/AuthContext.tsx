@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   User as FirebaseUser,
   onAuthStateChanged,
@@ -7,6 +7,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
+import { resetSharedListeners } from '../services/sharedListener';
 import { AdminUser } from '../types/models';
 
 interface AuthContextType {
@@ -15,6 +16,9 @@ interface AuthContextType {
   isAdmin: boolean;
   loading: boolean;
   authError: string | null;
+  /** The admin check could not be completed (Firebase unreachable or out of quota). Access stays refused. */
+  adminCheckFailed: boolean;
+  retryAdminCheck: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -27,8 +31,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [adminCheckFailed, setAdminCheckFailed] = useState<boolean>(false);
+  const lastUid = useRef<string | null>(null);
 
   const verifyAdminUser = useCallback(async (user: FirebaseUser | null) => {
+    setAdminCheckFailed(false);
     if (!user) {
       setCurrentUser(null);
       setAdminProfile(null);
@@ -80,13 +87,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCurrentUser(user);
       setAdminProfile(null);
       setIsAdmin(false);
-      setAuthError(error?.message || 'Failed to verify admin permissions.');
+      // Firestore reports an exhausted daily quota as either of these codes.
+      if (error?.code === 'resource-exhausted' || error?.code === 'unavailable') {
+        setAdminCheckFailed(true);
+        setAuthError(
+          "Firebase's free daily limit may be used up (it resets around 12-1 PM Pakistan time), or the internet connection is down."
+        );
+      } else {
+        setAuthError(error?.message || 'Failed to verify admin permissions.');
+      }
       return false;
     }
   }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      // Signed out or switched account: close live listeners and drop loaded data.
+      const uid = user?.uid ?? null;
+      if (lastUid.current !== null && lastUid.current !== uid) resetSharedListeners();
+      lastUid.current = uid;
+
       setLoading(true);
       await verifyAdminUser(user);
       setLoading(false);
@@ -100,6 +120,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const cred = await signInWithEmailAndPassword(auth, email, password);
       await verifyAdminUser(cred.user);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const retryAdminCheck = async () => {
+    setLoading(true);
+    try {
+      await verifyAdminUser(auth.currentUser);
     } finally {
       setLoading(false);
     }
@@ -121,6 +150,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin,
         loading,
         authError,
+        adminCheckFailed,
+        retryAdminCheck,
         login,
         logout,
       }}

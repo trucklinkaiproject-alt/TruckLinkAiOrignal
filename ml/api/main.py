@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from google.api_core.exceptions import TooManyRequests
 from dotenv import load_dotenv
 
 # Ensure ml root directory is on PYTHONPATH
@@ -44,6 +46,7 @@ from api.ml_admin_routes import (
     configure_ml_routes,
 )
 from api.ai_data_routes import ai_data_router, configure_ai_data_routes
+from api.firestore_errors import QUOTA_MESSAGE
 from config.retraining_config import RetrainingConfig
 from models.artifact_store import ModelArtifactStore
 
@@ -297,6 +300,15 @@ app.include_router(admin_router)
 app.include_router(ml_admin_router)
 app.include_router(ml_internal_router)
 app.include_router(ai_data_router)
+
+
+@app.exception_handler(TooManyRequests)
+async def _firestore_quota_handler(request: Request, exc: TooManyRequests):
+    """Admin routes: report an exhausted Firestore quota as 429 instead of a bare 500."""
+    logger.warning(f"Firestore quota exhausted on {request.url.path}")
+    if request.url.path.startswith("/admin"):
+        return JSONResponse(status_code=429, content={"detail": QUOTA_MESSAGE})
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
 
 # Auto-initialize on import so TestClient works seamlessly
 init_services()
