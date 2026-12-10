@@ -185,7 +185,55 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
     );
   }
 
+  static const TextStyle _tabLabelStyle = TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5);
+  static const double _tabHorizontalPadding = 14;
+
+  /// Width-driven tab layout (not device-type driven):
+  ///  1. Every tab fits at the widest label's width → fixed, evenly
+  ///     distributed tabs spanning the full content width.
+  ///  2. Tabs fit only at their natural widths → natural widths, centered.
+  ///  3. Otherwise → natural widths, horizontally scrollable from the start.
   Widget _buildTabBarWithCounts(List<int>? counts) {
+    final labels = List.generate(
+      _tabLabels.length,
+      (i) => counts == null ? _tabLabels[i] : "${_tabLabels[i]} (${counts[i]})",
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const double containerPadding = 3;
+        final double available = constraints.maxWidth - containerPadding * 2;
+        final textScaler = MediaQuery.textScalerOf(context);
+        double widest = 0;
+        double natural = 0;
+        for (final label in labels) {
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: _tabLabelStyle),
+            textDirection: TextDirection.ltr,
+            textScaler: textScaler,
+            maxLines: 1,
+          )..layout();
+          if (painter.width > widest) widest = painter.width;
+          natural += painter.width + _tabHorizontalPadding * 2;
+        }
+        final double neededForEven = (widest + _tabHorizontalPadding * 2) * labels.length;
+        final bool fitsEvenly = available.isFinite && neededForEven <= available;
+        final bool fitsNaturally = available.isFinite && natural <= available;
+        return _buildTabBarContainer(
+          labels,
+          scrollable: !fitsEvenly,
+          alignment: fitsEvenly
+              ? TabAlignment.fill
+              : (fitsNaturally ? TabAlignment.center : TabAlignment.start),
+        );
+      },
+    );
+  }
+
+  Widget _buildTabBarContainer(
+    List<String> labels, {
+    required bool scrollable,
+    required TabAlignment alignment,
+  }) {
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.all(3),
@@ -202,9 +250,9 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
       ),
       child: TabBar(
         controller: _tabController,
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+        isScrollable: scrollable,
+        tabAlignment: alignment,
+        labelPadding: const EdgeInsets.symmetric(horizontal: _tabHorizontalPadding),
         indicator: BoxDecoration(
           color: Appcolors.tertiaryGreen,
           borderRadius: BorderRadius.circular(30),
@@ -219,17 +267,19 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
         indicatorSize: TabBarIndicatorSize.tab,
         labelColor: Colors.white,
         unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+        labelStyle: _tabLabelStyle,
         unselectedLabelStyle: const TextStyle(
           fontWeight: FontWeight.w600,
           fontSize: 12.5,
         ),
         dividerColor: Colors.transparent,
         splashBorderRadius: BorderRadius.circular(30),
-        tabs: List.generate(_tabLabels.length, (i) {
-          final label = counts == null ? _tabLabels[i] : "${_tabLabels[i]} (${counts[i]})";
-          return Tab(height: 38, text: label);
-        }),
+        tabs: labels
+            .map((label) => Tab(
+                  height: 38,
+                  child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.visible),
+                ))
+            .toList(),
       ),
     );
   }
