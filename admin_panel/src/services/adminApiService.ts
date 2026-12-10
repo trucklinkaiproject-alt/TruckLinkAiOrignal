@@ -166,6 +166,76 @@ export interface MlPipelineStatus {
   versions?: MlVersionSummary[];
 }
 
+export interface AiDataStatsPayload {
+  stats: {
+    orders: {
+      total_shipment_requests: number;
+      completed: number;
+      cancelled: number;
+      rejected: number;
+      pending: number;
+      other_in_progress: number;
+    };
+    brokers: number;
+    drivers: number;
+    synthetic_orders: number;
+    training: {
+      genuine_labeled_outcomes: number;
+      training_ready_records: number;
+      labeled_but_not_training_ready: number;
+      invalid_or_incomplete_orders_last_sync?: number | null;
+      synthetic_orders_skipped_last_sync?: number | null;
+      awaiting_synchronization: number;
+      last_outcome_sync_at_utc?: string | null;
+      last_trained_at_outcome_count: number;
+      eligibility?: RetrainEligibility;
+    };
+    definitions?: Record<string, string>;
+  };
+  synced_at_utc: string;
+  freshness: 'live' | 'cached';
+  quota_exceeded: boolean;
+  message?: string;
+}
+
+export interface RetrainEligibility {
+  milestones: number[];
+  minimum_required: number;
+  valid_genuine_outcomes: number;
+  last_trained_at_outcome_count: number;
+  next_milestone: number | null;
+  milestone_reached: boolean;
+  remaining_to_next_milestone: number;
+  manual_retraining_allowed: boolean;
+}
+
+export interface RetrainJob {
+  job_id: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'rejected_insufficient_data' | 'stale' | string;
+  stage?: string;
+  requested_by_email?: string;
+  requested_at_utc?: string;
+  started_at_utc?: string;
+  finished_at_utc?: string;
+  github_run_url?: string;
+  pipeline_status?: string;
+  promoted?: boolean;
+  candidate_version?: string | null;
+  active_version?: string | null;
+  rejection_reasons?: string[] | null;
+  message?: string;
+}
+
+export type ExportDataset = 'requests' | 'brokers' | 'drivers' | 'training-outcomes';
+
+/** Thrown when Firebase's daily quota is exhausted, so pages can say so honestly. */
+export class QuotaExceededError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QuotaExceededError';
+  }
+}
+
 async function getAdminAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
   if (!user) {
@@ -207,7 +277,9 @@ async function adminFetch<T>(path: string, init: RequestInit): Promise<T> {
         parsed?.detail ||
         parsed?.message ||
         `Request failed with status ${response.status}`;
-      throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      const text = typeof msg === 'string' ? msg : JSON.stringify(msg);
+      if (response.status === 429) throw new QuotaExceededError(text);
+      throw new Error(text);
     }
 
     return parsed as T;
@@ -352,4 +424,68 @@ export const adminApiService = {
         reason,
       }),
     }),
+
+  getAiDataStats: (refresh = true) =>
+    adminFetch<AiDataStatsPayload>(`/admin/ml/data-stats?refresh=${refresh ? 'true' : 'false'}`, {
+      method: 'GET',
+    }),
+
+  requestRetraining: () =>
+    adminFetch<{ success: boolean; job: RetrainJob; eligibility: RetrainEligibility }>(
+      '/admin/ml/retrain-request',
+      { method: 'POST' }
+    ),
+
+  getRetrainJob: () =>
+    adminFetch<{ job: RetrainJob | null; runner_configured: boolean }>('/admin/ml/retrain-job', {
+      method: 'GET',
+    }),
+
+  /**
+   * Downloads a complete CSV export built server-side from every Firestore
+   * page. Nothing is saved unless the whole export succeeded.
+   */
+  downloadCsvExport: async (dataset: ExportDataset): Promise<{ rows: number; filename: string }> => {
+    const headers = await getAdminAuthHeaders();
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 120000);
+    try {
+      const response = await fetch(`${ADMIN_API_BASE_URL}/admin/exports/${dataset}.csv`, {
+        method: 'GET',
+        headers: { Authorization: headers.Authorization, Accept: 'text/csv' },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        let detail = `Export failed with status ${response.status}`;
+        try {
+          const j = await response.json();
+          detail = j?.detail || detail;
+        } catch {
+          /* non-JSON error body */
+        }
+        if (response.status === 429) throw new QuotaExceededError(detail);
+        throw new Error(detail);
+      }
+      const blob = await response.blob();
+      const cd = response.headers.get('Content-Disposition') || '';
+      const match = cd.match(/filename="([^"]+)"/);
+      const filename = match?.[1] || `trucklink_${dataset}.csv`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      return { rows: Number(response.headers.get('X-Export-Row-Count') || 0), filename };
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Export timed out (the AI server may be waking up). Please retry.');
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  },
 };

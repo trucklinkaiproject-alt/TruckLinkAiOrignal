@@ -203,37 +203,14 @@ def trigger_ml_retraining(
     admin_ctx: Dict[str, Any] = Depends(verify_admin_token),
 ):
     """
-    Executes threshold-guarded (or admin-forced) candidate training, real-data evaluation,
-    and atomic promotion if and only if acceptance gates pass.
+    Kept for Admin Panel compatibility. Training no longer runs inside the
+    Render inference service: this queues a GitHub Actions training job via
+    /admin/ml/retrain-request. `force` cannot bypass the minimum number of
+    genuine labelled outcomes.
     """
-    db = _require_db()
-    cfg = RetrainingConfig.load(db=db)
-    store = ModelArtifactStore(db=db, storage_bucket_name=cfg.firebase_storage_bucket)
+    from api.ai_data_routes import request_retraining
 
-    def _on_activated(active_rec: Dict[str, Any]) -> None:
-        if _reload_callback is not None:
-            _reload_callback(active_rec)
-
-    res = run_retraining_pipeline(
-        db=db,
-        config=cfg,
-        artifact_store=store,
-        force=req.force,
-        trigger_source=f"admin:{admin_ctx.get('uid', 'unknown')}",
-        on_model_activated=_on_activated,
-    )
-    _write_ml_audit_log(
-        db,
-        admin_ctx,
-        "ADMIN_TRIGGER_ML_RETRAINING",
-        res.get("run_id", "unknown"),
-        {
-            "force": req.force,
-            "status": res.get("status"),
-            "active_version": res.get("active_version"),
-        },
-    )
-    return res
+    return request_retraining(admin_ctx)
 
 
 @ml_admin_router.post("/rollback")
@@ -336,22 +313,9 @@ def scheduled_retrain_check(
             detail="Unauthorized cron trigger secret.",
         )
 
-    db = _require_db()
-    cfg = RetrainingConfig.load(db=db)
-    if not cfg.auto_retrain_enabled:
-        return {"success": True, "status": "auto_retrain_disabled"}
-
-    store = ModelArtifactStore(db=db, storage_bucket_name=cfg.firebase_storage_bucket)
-
-    def _on_activated(active_rec: Dict[str, Any]) -> None:
-        if _reload_callback is not None:
-            _reload_callback(active_rec)
-
-    return run_retraining_pipeline(
-        db=db,
-        config=cfg,
-        artifact_store=store,
-        force=False,
-        trigger_source="scheduled_cron",
-        on_model_activated=_on_activated,
-    )
+    # Training is executed by GitHub Actions, never inside the web service.
+    return {
+        "success": True,
+        "status": "training_moved_to_github_actions",
+        "detail": "Use the Admin Panel 'Retrain AI Model' button (POST /admin/ml/retrain-request).",
+    }

@@ -45,6 +45,7 @@ import {
   FileCheck,
   Plus,
 } from 'lucide-react';
+import { CsvExportButton } from '../components/common/CsvExportButton';
 
 export const Requests: React.FC = () => {
   const [requests, setRequests] = useState<UserRequest[]>([]);
@@ -655,6 +656,7 @@ export const Requests: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
+          <CsvExportButton dataset="requests" />
           <div className="px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 flex items-center gap-2">
             <Layers className="w-3.5 h-3.5 text-amber-400" />
             <span>

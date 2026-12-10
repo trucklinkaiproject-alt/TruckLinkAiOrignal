@@ -48,6 +48,13 @@ from training.feature_engineering import (
     compute_priority_component_scores,
     compute_weighted_priority_score,
 )
+from inference.ranking_strategy import (
+    RANKING_STRATEGIES,
+    score_candidates,
+    strategy_from_env,
+    validate_hybrid_weights,
+    weights_from_env,
+)
 
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))
 DEFAULT_MODEL_PATH = os.path.join(BASE_DIR, "models", "broker_recommender.pkl")
@@ -67,6 +74,8 @@ class BrokerRecommender:
         ml_blend_weight: float = DEFAULT_ML_BLEND_WEIGHT,
         require_fresh_heartbeat: bool = True,
         max_heartbeat_age_seconds: int = MAX_DRIVER_HEARTBEAT_AGE_SECONDS,
+        ranking_strategy: Optional[str] = None,
+        hybrid_weights: Optional[Dict[str, float]] = None,
     ):
         self.model_path = model_path
         self.schema_path = schema_path
@@ -82,6 +91,13 @@ class BrokerRecommender:
             raise ValueError(f"ml_blend_weight must be in [0.0, 1.0], got {ml_blend_weight}")
         self.ml_blend_weight = float(ml_blend_weight)
         self.priority_blend_weight = round(1.0 - self.ml_blend_weight, 6)
+        # Final ranking strategy validated in training/model_selection_report.py.
+        self.ranking_strategy = ranking_strategy or strategy_from_env()
+        if self.ranking_strategy not in RANKING_STRATEGIES:
+            raise ValueError(f"Unknown ranking strategy '{self.ranking_strategy}'")
+        self.hybrid_weights = dict(hybrid_weights or weights_from_env())
+        if self.ranking_strategy in ("ml_distance", "ml_distance_performance"):
+            validate_hybrid_weights(self.hybrid_weights, self.ranking_strategy)
         self._load_artifacts()
 
     def _load_artifacts(self) -> None:
@@ -415,10 +431,13 @@ class BrokerRecommender:
             ml_scores = 1.0 / (1.0 + np.exp(-np.clip(raw_pred, -10.0, 10.0)))
 
         priority_scores = compute_weighted_priority_score(df_scores, self.ranking_weights)
-        final_scores = np.clip(
-            self.ml_blend_weight * ml_scores + self.priority_blend_weight * priority_scores,
-            0.0,
-            1.0,
+        final_scores = score_candidates(
+            self.ranking_strategy,
+            ml_scores,
+            df_scores,
+            weights=self.hybrid_weights,
+            legacy_priority_score=priority_scores,
+            legacy_ml_weight=self.ml_blend_weight,
         )
 
         results: List[Dict[str, Any]] = []
@@ -536,6 +555,7 @@ class BrokerRecommender:
             "recommendations": top_recommendations,
             "total_eligible_brokers": total_eligible,
             "ai_executed": True,
+            "ranking_strategy": self.ranking_strategy,
         }
         if include_candidate_snapshots:
             for item in results:

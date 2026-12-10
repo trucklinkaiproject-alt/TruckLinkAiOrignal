@@ -41,3 +41,10 @@ class CreateReqErrorState extends CreateReqState {
 
   CreateReqErrorState(this.errorMessage);
 }
+
+/// The request could not reach Firebase (quota exhausted / offline) and was
+/// saved on the device for automatic sync. It has NOT been submitted yet.
+class CreateReqPendingSyncState extends CreateReqState {
+  final String message;
+  CreateReqPendingSyncState(this.message);
+}

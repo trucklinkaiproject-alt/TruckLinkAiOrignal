@@ -163,6 +163,7 @@ def test_ranking_weight_sensitivity_flips_priority(recommender):
             "experience_and_other": 0.5,
         }),
         ml_blend_weight=0.10,
+        ranking_strategy="legacy_blend",  # this test checks the legacy weights
     )
     res_close_first = rec_dist_heavy.recommend_brokers(
         31.5204, 74.3587, "Truck", brokers, drivers_map
@@ -183,6 +184,7 @@ def test_ranking_weight_sensitivity_flips_priority(recommender):
             "experience_and_other": 1,
         }),
         ml_blend_weight=0.10,
+        ranking_strategy="legacy_blend",  # this test checks the legacy weights
     )
     res_rating_first = rec_rating_heavy.recommend_brokers(
         31.5204, 74.3587, "Truck", brokers, drivers_map
@@ -517,7 +519,7 @@ def test_equal_distance_same_fleet_picks_better_performance(recommender):
     assert "Recommended because" in res[0]["recommendation_summary"]
 
 
-def test_api_returns_ranked_top_k_and_excludes_active_ride_drivers():
+def test_api_returns_single_top_broker_and_excludes_active_ride_drivers():
     fake_repo = MagicMock()
     fake_repo.is_connected = True
     fake_repo.fetch_active_ride_driver_ids.return_value = {"d_on_active_order"}
@@ -553,9 +555,9 @@ def test_api_returns_ranked_top_k_and_excludes_active_ride_drivers():
     body = resp.json()
     assert body["ai_executed"] is True
     assert body["total_eligible_brokers"] == 2  # tariq excluded by active ride!
-    # Up to 3 ranked brokers are returned (audit ML-04); both eligible here.
-    assert body["count"] == 2
-    assert len(body["recommendations"]) == 2
+    # Exactly ONE broker is returned (product decision: Top 1 only).
+    assert body["count"] == 1
+    assert len(body["recommendations"]) == 1
     assert body["recommendations"][0]["broker_id"] == "b_valid_1"
     returned_ids = {r["broker_id"] for r in body["recommendations"]}
     assert "tariq" not in returned_ids  # busy driver -> broker ineligible

@@ -17,6 +17,7 @@ import 'package:trucklinkai_orignal/Features/User%20Module/bloc/OrderDetailBloc/
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/OrderDetailBloc/orderDetialCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/userstate.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/pendingSyncBanner.dart';
 
 class ShipperHomePage extends StatefulWidget {
   const ShipperHomePage({super.key});
@@ -134,7 +135,7 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    
+                    const PendingSyncBanner(),
                     Row(
                       children: [
                         StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(

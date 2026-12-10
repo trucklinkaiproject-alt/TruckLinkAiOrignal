@@ -29,6 +29,7 @@ import 'package:trucklinkai_orignal/Features/User%20Module/bloc/brokerRecommenda
 import 'Core/Constants/firebase_options.dart';
 import 'Features/Driver Module/Services/web_heartbeat_bridge.dart';
 import 'router.dart';
+import 'package:trucklinkai_orignal/Core/Services/pendingOrderSyncService.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,6 +64,10 @@ void main() async {
       AppLogger.warn("Failed to start web presence relay: $e", "Main");
     }
   }
+
+  // Retries shipment requests saved on the device while Firebase was out of
+  // quota or unreachable (see PendingOrderSyncService).
+  PendingOrderSyncService.instance.start();
 
   runApp(
     MultiBlocProvider(

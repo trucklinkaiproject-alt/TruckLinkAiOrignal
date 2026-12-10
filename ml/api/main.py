@@ -43,6 +43,7 @@ from api.ml_admin_routes import (
     ml_internal_router,
     configure_ml_routes,
 )
+from api.ai_data_routes import ai_data_router, configure_ai_data_routes
 from config.retraining_config import RetrainingConfig
 from models.artifact_store import ModelArtifactStore
 
@@ -69,12 +70,9 @@ def _build_recommender_instance() -> BrokerRecommender:
     meta_path = os.getenv("MODEL_METADATA_PATH", os.path.join(ML_ROOT, "models", "model_metadata.json"))
 
     max_dist = float(os.getenv("MAX_ACCEPTABLE_DRIVER_DISTANCE_KM", "150.0"))
-    # Up to 3 ranked brokers (audit ML-04): with ~2 eligible brokers per
-    # request a single pick hides useful alternatives from the shipper.
-    try:
-        top_k = min(3, max(1, int(os.getenv("TOP_K_RECOMMENDATIONS", "3"))))
-    except ValueError:
-        top_k = 3
+    # Product decision: return exactly ONE broker (the top-ranked eligible
+    # one). Not configurable on purpose so it cannot silently change.
+    top_k = 1
 
     return BrokerRecommender(
         model_path=model_path,
@@ -228,6 +226,9 @@ def init_services():
         db_provider=lambda: repository.db if (repository is not None and repository.is_connected) else None,
         reload_callback=reload_active_recommender,
     )
+    configure_ai_data_routes(
+        db_provider=lambda: repository.db if (repository is not None and repository.is_connected) else None,
+    )
 
 
 @asynccontextmanager
@@ -256,6 +257,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept", "x-ml-cron-secret"],
+    expose_headers=["Content-Disposition", "X-Export-Row-Count", "X-Export-Generated-At"],
 )
 
 
@@ -294,6 +296,7 @@ def enforce_recommend_rate_limit(request: Request, uid: str) -> None:
 app.include_router(admin_router)
 app.include_router(ml_admin_router)
 app.include_router(ml_internal_router)
+app.include_router(ai_data_router)
 
 # Auto-initialize on import so TestClient works seamlessly
 init_services()

@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BrainCircuit,
   RefreshCw,
-  Play,
   RotateCcw,
   CheckCircle2,
   XCircle,
@@ -11,7 +10,9 @@ import {
   Lock,
   Layers,
 } from 'lucide-react';
-import { adminApiService, MlPipelineStatus } from '../services/adminApiService';
+import { adminApiService, AiDataStatsPayload, MlPipelineStatus, RetrainEligibility } from '../services/adminApiService';
+import { AiDataManagementPanel } from '../components/ml/AiDataManagementPanel';
+import { RetrainingJobPanel } from '../components/ml/RetrainingJobPanel';
 import { StatsCard } from '../components/common/StatsCard';
 import { Badge } from '../components/common/Badge';
 
@@ -34,6 +35,10 @@ export const MlPipeline: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [eligibility, setEligibility] = useState<RetrainEligibility | null>(null);
+  const handleStats = useCallback((p: AiDataStatsPayload) => {
+    setEligibility(p.stats?.training?.eligibility ?? null);
+  }, []);
 
   const loadStatus = async () => {
     setLoading(true);
@@ -63,23 +68,6 @@ export const MlPipeline: React.FC = () => {
       await loadStatus();
     } catch (err: any) {
       setBanner({ type: 'err', text: err?.message || 'Outcome sync failed.' });
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleTrigger = async (force: boolean) => {
-    setBusyAction(force ? 'force' : 'auto');
-    setBanner(null);
-    try {
-      const res = await adminApiService.triggerMlRetraining(force);
-      setBanner({
-        type: res.success === false ? 'err' : 'ok',
-        text: res.message || `Pipeline completed with status: ${res.status}`,
-      });
-      await loadStatus();
-    } catch (err: any) {
-      setBanner({ type: 'err', text: err?.message || 'Retraining trigger failed.' });
     } finally {
       setBusyAction(null);
     }
@@ -138,14 +126,6 @@ export const MlPipeline: React.FC = () => {
             Sync Genuine Outcomes
           </button>
           <button
-            onClick={() => handleTrigger(false)}
-            disabled={busyAction !== null}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50"
-          >
-            <Play className="w-3.5 h-3.5" />
-            Run Threshold Check
-          </button>
-          <button
             onClick={() => handleRollback()}
             disabled={busyAction !== null || !status?.previous_model_version}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 text-xs font-bold border border-amber-500/30 disabled:opacity-40"
@@ -172,6 +152,9 @@ export const MlPipeline: React.FC = () => {
           <span>{banner.text}</span>
         </div>
       )}
+
+      <AiDataManagementPanel onStats={handleStats} />
+      <RetrainingJobPanel eligibility={eligibility} onJobFinished={loadStatus} />
 
       {/* Primary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

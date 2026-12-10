@@ -17,8 +17,8 @@ services:
         value: production
       - key: MAX_ACCEPTABLE_DRIVER_DISTANCE_KM
         value: "150.0"
-      - key: TOP_K_RECOMMENDATIONS
-        value: "3"
+      - key: RANKING_STRATEGY
+        value: "ml_distance_performance"
       - key: ML_AUTO_RETRAIN_ENABLED
         value: "false"
       - key: ML_RETRAIN_THRESHOLD
@@ -32,6 +32,12 @@ services:
       - key: ML_MIN_ROC_AUC
         value: "0.65"
       - key: ML_CRON_SECRET
+        sync: false
+      - key: ML_TRAINING_MILESTONES
+        value: "500,1000,5000,10000"
+      # Fine-grained GitHub token (this repo only, Actions: read & write).
+      # Lets the admin "Retrain AI Model" button start the training workflow.
+      - key: GITHUB_DISPATCH_TOKEN
         sync: false
       - key: FIREBASE_CREDENTIALS_JSON
         sync: false

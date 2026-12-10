@@ -36,6 +36,7 @@ import {
   AlertTriangle,
   PackageCheck,
 } from 'lucide-react';
+import { CsvExportButton } from '../components/common/CsvExportButton';
 
 export const Brokers: React.FC = () => {
   const [brokers, setBrokers] = useState<BrokerProfile[]>([]);
@@ -495,6 +496,7 @@ export const Brokers: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
+          <CsvExportButton dataset="brokers" />
           <div className="text-xs text-slate-400 bg-slate-900 px-3.5 py-2 rounded-xl border border-slate-800">
             <span>
               Verified:{' '}

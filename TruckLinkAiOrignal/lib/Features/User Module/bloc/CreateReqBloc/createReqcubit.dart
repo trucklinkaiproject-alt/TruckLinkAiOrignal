@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
+import 'package:trucklinkai_orignal/Core/Services/pendingOrderSyncService.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/userRequestDataModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqstate.dart';
 
@@ -75,8 +76,13 @@ class CreateReqCubit extends Cubit<CreateReqState> {
       } catch (txnError) {
         // Never invent a random order number: it could duplicate a real one.
         AppLogger.warn("Order counter transaction failed: $txnError", "CreateReqCubit");
-        emit(CreateReqErrorState("Could not reserve an order number. Please check your connection and try again."));
-        return;
+        if (!isRetryableWriteError(txnError)) {
+          emit(CreateReqErrorState("Could not reserve an order number. Please check your connection and try again."));
+          return;
+        }
+        // Firebase quota exhausted / unreachable: the real number is reserved
+        // when the request is finally synced (PendingOrderSyncService).
+        allocatedOrderNo = '';
       }
 
       currentRequest = UserRequestDataModel(
@@ -129,50 +135,47 @@ class CreateReqCubit extends Cubit<CreateReqState> {
       currentRequest!.userUid = authUid;
       currentRequest!.brokerId = normalizedBrokerId;
       currentRequest!.status = 'pending';
-      final Map<String, dynamic> requestMap = {
-        ...currentRequest!.toMap(),
-        'created_at': FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
-      };
       final orderId = currentRequest!.orderId;
       final userUid = currentRequest!.userUid;
+      final writer = OrderWriteService(_firestore);
 
-      // Atomically create order documents across all mirrored locations:
-      // 1. User/{userUid}/Requests/{orderId}
-      // 2. Broker/{brokerId}/IncomingRequests/{orderId}
-      // 3. Root Orders/{orderId} (Central canonical document)
-      final batch = _firestore.batch();
-
-      final userReqRef = _firestore
-          .collection('User')
-          .doc(userUid)
-          .collection('Requests')
-          .doc(orderId);
-      batch.set(userReqRef, requestMap);
-
-      final brokerReqRef = _firestore
-          .collection('Broker')
-          .doc(normalizedBrokerId)
-          .collection('IncomingRequests')
-          .doc(orderId);
-      batch.set(brokerReqRef, requestMap);
-
-      final rootOrderRef = _firestore.collection('Orders').doc(orderId);
-      batch.set(rootOrderRef, requestMap);
-
-      // Broker request counter, in the same batch as the new IncomingRequests
-      // doc so Firestore rules can verify it is exactly one +1 per request.
-      final brokerRef = _firestore.collection('Broker').doc(normalizedBrokerId);
-      final brokerSnap = await brokerRef.get();
-      if (brokerSnap.exists) {
-        batch.set(brokerRef, {
-          'total_requests': FieldValue.increment(1),
-          'last_request_order_id': orderId,
-        }, SetOptions(merge: true));
+      // Atomically create the order across all mirrored locations
+      // (User/{uid}/Requests, Broker/{b}/IncomingRequests, root Orders) plus
+      // the broker request counter. If Firebase is out of quota or
+      // unreachable, the complete request is kept on this device and synced
+      // later; it is NOT reported as submitted.
+      try {
+        if (currentRequest!.orderNo.trim().isEmpty) {
+          currentRequest!.orderNo = await writer.allocateOrderNumber();
+        }
+        await writer.commitNewOrder(
+          orderId: orderId,
+          userUid: userUid,
+          brokerId: normalizedBrokerId,
+          data: jsonSafeOrderData(currentRequest!.toMap()),
+        );
+      } catch (writeError) {
+        if (!isRetryableWriteError(writeError)) rethrow;
+        AppLogger.warn("Order write deferred (pending sync): $writeError", "CreateReqCubit");
+        final now = DateTime.now();
+        final op = PendingOrderOperation(
+          orderId: orderId,
+          userUid: userUid,
+          brokerId: normalizedBrokerId,
+          data: jsonSafeOrderData(currentRequest!.toMap()),
+          createdAt: now,
+          attempts: 1,
+          lastError: writeError is FirebaseException ? writeError.code : writeError.runtimeType.toString(),
+        );
+        op.nextAttemptAt = now.add(PendingOrderSyncService.instance.backoffFor(1));
+        await PendingOrderSyncService.instance.enqueue(op);
+        currentRequest = null;
+        emit(CreateReqPendingSyncState(
+          "Saved on this device, not sent yet. The server is busy (daily limit reached or offline). "
+          "Your request will be sent automatically and will appear as 'Pending Sync' until then.",
+        ));
+        return;
       }
-
-      await batch.commit();
 
       // Notify Broker of new shipment request
       try {

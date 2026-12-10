@@ -901,6 +901,22 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                 ),
                                 (route) => false,
                               );
+                            } else if (state is CreateReqPendingSyncState) {
+                              // Saved on the device only; NOT submitted yet.
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(state.message),
+                                  backgroundColor: Colors.orange.shade800,
+                                  duration: const Duration(seconds: 7),
+                                ),
+                              );
+                              Navigator.pushAndRemoveUntil(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const ShipperBottomNavBar(),
+                                ),
+                                (route) => false,
+                              );
                             } else if (state is CreateReqErrorState) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(

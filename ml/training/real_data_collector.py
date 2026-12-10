@@ -656,11 +656,14 @@ def collect_and_sync_genuine_outcomes(
     duplicates_skipped = 0
     in_progress_skipped = 0
     invalid_or_synthetic_skipped = 0
+    synthetic_skipped = 0
+    invalid_skipped = 0
 
     for doc in orders_list:
         raw_order = doc.to_dict() or {}
         if is_synthetic_record({**raw_order, "order_id": doc.id}):
             invalid_or_synthetic_skipped += 1
+            synthetic_skipped += 1
             continue
 
         req_key = str(
@@ -689,6 +692,7 @@ def collect_and_sync_genuine_outcomes(
         )
         if extracted is None:
             invalid_or_synthetic_skipped += 1
+            invalid_skipped += 1
             continue
 
         oid = extracted["outcome_id"]
@@ -729,6 +733,9 @@ def collect_and_sync_genuine_outcomes(
 
     trigger_update = {
         "total_collected_eligible_outcomes": total_eligible,
+        "total_genuine_outcome_records": sum(
+            1 for r in existing_outcomes.values() if not is_synthetic_record(r)
+        ),
         "new_eligible_outcomes_since_last_train": new_eligible_count,
         "retrain_threshold_new_outcomes": threshold,
         "records_remaining_before_retrain": records_remaining,
@@ -740,6 +747,8 @@ def collect_and_sync_genuine_outcomes(
             "duplicates_skipped": duplicates_skipped,
             "in_progress_skipped": in_progress_skipped,
             "invalid_or_synthetic_skipped": invalid_or_synthetic_skipped,
+            "synthetic_skipped": synthetic_skipped,
+            "invalid_skipped": invalid_skipped,
         },
     }
     with_firestore_retry(
@@ -761,6 +770,8 @@ def collect_and_sync_genuine_outcomes(
         "duplicates_skipped": duplicates_skipped,
         "in_progress_skipped": in_progress_skipped,
         "invalid_or_synthetic_skipped": invalid_or_synthetic_skipped,
+            "synthetic_skipped": synthetic_skipped,
+            "invalid_skipped": invalid_skipped,
         "threshold": threshold,
         "threshold_reached": new_eligible_count >= threshold,
         "synced_at_utc": now_iso,
