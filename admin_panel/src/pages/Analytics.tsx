@@ -7,7 +7,6 @@ import {
   Truck,
   Briefcase,
   Users,
-  MapPin,
   Calendar,
   Layers,
   Award
@@ -23,18 +22,6 @@ import { UserRequest, UserProfile, BrokerProfile, DriverProfile } from '../types
 import { evaluateAdminDriverStatus } from '../utils/driverStatus';
 import { StatsCard } from '../components/common/StatsCard';
 import { Badge } from '../components/common/Badge';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  LineChart,
-  Line,
-  Legend
-} from 'recharts';
 
 export const Analytics: React.FC = () => {
   const [requests, setRequests] = useState<UserRequest[]>([]);
@@ -80,28 +67,6 @@ export const Analytics: React.FC = () => {
   const availableDrivers = drivers.filter((d) => evaluateAdminDriverStatus(d).isAvailable).length;
   const driverAvailabilityRate =
     drivers.length > 0 ? Math.round((availableDrivers / drivers.length) * 100) : 0;
-
-  // 2. Real Freight Corridors (pickupCity → dropCity)
-  const corridorMap: Record<string, { corridor: string; volume: number; revenue: number }> = {};
-
-  requests.forEach((r) => {
-    const origin = (r.pickupCity || r.pickupComp || r.pickupLocation || 'Origin').trim();
-    const dest = (r.dropCity || r.dropComp || r.dropoffLocation || 'Destination').trim();
-    const key = `${origin} → ${dest}`;
-    const fare = r.finalFare || r.acceptedFare || r.customerFare || 0;
-
-    if (!corridorMap[key]) {
-      corridorMap[key] = { corridor: key, volume: 0, revenue: 0 };
-    }
-    corridorMap[key].volume += 1;
-    if (typeof fare === 'number') {
-      corridorMap[key].revenue += fare;
-    }
-  });
-
-  const topCorridors = Object.values(corridorMap)
-    .sort((a, b) => b.volume - a.volume)
-    .slice(0, 6);
 
   // 3. Real timeline data: Group requests by date/month
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -177,7 +142,7 @@ export const Analytics: React.FC = () => {
             <h2 className="text-2xl font-black text-white">Logistics & Revenue Analytics</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Real-time telemetry, gross merchandise value (GMV), regional freight corridors, and carrier utilization.
+            Real-time telemetry, gross merchandise value (GMV), and carrier utilization.
           </p>
         </div>
 
@@ -219,60 +184,6 @@ export const Analytics: React.FC = () => {
           color="cyan"
           icon={Truck}
         />
-      </div>
-
-      {/* Main Charts */}
-      <div className="grid grid-cols-1 gap-6">
-        {/* Major Freight Corridors */}
-        <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-6 backdrop-blur-xl shadow-xl">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-base font-bold text-white">Top Freight Corridors</h3>
-              <p className="text-xs text-slate-400">Shipment volume by origin and destination</p>
-            </div>
-            <span className="text-xs font-semibold text-sky-400 bg-sky-500/10 px-2.5 py-1 rounded-lg border border-sky-500/20">
-              Corridor Rank
-            </span>
-          </div>
-
-          {topCorridors.length === 0 ? (
-            <div className="h-64 flex flex-col items-center justify-center text-slate-500 text-xs text-center">
-              <MapPin className="w-8 h-8 text-slate-700 mb-2" />
-              <p className="text-slate-400 font-medium">No freight corridors logged yet</p>
-              <p className="text-slate-600 mt-1">
-                When users post requests with pickup & drop-off locations, corridors will be calculated here.
-              </p>
-            </div>
-          ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={topCorridors}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="corridor" stroke="#64748b" fontSize={11} />
-                  <YAxis stroke="#64748b" fontSize={12} allowDecimals={false} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0f172a',
-                      borderColor: '#334155',
-                      borderRadius: '0.75rem',
-                      color: '#f8fafc',
-                    }}
-                    formatter={(value: any, name: string) => [
-                      name === 'volume' ? `${value} loads` : formatPKR(value),
-                      name === 'volume' ? 'Loads Dispatched' : 'Total Corridor Value',
-                    ]}
-                  />
-                  <Bar
-                    dataKey="volume"
-                    fill="#8b5cf6"
-                    radius={[6, 6, 0, 0]}
-                    name="Loads Dispatched"
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Top Performers Row: Brokers & Drivers */}
