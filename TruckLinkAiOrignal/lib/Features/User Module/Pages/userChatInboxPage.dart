@@ -26,7 +26,6 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
-  String _selectedFilter = "All"; // "All", "Brokers", "Drivers"
 
   // In-memory cache for participant profiles
   static final Map<String, Map<String, dynamic>> _participantCache = {};
@@ -309,26 +308,9 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                   ),
                 ),
 
-                // ── Category Filter Pills (Driver mode only; Shipper shows all valid chats directly) ──
-                if (widget.isDriverMode) ...[
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 6),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _buildFilterPill("All"),
-                          const SizedBox(width: 8),
-                          _buildFilterPill("Brokers"),
-                          const SizedBox(width: 8),
-                          _buildFilterPill("Shippers"),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ] else
-                  const SizedBox(height: 6),
+                // Drivers see one unified list of their own conversations
+                // (no category tabs); Shippers keep their existing list.
+                const SizedBox(height: 6),
 
                 // ── Real-Time Conversations List ─────────────────────────
                 Expanded(
@@ -534,19 +516,6 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                                 }
                               }
 
-                              // Apply Category Filter (Driver mode only)
-                              if (widget.isDriverMode) {
-                                if (_selectedFilter == "Brokers" && roleLower != "broker") {
-                                  return const SizedBox.shrink();
-                                }
-                                if (_selectedFilter == "Shippers" &&
-                                    roleLower != "customer" &&
-                                    roleLower != "user" &&
-                                    roleLower != "shipper") {
-                                  return const SizedBox.shrink();
-                                }
-                              }
-
                               return _buildConversationTile(
                                 context: context,
                                 chatId: conv.canonicalChatId,
@@ -570,42 +539,6 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilterPill(String filterName) {
-    final bool isSelected = _selectedFilter == filterName;
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () => setState(() => _selectedFilter = filterName),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSelected ? _accentColor : Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? _accentColor : Theme.of(context).dividerColor,
-            width: 1,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: _accentColor.withValues(alpha: 0.25),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  )
-                ]
-              : [],
-        ),
-        child: Text(
-          filterName,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
         ),
       ),
     );

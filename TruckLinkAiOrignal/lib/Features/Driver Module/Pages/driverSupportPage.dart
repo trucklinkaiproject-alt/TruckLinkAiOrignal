@@ -7,7 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 class DriverSupportPage extends StatelessWidget {
   const DriverSupportPage({super.key});
 
-  static const String supportEmail = 'kmr.khan4@gmail.com';
+  static const String supportEmail = 'trucklinkaiproject@gmail.com';
   static const String supportSubject = 'TruckLink AI – Driver Support';
 
   Future<void> _contactSupport(BuildContext context) async {

@@ -115,7 +115,7 @@ void main() {
 
   group('Driver & Broker Support Configuration', () {
     test('DriverSupportPage uses configured driver support email and subject', () {
-      expect(DriverSupportPage.supportEmail, 'kmr.khan4@gmail.com');
+      expect(DriverSupportPage.supportEmail, 'trucklinkaiproject@gmail.com');
       expect(DriverSupportPage.supportSubject, 'TruckLink AI – Driver Support');
     });
 

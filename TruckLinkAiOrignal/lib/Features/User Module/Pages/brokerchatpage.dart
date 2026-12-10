@@ -795,11 +795,15 @@ class _MessageBubble extends StatelessWidget {
                 ),
                 if (isMe) ...[
                   const SizedBox(width: 4),
+                  // One grey tick = sent; two blue ticks = read by the
+                  // recipient (their ChatCubit flips `isRead` on open).
+                  // Driver bubbles are green, so a deep blue keeps the
+                  // read ticks visibly blue instead of the old white.
                   Icon(
                     message.isRead ? Icons.done_all : Icons.done,
-                    size: 13,
+                    size: isDriverMode ? 15 : 13,
                     color: message.isRead
-                        ? (isDriverMode ? Colors.white : Colors.lightBlueAccent)
+                        ? (isDriverMode ? const Color(0xFF1E40AF) : Colors.lightBlueAccent)
                         : Colors.white.withValues(alpha: 0.65),
                   ),
                 ],

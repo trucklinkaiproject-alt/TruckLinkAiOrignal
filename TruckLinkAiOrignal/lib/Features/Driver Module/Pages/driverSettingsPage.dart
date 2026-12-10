@@ -141,54 +141,20 @@ class DriverSettingsPage extends StatelessWidget {
 
                   const SizedBox(height: 30),
 
-                  // Section 1: Personal & Contact Information
+                  // Section 1: unified Personal Information (Name & Phone editable;
+                  // Email & Driver ID read-only — edited via DriverPersonalInfoPage).
                   buildSection([
-                    buildProfileOption(
-                      icon: Icons.edit_outlined,
-                      title: 'Personal Information',
-                      subtitle: 'Edit Full Name & Phone Number',
-                      onTap: () {
+                    _PersonalInfoCard(
+                      name: driver.name,
+                      email: driver.email,
+                      phone: driver.phone,
+                      driverId: driver.driverId,
+                      onEdit: () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => const DriverPersonalInfoPage()),
                         );
                       },
-                    ),
-                    Divider(height: 1, color: Colors.grey.shade300),
-                    buildProfileOption(
-                      icon: Icons.person_outline,
-                      title: 'Name',
-                      subtitle: driver.name.isNotEmpty ? driver.name : 'Not set',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const DriverPersonalInfoPage()),
-                        );
-                      },
-                    ),
-                    Divider(height: 1, color: Colors.grey.shade300),
-                    buildProfileOption(
-                      icon: Icons.email_outlined,
-                      title: 'Email',
-                      subtitle: driver.email.isNotEmpty ? driver.email : 'Not set',
-                    ),
-                    Divider(height: 1, color: Colors.grey.shade300),
-                    buildProfileOption(
-                      icon: Icons.phone_outlined,
-                      title: 'Phone Number',
-                      subtitle: driver.phone.isNotEmpty ? driver.phone : 'Not set',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const DriverPersonalInfoPage()),
-                        );
-                      },
-                    ),
-                    Divider(height: 1, color: Colors.grey.shade300),
-                    buildProfileOption(
-                      icon: Icons.badge_outlined,
-                      title: 'Driver ID',
-                      subtitle: driver.driverId,
                     ),
                   ]),
 
@@ -332,6 +298,109 @@ class DriverSettingsPage extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonalInfoCard extends StatelessWidget {
+  final String name;
+  final String email;
+  final String phone;
+  final String driverId;
+  final VoidCallback onEdit;
+
+  const _PersonalInfoCard({
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.driverId,
+    required this.onEdit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Personal Information',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onEdit,
+                style: TextButton.styleFrom(foregroundColor: Appcolors.tertiaryGreen),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _infoRow(context, Icons.person_outline, 'Driver Name', name, editable: true),
+          _infoRow(context, Icons.email_outlined, 'Email Address', email),
+          _infoRow(context, Icons.phone_outlined, 'Phone Number', phone, editable: true),
+          _infoRow(context, Icons.badge_outlined, 'Driver ID', driverId),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(
+    BuildContext context,
+    IconData icon,
+    String label,
+    String value, {
+    bool editable = false,
+  }) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: editable ? onEdit : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                  const SizedBox(height: 2),
+                  Text(
+                    value.trim().isNotEmpty ? value : 'Not set',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 8, right: 8),
+              child: editable
+                  ? Icon(Icons.chevron_right, size: 20, color: Colors.grey[500])
+                  : Tooltip(
+                      message: 'Read-only',
+                      child: Icon(Icons.lock_outline, size: 17, color: Colors.grey[500]),
+                    ),
+            ),
+          ],
         ),
       ),
     );

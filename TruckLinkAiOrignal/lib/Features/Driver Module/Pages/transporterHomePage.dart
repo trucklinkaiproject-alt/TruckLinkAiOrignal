@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Core/Theme/driverThemeCubit.dart';
+import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverAnalyticsPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverOrdersPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverSettingsPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverTruckDetailsPage.dart';
@@ -176,6 +177,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
           children: [
             _buildHomeDashboard(context),
             const DriverOrdersPage(),
+            const DriverAnalyticsPage(),
             const DriverSettingsPage(),
           ],
         ),
@@ -202,6 +204,10 @@ class _TransporterHomePageState extends State<TransporterHomePage>
           BottomNavigationBarItem(
             icon: Icon(Icons.assignment_outlined),
             label: 'Orders',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.insights_rounded),
+            label: 'Analytics',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.settings_outlined),

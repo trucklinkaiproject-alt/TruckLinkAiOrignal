@@ -169,7 +169,23 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
     );
   }
 
+  /// Scrollable status tabs with live counts. Each count uses the same
+  /// [_filterOffers] rules (and de-duplication) as the tab's own list.
   Widget _buildTabBar() {
+    return BlocBuilder<DriverOffersCubit, DriverOffersState>(
+      builder: (context, state) {
+        List<int>? counts;
+        if (state is DriverOffersLoadedState) {
+          counts = _tabLabels
+              .map((label) => _filterOffers(state.offers, label).length)
+              .toList();
+        }
+        return _buildTabBarWithCounts(counts);
+      },
+    );
+  }
+
+  Widget _buildTabBarWithCounts(List<int>? counts) {
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.all(3),
@@ -186,8 +202,9 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
       ),
       child: TabBar(
         controller: _tabController,
-        isScrollable: false,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 14),
         indicator: BoxDecoration(
           color: Appcolors.tertiaryGreen,
           borderRadius: BorderRadius.circular(30),
@@ -202,23 +219,17 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
         indicatorSize: TabBarIndicatorSize.tab,
         labelColor: Colors.white,
         unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5),
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
         unselectedLabelStyle: const TextStyle(
           fontWeight: FontWeight.w600,
-          fontSize: 11,
+          fontSize: 12.5,
         ),
         dividerColor: Colors.transparent,
         splashBorderRadius: BorderRadius.circular(30),
-        tabs: _tabLabels
-            .map(
-              (label) => Tab(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(label, textAlign: TextAlign.center, maxLines: 1),
-                ),
-              ),
-            )
-            .toList(),
+        tabs: List.generate(_tabLabels.length, (i) {
+          final label = counts == null ? _tabLabels[i] : "${_tabLabels[i]} (${counts[i]})";
+          return Tab(height: 38, text: label);
+        }),
       ),
     );
   }
