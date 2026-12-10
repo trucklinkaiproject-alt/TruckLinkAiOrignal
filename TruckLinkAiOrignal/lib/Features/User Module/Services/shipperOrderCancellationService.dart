@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
@@ -17,7 +19,12 @@ class ShipperCancelResult {
   final bool success;
   final ShipperCancelEligibility eligibility;
   final String message;
-  const ShipperCancelResult(this.success, this.eligibility, this.message);
+
+  /// The real error code when the server call itself failed (for example
+  /// `resource-exhausted`); null when the request was cancelled or refused by
+  /// the business rules.
+  final String? errorCode;
+  const ShipperCancelResult(this.success, this.eligibility, this.message, {this.errorCode});
 }
 
 /// Shipper request cancellation: allowed at any stage *before* a driver is
@@ -112,6 +119,41 @@ class ShipperOrderCancellationService {
     }
   }
 
+  /// The error code behind a failed cancellation.
+  static String errorCodeOf(Object error) {
+    if (error is FirebaseException) return error.code;
+    if (error is TimeoutException) return 'timeout';
+    return 'unknown';
+  }
+
+  /// What to tell the Shipper when the server call failed. A failure is never
+  /// worded as a success, and one where the server may still have applied the
+  /// change says that the outcome is unconfirmed.
+  static String failureMessageFor(Object error) {
+    final code = errorCodeOf(error);
+    switch (code) {
+      case 'resource-exhausted':
+        return 'Your request was not cancelled: the database has reached its daily usage limit. '
+            'Please try again later.';
+      case 'permission-denied':
+        return 'Your request was not cancelled: the server did not allow it. Its status may have just changed, '
+            'or it may not have finished saving yet. Reopen the request and try again.';
+      case 'unauthenticated':
+        return 'Your request was not cancelled: your session has expired. Please log in again.';
+      case 'aborted':
+      case 'failed-precondition':
+        return 'Your request was not cancelled: it was being updated at the same time. Please try again.';
+      case 'unavailable':
+      case 'deadline-exceeded':
+      case 'network-request-failed':
+      case 'timeout':
+        return "We couldn't confirm the cancellation because the server could not be reached. "
+            'Check your internet connection and the request status, then try again.';
+      default:
+        return 'Could not cancel the request (error: $code). Please try again.';
+    }
+  }
+
   /// The customer fare the Broker sees as credited for this order (the
   /// "Customer Agreed Fare" in Shipment Financials). It only exists once the
   /// Shipper accepted the quotation; otherwise null — nothing to reverse.
@@ -143,72 +185,93 @@ class ShipperOrderCancellationService {
     String orderNo = orderId;
     String shipperName = '';
 
+    // The error thrown inside the transaction. On Flutter Web the plugin
+    // re-throws it as an opaque JavaScript object that has lost its code.
+    Object? handlerError;
+
     try {
       final eligibility = await _firestore.runTransaction<ShipperCancelEligibility>((txn) async {
-        final orderSnap = await txn.get(orderRef);
-        final userSnap = await txn.get(userReqRef);
-        if (!userSnap.exists) return ShipperCancelEligibility.notOwner;
+        handlerError = null;
+        try {
+          final orderSnap = await txn.get(orderRef);
+          final userSnap = await txn.get(userReqRef);
+          if (!userSnap.exists) return ShipperCancelEligibility.notOwner;
 
-        // Root Orders is authoritative (driver assignment is written there);
-        // the Shipper's own request doc proves ownership and fills gaps.
-        final Map<String, dynamic> merged = {
-          ...?userSnap.data(),
-          ...?orderSnap.data(),
-        };
-        final userData = userSnap.data() ?? {};
-        final ownerFromRequest = ownerUid(userData);
-        if (ownerFromRequest.isNotEmpty && ownerFromRequest != uid) {
-          return ShipperCancelEligibility.notOwner;
+          // Root Orders is authoritative (driver assignment is written there);
+          // the Shipper's own request doc proves ownership and fills gaps.
+          final Map<String, dynamic> merged = {
+            ...?userSnap.data(),
+            ...?orderSnap.data(),
+          };
+          final userData = userSnap.data() ?? {};
+          final ownerFromRequest = ownerUid(userData);
+          if (ownerFromRequest.isNotEmpty && ownerFromRequest != uid) {
+            return ShipperCancelEligibility.notOwner;
+          }
+          if (ownerUid(merged).isEmpty) merged['userUid'] = uid;
+
+          // A stale Shipper mirror must not hide an assignment on the root
+          // order, and vice versa: check both.
+          final rootResult = evaluate(merged, uid: uid);
+          final mirrorResult = evaluate({...userData, 'userUid': uid}, uid: uid);
+          final result = rootResult != ShipperCancelEligibility.allowed ? rootResult : mirrorResult;
+          if (result != ShipperCancelEligibility.allowed) return result;
+
+          brokerId = _str(merged['brokerId'] ?? merged['broker_id']);
+          orderNo = _str(merged['orderNo'] ?? orderId);
+          shipperName = _str(merged['shipper_name'] ?? merged['userName']);
+          final previousStatus = _str(merged['status']).toLowerCase();
+          final credited = creditedAmount(merged);
+
+          // The Broker's copy may be gone (an admin deleted that broker) or
+          // already cancelled. The rules refuse to create or re-cancel it, and
+          // that refusal would undo the whole cancellation, so only a copy that
+          // is still open is updated. All reads must come before any write.
+          final brokerReqRef = brokerId.isEmpty
+              ? null
+              : _firestore.collection('Broker').doc(brokerId).collection('IncomingRequests').doc(orderId);
+          bool updateBrokerMirror = false;
+          if (brokerReqRef != null) {
+            final brokerSnap = await txn.get(brokerReqRef);
+            updateBrokerMirror = brokerSnap.exists &&
+                !_cancelledStatuses.contains(_str(brokerSnap.data()?['status']).toLowerCase());
+          }
+
+          final Map<String, dynamic> payload = {
+            'status': 'cancelled',
+            'cancelled_by': 'shipper',
+            'cancelled_by_uid': uid,
+            'cancellation_reason': 'Cancelled by Shipper',
+            'cancelled_at': FieldValue.serverTimestamp(),
+            'status_before_cancellation': previousStatus.isEmpty ? 'pending' : previousStatus,
+            'updated_at': FieldValue.serverTimestamp(),
+            // Reversal of the fare the Broker saw as credited. customer_fare is
+            // left untouched so the original credit stays on record.
+            'credit_reversal_amount': ?credited,
+            if (credited != null) 'credit_reversal_reason': 'Order Cancellation Reversal',
+            if (credited != null) 'credit_reversed_at': FieldValue.serverTimestamp(),
+          };
+
+          if (orderSnap.exists) txn.set(orderRef, payload, SetOptions(merge: true));
+          txn.set(userReqRef, payload, SetOptions(merge: true));
+          if (brokerReqRef != null && updateBrokerMirror) {
+            txn.set(brokerReqRef, payload, SetOptions(merge: true));
+          }
+          return ShipperCancelEligibility.allowed;
+        } catch (e) {
+          handlerError = e;
+          rethrow;
         }
-        if (ownerUid(merged).isEmpty) merged['userUid'] = uid;
-
-        // A stale Shipper mirror must not hide an assignment on the root
-        // order, and vice versa: check both.
-        final rootResult = evaluate(merged, uid: uid);
-        final mirrorResult = evaluate({...userData, 'userUid': uid}, uid: uid);
-        final result = rootResult != ShipperCancelEligibility.allowed ? rootResult : mirrorResult;
-        if (result != ShipperCancelEligibility.allowed) return result;
-
-        brokerId = _str(merged['brokerId'] ?? merged['broker_id']);
-        orderNo = _str(merged['orderNo'] ?? orderId);
-        shipperName = _str(merged['shipper_name'] ?? merged['userName']);
-        final previousStatus = _str(merged['status']).toLowerCase();
-        final credited = creditedAmount(merged);
-
-        final Map<String, dynamic> payload = {
-          'status': 'cancelled',
-          'cancelled_by': 'shipper',
-          'cancelled_by_uid': uid,
-          'cancellation_reason': 'Cancelled by Shipper',
-          'cancelled_at': FieldValue.serverTimestamp(),
-          'status_before_cancellation': previousStatus.isEmpty ? 'pending' : previousStatus,
-          'updated_at': FieldValue.serverTimestamp(),
-          // Reversal of the fare the Broker saw as credited. customer_fare is
-          // left untouched so the original credit stays on record.
-          'credit_reversal_amount': ?credited,
-          if (credited != null) 'credit_reversal_reason': 'Order Cancellation Reversal',
-          if (credited != null) 'credit_reversed_at': FieldValue.serverTimestamp(),
-        };
-
-        if (orderSnap.exists) txn.set(orderRef, payload, SetOptions(merge: true));
-        txn.set(userReqRef, payload, SetOptions(merge: true));
-        if (brokerId.isNotEmpty) {
-          txn.set(
-            _firestore.collection('Broker').doc(brokerId).collection('IncomingRequests').doc(orderId),
-            payload,
-            SetOptions(merge: true),
-          );
-        }
-        return ShipperCancelEligibility.allowed;
       });
 
       if (eligibility != ShipperCancelEligibility.allowed) {
         return ShipperCancelResult(false, eligibility, messageFor(eligibility));
       }
     } catch (e, stack) {
-      AppLogger.error('Shipper cancellation failed', e, stack, 'ShipperOrderCancellationService');
-      return const ShipperCancelResult(
-          false, ShipperCancelEligibility.allowed, 'Could not cancel the request. Please try again.');
+      final cause = handlerError ?? e;
+      AppLogger.error('Shipper cancellation failed', cause, stack, 'ShipperOrderCancellationService');
+      return ShipperCancelResult(false, ShipperCancelEligibility.allowed, failureMessageFor(cause),
+          errorCode: errorCodeOf(cause));
     }
 
     // Notify the Broker (best-effort; deterministic ID prevents duplicates).

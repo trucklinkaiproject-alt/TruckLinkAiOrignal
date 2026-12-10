@@ -27,6 +27,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
   bool _isRespondingOffer = false;
   String? _localOfferDecision;
   bool _isCancelling = false;
+  bool _cancelFlowOpen = false;
   bool _brokerReviewedFromDb = false;
   bool _driverReviewedFromDb = false;
 
@@ -235,9 +236,21 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
   /// Confirms, then cancels through the transactional service, which
   /// re-checks ownership and driver assignment on the authoritative order.
   Future<void> _confirmAndCancel(String orderId) async {
-    if (_isCancelling || orderId.isEmpty) return;
+    // Also covers the dialog, so a double tap cannot start two cancellations.
+    if (_cancelFlowOpen || orderId.isEmpty) return;
+    _cancelFlowOpen = true;
+    try {
+      await _runCancelFlow(orderId);
+    } finally {
+      _cancelFlowOpen = false;
+    }
+  }
+
+  Future<void> _runCancelFlow(String orderId) async {
     final bool? confirmed = await showDialog<bool>(
       context: context,
+      // The second tap of a double tap must not close the question unanswered.
+      barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text('Cancel Request?', style: TextStyle(fontWeight: FontWeight.w800)),
