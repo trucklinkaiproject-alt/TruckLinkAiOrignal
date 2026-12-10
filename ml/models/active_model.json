@@ -1,0 +1,10 @@
+{
+  "active_version": "v001",
+  "previous_version": null,
+  "model_version": "2.0.0",
+  "model_type": "HistGradientBoostingClassifier",
+  "feature_schema_version": "2.0.0",
+  "artifact_sha256": "f02a5d41bb3ab47e31bdbe247a1e4fd1dd42de56a164133404226efe4b9af69c",
+  "updated_at_utc": "2026-12-08T17:26:28.216250+00:00",
+  "deployment_status": "active_baseline"
+}
