@@ -455,7 +455,11 @@ class OrderCard extends StatelessWidget {
       pickupLocation: (order["pickupCity"] ?? "").toString(),
       dropLocation: (order["dropCity"] ?? "").toString(),
       date: BrokerDateFormatter.formatRequestDate(order, fallback: "not specified"),
-      status: (order["status"] ?? "").toString(),
+      // Shipper cancellations stay in history with an explicit label.
+      status: (order["status"] ?? "").toString().toLowerCase() == "cancelled" &&
+              (order["cancelled_by"] ?? "").toString() == "shipper"
+          ? "Cancelled by Shipper"
+          : (order["status"] ?? "").toString(),
     );
   }
 }

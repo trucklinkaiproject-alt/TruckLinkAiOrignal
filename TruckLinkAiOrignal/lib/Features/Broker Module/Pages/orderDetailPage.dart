@@ -95,6 +95,11 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
     final bool isShipperRejected = isRejected &&
         (docData['rejection_actor'] == 'shipper' || decision == 'rejected');
     final bool isAwaitingShipper = BrokerOrderStatus.awaitingShipper.contains(rawStatus);
+    final bool isShipperCancelled =
+        rawStatus == 'cancelled' && (docData['cancelled_by'] ?? '').toString() == 'shipper';
+    // Set only when the shipper cancelled after accepting the quotation: the
+    // exact customer fare that had been shown as credited.
+    final double reversedAmount = _parseAmount(docData['credit_reversal_amount']);
     final bool isShipperAccepted = !isRejected &&
         (decision == 'accepted' ||
             BrokerOrderStatus.active.contains(rawStatus) ||
@@ -115,7 +120,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
       quoteStatus = 'Rejected by Shipper';
     } else if (rawStatus == 'cancelled') {
       quoteColor = Colors.red;
-      quoteStatus = 'Order Cancelled';
+      quoteStatus = isShipperCancelled ? 'Cancelled by Shipper' : 'Order Cancelled';
     } else if (isRejected) {
       quoteColor = Colors.red;
       quoteStatus = 'Request Rejected';
@@ -137,7 +142,11 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
       customerFareNote = 'Not credited — the shipper rejected this quotation.';
     } else if (isRejected) {
       customerFareNote = rawStatus == 'cancelled'
-          ? 'Not credited — this order was cancelled.'
+          ? (isShipperCancelled
+              ? (reversedAmount > 0
+                  ? 'Reversed — the shipper cancelled before driver assignment.'
+                  : 'Not credited — the shipper cancelled this request.')
+              : 'Not credited — this order was cancelled.')
           : 'Not credited — this request was rejected.';
     } else if (isAwaitingShipper) {
       customerFareNote = 'Pending — credited once the shipper accepts the quotation.';
@@ -222,6 +231,49 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
             ),
           ),
         ],
+        // Shipper cancellation after acceptance: original credit, its
+        // reversal and the net effect, all from the stored order fields.
+        if (isShipperCancelled && reversedAmount > 0) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.red.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.red.withValues(alpha: 0.18)),
+            ),
+            child: Column(
+              children: [
+                _reversalRow(context, 'Original credit (agreed fare)', '+PKR ${_formatCurrency(reversedAmount)}',
+                    Appcolors.secondaryPurple),
+                const SizedBox(height: 6),
+                _reversalRow(context, 'Order Cancellation Reversal', '−PKR ${_formatCurrency(reversedAmount)}',
+                    Colors.red[700]!),
+                Divider(height: 16, color: Colors.grey.withValues(alpha: 0.2)),
+                _reversalRow(context, 'Net for this order', 'PKR 0', Theme.of(context).colorScheme.onSurface,
+                    bold: true),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _reversalRow(BuildContext context, String label, String value, Color color, {bool bold = false}) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ),
+        Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color)),
       ],
     );
   }
@@ -740,7 +792,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                             builder: (_) {
                               final bool isOfferSent = rawStatus == 'fare_offered' || rawStatus == 'offer_sent_by_broker';
                               final bool isRejectedOrCancelled = rawStatus == 'rejected' || rawStatus == 'cancelled';
-                              final bool isShipperRejected = isRejectedOrCancelled &&
+                              final bool isShipperCancelled = rawStatus == 'cancelled' &&
+                                  (docData['cancelled_by'] ?? '').toString() == 'shipper';
+                              final bool isShipperRejected = !isShipperCancelled &&
+                                  isRejectedOrCancelled &&
                                   (docData['rejection_actor'] == 'shipper' || docData['shipper_decision'] == 'rejected');
                               final String shipperName = (docData['shipper_name'] ?? docData['userName'] ?? '').toString().trim();
 
@@ -752,12 +807,16 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                               if (isRejectedOrCancelled) {
                                 statusColor = Colors.red;
                                 statusIcon = Icons.cancel_rounded;
-                                statusTitle = isShipperRejected
-                                    ? "Rejected by Shipper"
-                                    : (rawStatus == 'cancelled' ? "Order Cancelled" : "Request Rejected");
-                                statusSubtitle = isShipperRejected
-                                    ? "The shipper declined your quote."
-                                    : "This request was declined or cancelled.";
+                                statusTitle = isShipperCancelled
+                                    ? "Cancelled by Shipper"
+                                    : isShipperRejected
+                                        ? "Rejected by Shipper"
+                                        : (rawStatus == 'cancelled' ? "Order Cancelled" : "Request Rejected");
+                                statusSubtitle = isShipperCancelled
+                                    ? "The shipper cancelled this request before a driver was assigned. No further action is possible."
+                                    : isShipperRejected
+                                        ? "The shipper declined your quote."
+                                        : "This request was declined or cancelled.";
                               } else if (isPending) {
                                 statusColor = Colors.amber[700]!;
                                 statusIcon = Icons.hourglass_top_rounded;
@@ -2220,7 +2279,9 @@ class _OrderStatusTimeline extends StatelessWidget {
     // Alternative: Cancelled
     if (status == 'cancelled') {
       steps.add(_TimelineStep(
-        title: 'Order Cancelled',
+        title: (docData['cancelled_by'] ?? '').toString() == 'shipper'
+            ? 'Cancelled by Shipper'
+            : 'Order Cancelled',
         timeLabel: _fmtTs(docData['cancelled_at'] ?? docData['updated_at']),
         color: Colors.red,
         icon: Icons.block_rounded,

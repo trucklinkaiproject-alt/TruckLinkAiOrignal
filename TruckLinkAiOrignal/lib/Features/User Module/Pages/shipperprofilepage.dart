@@ -167,8 +167,9 @@ class _ShipperProfilePageState extends State<ShipperProfilePage> {
 
                     BlocBuilder<UserCubit, UserState>(
                       builder: (context, state) {
+                        final name = context.read<UserCubit>().nameFor(state);
                         return Text(
-                          state is UserLoadedState ? state.userName : "Shipper",
+                          name.isNotEmpty ? name : "Shipper",
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,

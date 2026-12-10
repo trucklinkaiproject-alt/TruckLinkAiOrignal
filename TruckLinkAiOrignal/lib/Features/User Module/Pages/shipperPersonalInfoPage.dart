@@ -115,7 +115,7 @@ class _ShipperPersonalInfoPageState extends State<ShipperPersonalInfoPage> {
         _previewBytes = null;
       });
 
-      await context.read<UserCubit>().fetchUserData();
+      await context.read<UserCubit>().fetchUserData(forceRefresh: true);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -152,7 +152,7 @@ class _ShipperPersonalInfoPageState extends State<ShipperPersonalInfoPage> {
       }, SetOptions(merge: true));
 
       if (!mounted) return;
-      await context.read<UserCubit>().fetchUserData();
+      await context.read<UserCubit>().fetchUserData(forceRefresh: true);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

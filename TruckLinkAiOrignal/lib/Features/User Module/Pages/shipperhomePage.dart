@@ -177,10 +177,11 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                             children: [
                               BlocBuilder<UserCubit, UserState>(
                                 builder: (context, state) {
+                                  // Cached session name survives loading/offer
+                                  // states, so the greeting never blinks.
+                                  final name = context.read<UserCubit>().nameFor(state);
                                   return Text(
-                                    state is UserLoadedState
-                                        ? "Hello, ${state.userName} !"
-                                        : "Hello, Shipper !",
+                                    name.isNotEmpty ? "Hello, $name !" : "Hello !",
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: onSurface,

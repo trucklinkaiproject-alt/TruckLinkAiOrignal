@@ -11,6 +11,7 @@ import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/builtyPage.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/orderTrackingPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Services/shipperOrderCancellationService.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
 
 class ShipperOrderDetailPage extends StatefulWidget {
@@ -25,6 +26,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
   late Future<Map<String, dynamic>> _profilesFuture;
   bool _isRespondingOffer = false;
   String? _localOfferDecision;
+  bool _isCancelling = false;
   bool _brokerReviewedFromDb = false;
   bool _driverReviewedFromDb = false;
 
@@ -228,6 +230,43 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
   String _formatCurrency(double amount) {
     final String str = amount.toStringAsFixed(0);
     return str.replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},');
+  }
+
+  /// Confirms, then cancels through the transactional service, which
+  /// re-checks ownership and driver assignment on the authoritative order.
+  Future<void> _confirmAndCancel(String orderId) async {
+    if (_isCancelling || orderId.isEmpty) return;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Cancel Request?', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: const Text('Are you sure you want to cancel this shipment request?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep Request'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Cancel Request', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isCancelling = true);
+    final result = await ShipperOrderCancellationService().cancelRequest(orderId);
+    if (!mounted) return;
+    setState(() => _isCancelling = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        backgroundColor: result.success ? Appcolors.tertiaryGreen : Colors.redAccent,
+      ),
+    );
   }
 
   @override
@@ -843,13 +882,15 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         }
 
                         if (isRejected) {
+                          final bool cancelledByShipper = normStatus == 'cancelled' &&
+                              (orderDetails['cancelled_by'] ?? '').toString() == 'shipper';
                           final bool rejectedByShipper =
                               normStatus == 'rejected_by_shipper' ||
                                   rejectionActor == 'shipper' ||
                                   shipperDecision == 'rejected' ||
                                   _localOfferDecision == 'rejected';
                           return <Widget>[
-                            const _SectionLabel("Quotation Status"),
+                            _SectionLabel(cancelledByShipper ? "Request Status" : "Quotation Status"),
                             const SizedBox(height: 10),
                             Container(
                               width: double.infinity,
@@ -865,9 +906,11 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                   const Icon(Icons.remove_circle_outline_sharp, color: Colors.red, size: 20),
                                   const SizedBox(width: 8),
                                   Text(
-                                    rejectedByShipper
-                                        ? "You rejected this offer"
-                                        : "Broker rejected your request",
+                                    cancelledByShipper
+                                        ? "You cancelled this request"
+                                        : rejectedByShipper
+                                            ? "You rejected this offer"
+                                            : "Broker rejected your request",
                                     style: const TextStyle(
                                       fontSize: 14.5,
                                       fontWeight: FontWeight.w700,
@@ -1319,6 +1362,63 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                           },
                         ),
                       ],
+
+                      // ── Cancel Request (only before a driver is assigned) ──
+                      Builder(builder: (_) {
+                        final String authUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+                        final eligibility = ShipperOrderCancellationService.evaluate(
+                          {...orderDetails, if (ShipperOrderCancellationService.ownerUid(orderDetails).isEmpty) 'userUid': userUid},
+                          uid: authUid,
+                        );
+                        if (eligibility == ShipperCancelEligibility.driverAssigned) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 20),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.info_outline_rounded, size: 16, color: Colors.grey[600]),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    "A driver has been assigned, so this request can no longer be cancelled.",
+                                    style: TextStyle(fontSize: 12.5, color: Colors.grey[600]),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        if (eligibility != ShipperCancelEligibility.allowed) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: OutlinedButton.icon(
+                              onPressed: _isCancelling ? null : () => _confirmAndCancel(orderId),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red,
+                                side: BorderSide(color: Colors.red.withValues(alpha: 0.55), width: 1.4),
+                                backgroundColor: Colors.red.withValues(alpha: 0.04),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+                              ),
+                              icon: _isCancelling
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.red),
+                                    )
+                                  : const Icon(Icons.cancel_outlined, size: 20),
+                              label: Text(
+                                _isCancelling ? "Cancelling..." : "Cancel Request",
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
 
                       SizedBox(height: isMobile ? 20 : 26),
                             ],

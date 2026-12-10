@@ -20,29 +20,80 @@ class UserCubit extends Cubit<UserState> {
 
   bool _isListening = false;
 
-  /// Fetch logged-in user information
-  Future<void> fetchUserData() async {
+  /// The signed-in Shipper's name for display, or empty when no profile
+  /// has been loaded for the *current* Firebase UID yet. Widgets use this to
+  /// keep showing the name while the state is loading/refreshing.
+  String get displayName {
+    final authUid = _auth.currentUser?.uid;
+    if (authUid == null || authUid != userId) return '';
+    return userName;
+  }
+
+  /// Name for [state], falling back to the cached session profile.
+  String nameFor(UserState state) {
+    if (state is UserLoadedState && state.userName.isNotEmpty) return state.userName;
+    if (state is BrokerOfferState && state.userName.isNotEmpty) return state.userName;
+    return displayName;
+  }
+
+  /// Drops the cached profile (logout / account switch).
+  void _resetProfile() {
+    _offerListener?.cancel();
+    _offerListener = null;
+    _isListening = false;
+    userName = "";
+    userId = "";
+  }
+
+  /// Loads the logged-in user's profile once per authenticated session.
+  ///
+  /// * Same UID with a profile already loaded → keeps the in-memory profile
+  ///   and returns without a Firestore read (no Loading flicker).
+  /// * [forceRefresh] (e.g. after editing the name) → re-reads the profile
+  ///   without ever emitting Loading, so the current name stays visible.
+  /// * Different UID (account switch) → clears the cache and reloads.
+  Future<void> fetchUserData({bool forceRefresh = false}) async {
     try {
       if (isClosed) return;
-
-      emit(UserLoadingState());
 
       final currentUser = _auth.currentUser;
 
       if (currentUser == null) {
+        _resetProfile();
         if (!isClosed) {
           emit(UserErrorState("No authenticated user found."));
         }
         return;
       }
 
-      userId = currentUser.uid;
+      if (userId.isNotEmpty && userId != currentUser.uid) {
+        _resetProfile();
+      }
 
-      final userDoc = await firestore.collection("User").doc(userId).get();
-      
-      
+      final bool hasProfile = userId == currentUser.uid && userName.isNotEmpty;
+      if (hasProfile && !forceRefresh) {
+        // Re-surface the cached identity if an error/loading state replaced it;
+        // keep an active BrokerOfferState untouched.
+        if (state is! UserLoadedState && state is! BrokerOfferState && !isClosed) {
+          emit(UserLoadedState(userName, userId));
+        }
+        if (!_isListening) {
+          _isListening = true;
+          _listenBrokerOffers();
+        }
+        return;
+      }
+
+      if (!hasProfile) emit(UserLoadingState());
+
+      final String uid = currentUser.uid;
+      final userDoc = await firestore.collection("User").doc(uid).get();
+
+      // The account may have changed while the read was in flight.
+      if (_auth.currentUser?.uid != uid) return;
 
       if (!userDoc.exists) {
+        if (hasProfile) return; // keep the already-loaded profile
         if (!isClosed) {
           emit(UserErrorState("User document not found."));
         }
@@ -50,8 +101,11 @@ class UserCubit extends Cubit<UserState> {
       }
 
       final data = userDoc.data();
+      final String loadedName = (data?["name"] ?? "").toString().trim();
 
-      userName = data?["name"] ?? "";
+      userId = uid;
+      // Never replace a valid loaded name with an empty value.
+      if (loadedName.isNotEmpty || userName.isEmpty) userName = loadedName;
 
       if (!isClosed) {
         emit(UserLoadedState(userName, userId));
@@ -62,7 +116,8 @@ class UserCubit extends Cubit<UserState> {
         _listenBrokerOffers();
       }
     } catch (e) {
-      if (!isClosed) {
+      // A failed background refresh keeps the existing profile on screen.
+      if (!isClosed && displayName.isEmpty) {
         emit(UserErrorState(e.toString()));
       }
     }
@@ -365,10 +420,12 @@ class UserCubit extends Cubit<UserState> {
     }
   }
 
+  /// Called on logout: stops listeners and clears the cached profile so the
+  /// next account never sees the previous user's name.
   Future<void> stopListening() async {
     await _offerListener?.cancel();
-    _offerListener = null;
-    _isListening = false;
+    _resetProfile();
+    if (!isClosed) emit(UserInitialState());
   }
 
   @override

@@ -108,17 +108,6 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
       emit(BrokerAssignDriverSendingState(driverId));
 
       // Phase 2.6: Prevent multiple active driver offers for the same order across ALL drivers.
-      final orderDoc = await _firestore.collection("Orders").doc(orderId).get();
-      final orderStatus = (orderDoc.data()?['status'] ?? '').toString().toLowerCase();
-      if (orderStatus == 'accepted_by_driver' ||
-          orderStatus == 'in_transit' ||
-          orderStatus == 'completed') {
-        emit(BrokerAssignDriverErrorState(
-          "Order #$orderNo has already been assigned or completed ($orderStatus).",
-        ));
-        return;
-      }
-
       final anyActiveOffers = await _firestore
           .collection("Orders")
           .doc(orderId)
@@ -136,6 +125,94 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
         return;
       }
 
+      // Atomically claim the order for this driver before any offer is written.
+      // Reading and writing Orders/{orderId} in one transaction serialises
+      // against a Shipper cancellation (ShipperOrderCancellationService), so a
+      // cancelled order can never be assigned and a cancellation can never
+      // overwrite an assignment.
+      final orderRef = _firestore.collection("Orders").doc(orderId);
+      Map<String, dynamic>? preClaim;
+      final String? blockedReason = await _firestore.runTransaction<String?>((txn) async {
+        final snap = await txn.get(orderRef);
+        final data = snap.data() ?? {};
+        final orderStatus = (data['status'] ?? '').toString().toLowerCase().trim();
+        if (orderStatus == 'cancelled' || orderStatus == 'canceled') {
+          return (data['cancelled_by'] ?? '').toString() == 'shipper'
+              ? "Order #$orderNo was cancelled by the shipper and can no longer be assigned."
+              : "Order #$orderNo was cancelled and can no longer be assigned.";
+        }
+        if (orderStatus == 'rejected') {
+          return "Order #$orderNo was rejected and can no longer be assigned.";
+        }
+        if (orderStatus == 'accepted_by_driver' ||
+            orderStatus == 'in_transit' ||
+            orderStatus == 'completed') {
+          return "Order #$orderNo has already been assigned or completed ($orderStatus).";
+        }
+        preClaim = {
+          'status': data['status'],
+          'assigned_driver_id': data['assigned_driver_id'],
+        };
+        txn.set(orderRef, {
+          'status': 'driver_offer_sent',
+          'assigned_driver_id': driverId,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        return null;
+      });
+      if (blockedReason != null) {
+        emit(BrokerAssignDriverErrorState(blockedReason));
+        return;
+      }
+
+      try {
+        await _writeDriverOffer(
+          brokerId: brokerId,
+          orderData: orderData,
+          driverData: driverData,
+          fareAmount: fareAmount,
+          orderId: orderId,
+          orderNo: orderNo,
+          userUid: userUid,
+          driverId: driverId,
+          driverName: driverName,
+          vehicleType: vehicleType,
+          vehicleNumber: vehicleNumber,
+        );
+      } catch (e) {
+        // Release the claim so the order is not left assigned without an offer.
+        try {
+          await orderRef.set({
+            'status': preClaim?['status'],
+            'assigned_driver_id': preClaim?['assigned_driver_id'],
+            'updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (_) {}
+        rethrow;
+      }
+    } catch (e) {
+      if (!isClosed) {
+        emit(BrokerAssignDriverErrorState("Failed to send driver offer: ${e.toString()}"));
+      }
+    }
+  }
+
+  /// Writes the driver offer, mirrors and notifications (unchanged flow) once
+  /// the order has been claimed.
+  Future<void> _writeDriverOffer({
+    required String brokerId,
+    required Map<String, dynamic> orderData,
+    required Map<String, dynamic> driverData,
+    required double fareAmount,
+    required String orderId,
+    required String orderNo,
+    required String userUid,
+    required String driverId,
+    required String driverName,
+    required String vehicleType,
+    required String vehicleNumber,
+  }) async {
+    {
       final String offerId = DateTime.now().millisecondsSinceEpoch.toString();
 
       final offerPayload = {
@@ -276,10 +353,6 @@ class BrokerAssignDriverCubit extends Cubit<BrokerAssignDriverState> {
         emit(BrokerAssignDriverSuccessState(
           "Offer of PKR ${fareAmount.toStringAsFixed(0)} successfully sent to $driverName!",
         ));
-      }
-    } catch (e) {
-      if (!isClosed) {
-        emit(BrokerAssignDriverErrorState("Failed to send driver offer: ${e.toString()}"));
       }
     }
   }
