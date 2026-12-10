@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-10T21:25:06.133398+00:00",
+  "generated_at_utc": "2026-12-10T21:55:53.604958+00:00",
   "data_is_synthetic": true,
   "honesty_note": "All rows are synthetic. Labels come from a simulation that itself rewards proximity and reliability, so these figures measure agreement with that simulation, not real-world accuracy. Genuine outcome logs are required for real accuracy.",
   "data_quality": {
@@ -547,22 +547,7 @@
         "cancellation_rate": 0.25
       },
       "grid_size": 98
-    },
-    "C_with_shipped_default_weights": {
-      "validation": {
-        "evaluated_requests": 848,
-        "hit_rate@1": 0.8325,
-        "ndcg@1": 0.8091,
-        "top1_is_nearest_driver_rate": 0.7358,
-        "mean_extra_km_vs_nearest": 3.17
-      },
-      "test": {
-        "evaluated_requests": 828,
-        "hit_rate@1": 0.8514,
-        "ndcg@1": 0.8211,
-        "top1_is_nearest_driver_rate": 0.7415,
-        "mean_extra_km_vs_nearest": 2.75
-      }
     }
-  }
+  },
+  "shipped_defaults_match_validation": true
 }

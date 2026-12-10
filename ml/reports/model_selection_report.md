@@ -1,6 +1,6 @@
 # Model selection & ranking evaluation
 
-Generated: 2026-12-10T21:25:06.133398+00:00  
+Generated: 2026-12-10T21:55:53.604958+00:00  
 Reproduce: `cd ml && python -m training.model_selection_report`
 
 > **All rows are synthetic. Labels come from a simulation that itself rewards proximity and reliability, so these figures measure agreement with that simulation, not real-world accuracy. Genuine outcome logs are required for real accuracy.**
@@ -41,6 +41,5 @@ Validation requests: 1149, test requests: 1149 (only requests with 2+ eligible b
 | A_ml_only | 0.8373 | 0.8551 | 0.8249 | 0.5616 | 6.51 |  |
 | B_ml_distance | 0.8278 | 0.8418 | 0.8093 | 0.8901 | 0.7 | {'distance': 0.55, 'ml_success_probability': 0.45} |
 | C_ml_distance_performance | 0.8408 | 0.8478 | 0.8232 | 0.7271 | 3.39 | {'distance': 0.3, 'ml_success_probability': 0.25, 'completion_rate': 0.15, 'rating_reviews': 0.05, 'cancellation_rate': 0.25} |
-| C_with_shipped_default_weights | 0.8325 | 0.8514 | 0.8211 | 0.7415 | 2.75 |  |
 
 HitRate@1 = share of requests where the top-ranked broker's outcome was successful. With ~800 test requests one standard error is about 1.2 points, so differences smaller than ~2.5 points are not meaningful.

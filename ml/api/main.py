@@ -318,6 +318,12 @@ def health_check():
         ranking_weights_percent=get_ranking_weights_percent(
             active_rec.ranking_weights if active_rec else None
         ),
+        ranking_strategy=getattr(active_rec, "ranking_strategy", None) if active_rec else None,
+        hybrid_weights_percent=(
+            {k: round(float(v) * 100, 2) for k, v in active_rec.hybrid_weights.items()}
+            if active_rec is not None and getattr(active_rec, "hybrid_weights", None)
+            else None
+        ),
     )
 
 

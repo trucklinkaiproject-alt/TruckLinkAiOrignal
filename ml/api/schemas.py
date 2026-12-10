@@ -108,6 +108,9 @@ class HealthResponse(BaseModel):
     firestore_connected: bool
     canonical_vehicle_types: List[str]
     ranking_weights_percent: Optional[Dict[str, float]] = None
+    # Final ranking actually used for /recommend (additive fields).
+    ranking_strategy: Optional[str] = None
+    hybrid_weights_percent: Optional[Dict[str, float]] = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
