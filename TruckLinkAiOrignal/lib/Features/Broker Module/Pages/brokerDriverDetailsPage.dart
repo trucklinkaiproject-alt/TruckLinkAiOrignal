@@ -326,6 +326,7 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                                               receiverId: driverId,
                                               receiverName: name,
                                               receiverRole: 'Driver',
+                                              isBrokerMode: true,
                                             ),
                                           ),
                                         );

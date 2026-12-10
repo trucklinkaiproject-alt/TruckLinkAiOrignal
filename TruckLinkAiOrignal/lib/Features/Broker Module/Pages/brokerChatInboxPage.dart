@@ -34,7 +34,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
-  String _selectedFilter = "All"; // "All", "Customers", "Drivers"
+  String _selectedFilter = "All"; // "All", "Users", "Drivers"
 
   // In-memory cache for participant profiles to prevent redundant Firestore reads
   static final Map<String, Map<String, dynamic>> _participantCache = {};
@@ -324,7 +324,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                         children: [
                           _buildFilterChip("All"),
                           const SizedBox(width: 8),
-                          _buildFilterChip("Customers"),
+                          _buildFilterChip("Users"),
                           const SizedBox(width: 8),
                           _buildFilterChip("Drivers"),
                         ],
@@ -543,7 +543,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                               }
 
                               // Filter by role chip
-                              if (_selectedFilter == "Customers" && participantRole != "Customer") {
+                              if (_selectedFilter == "Users" && participantRole != "Customer") {
                                 return const SizedBox.shrink();
                               }
                               if (_selectedFilter == "Drivers" && participantRole != "Driver") {
@@ -658,6 +658,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                 receiverRole: participantRole,
                 orderId: orderId,
                 brokerAvatar: avatarUrl,
+                isBrokerMode: true,
               ),
             ),
           );
@@ -797,7 +798,8 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            participantRole,
+                            // Shippers are presented as "User" in the Broker inbox.
+                            participantRole == 'Customer' ? 'User' : participantRole,
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,

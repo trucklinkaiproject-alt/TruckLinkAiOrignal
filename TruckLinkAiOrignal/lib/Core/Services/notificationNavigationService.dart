@@ -101,6 +101,7 @@ class NotificationNavigationService {
                 receiverName: senderName,
                 receiverRole: receiverRole,
                 orderId: orderId.isNotEmpty ? orderId : null,
+                isBrokerMode: role == 'Broker',
               ),
             ),
           );

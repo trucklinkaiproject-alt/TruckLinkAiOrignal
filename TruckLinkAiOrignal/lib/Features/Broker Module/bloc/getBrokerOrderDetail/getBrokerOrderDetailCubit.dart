@@ -9,7 +9,9 @@ class GetBrokerOrderDetailCubit extends Cubit<GetBrokerOrderDetailState> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   StreamSubscription<QuerySnapshot>? _subscription;
 
-  void fetchAllBrokerOrderDetails(String brokerId, String? status, {int limit = 50}) {
+  /// Pass `limit: null` to listen to every order (used by Order History, which
+  /// filters tabs and search locally).
+  void fetchAllBrokerOrderDetails(String brokerId, String? status, {int? limit = 50}) {
     emit(GetBrokerOrderDetailLoadingState());
 
     // Cancel any existing listener before starting a new one
@@ -36,7 +38,9 @@ class GetBrokerOrderDetailCubit extends Cubit<GetBrokerOrderDetailState> {
       }
     }
 
-    query = query.limit(limit);
+    if (limit != null) {
+      query = query.limit(limit);
+    }
 
     _subscription = query.snapshots().listen(
       (snapshot) {

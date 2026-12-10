@@ -382,6 +382,10 @@ class BrokerChatPage extends StatelessWidget {
   final String? brokerAvatar;
   final bool isDriverMode;
 
+  /// Opt-in Broker Module styling (Broker purple accents). Defaults to false,
+  /// so Shipper and Driver conversations keep their existing colours.
+  final bool isBrokerMode;
+
   const BrokerChatPage({
     super.key,
     required this.chatId,
@@ -393,6 +397,7 @@ class BrokerChatPage extends StatelessWidget {
     this.orderId,
     this.brokerAvatar,
     this.isDriverMode = false,
+    this.isBrokerMode = false,
   });
 
   String get targetId => receiverId ?? brokerId ?? '';
@@ -415,14 +420,40 @@ class BrokerChatPage extends StatelessWidget {
         receiverRole: targetRole,
         orderId: orderId ?? '',
       )..initialize(),
-      child: _ChatView(
-        brokerName: targetName,
-        brokerAvatar: brokerAvatar,
-        receiverRole: targetRole,
-        isDriverMode: isDriverMode,
+      child: _BrokerAccentScope(
+        isBrokerMode: isBrokerMode && !isDriverMode,
+        child: _ChatView(
+          brokerName: targetName,
+          brokerAvatar: brokerAvatar,
+          receiverRole: targetRole,
+          isDriverMode: isDriverMode,
+        ),
       ),
     );
   }
+}
+
+/// Carries the opt-in Broker styling down to the chat's private widgets
+/// without changing their constructors.
+class _BrokerAccentScope extends InheritedWidget {
+  final bool isBrokerMode;
+
+  const _BrokerAccentScope({required this.isBrokerMode, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_BrokerAccentScope>()?.isBrokerMode ?? false;
+
+  @override
+  bool updateShouldNotify(_BrokerAccentScope oldWidget) =>
+      oldWidget.isBrokerMode != isBrokerMode;
+}
+
+/// Driver green, Broker purple, or the original indigo for every other chat.
+Color _chatAccent(BuildContext context, bool isDriverMode) {
+  if (isDriverMode) return Appcolors.tertiaryGreen;
+  return _BrokerAccentScope.of(context)
+      ? Appcolors.secondaryPurple
+      : const Color(0xFF4F46E5);
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -523,9 +554,7 @@ class _ChatViewState extends State<_ChatView> {
                 if (state is ChatLoading) {
                   return Center(
                     child: CircularProgressIndicator(
-                      color: widget.isDriverMode
-                          ? Appcolors.tertiaryGreen
-                          : const Color(0xFF4F46E5),
+                      color: _chatAccent(context, widget.isDriverMode),
                     ),
                   );
                 }
@@ -634,7 +663,7 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
         IconButton(
           icon: Icon(
             Icons.phone_outlined,
-            color: isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5),
+            color: _chatAccent(context, isDriverMode),
           ),
           tooltip: 'Call $receiverRole',
           onPressed: () {
@@ -712,7 +741,7 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final myColor = isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5);
+    final myColor = _chatAccent(context, isDriverMode);
     final theirColor = Theme.of(context).cardColor;
 
     return Align(
@@ -843,7 +872,7 @@ class _EmptyChat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5);
+    final accent = _chatAccent(context, isDriverMode);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -972,9 +1001,7 @@ class _InputBar extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     color: canSend
-                        ? (isDriverMode
-                            ? Appcolors.tertiaryGreen
-                            : const Color(0xFF4F46E5))
+                        ? _chatAccent(context, isDriverMode)
                         : Theme.of(context).dividerColor,
                     shape: BoxShape.circle,
                   ),
@@ -1026,10 +1053,12 @@ class _BrokerAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = isDriverMode ? Appcolors.tertiaryGreen : const Color(0xFF4F46E5);
+    final accent = _chatAccent(context, isDriverMode);
     final bg = isDriverMode
         ? Appcolors.tertiaryGreen.withValues(alpha: 0.14)
-        : const Color(0xFFE0E7FF);
+        : (_BrokerAccentScope.of(context)
+            ? Appcolors.secondaryPurple.withValues(alpha: 0.14)
+            : const Color(0xFFE0E7FF));
     if (avatarUrl != null && avatarUrl!.isNotEmpty) {
       return CircleAvatar(
         radius: radius,

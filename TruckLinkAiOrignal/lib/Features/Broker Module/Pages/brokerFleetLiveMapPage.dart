@@ -1,13 +1,22 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkState.dart';
 
 /// Live fleet tracking map showing real-time GPS positions of the broker's authorized drivers.
+///
+/// Eligibility uses the same presence rules as the Broker "My Drivers" screen
+/// ([BrokerDriverNetworkCubit.evaluatePresence]): a marker is shown only for an
+/// active network driver who is currently Online (fresh heartbeat, not manually
+/// offline) AND whose stored GPS fix is itself fresh. Old coordinates left on
+/// the Driver document after going offline are never treated as live.
 class BrokerFleetLiveMapPage extends StatefulWidget {
   final String? focusDriverId;
   const BrokerFleetLiveMapPage({super.key, this.focusDriverId});
@@ -16,8 +25,27 @@ class BrokerFleetLiveMapPage extends StatefulWidget {
   State<BrokerFleetLiveMapPage> createState() => _BrokerFleetLiveMapPageState();
 }
 
+class _LiveDriver {
+  final Map<String, dynamic> data;
+  final BrokerDriverPresence presence;
+  final bool isSharingLiveGps;
+  final double? lat;
+  final double? lng;
+
+  const _LiveDriver({
+    required this.data,
+    required this.presence,
+    required this.isSharingLiveGps,
+    this.lat,
+    this.lng,
+  });
+
+  String get id => data['id'].toString();
+}
+
 class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
   final MapController _mapController = MapController();
+  late final BrokerDriverNetworkCubit _networkCubit;
   String? _selectedDriverId;
   bool _hasCenteredOnce = false;
 
@@ -27,13 +55,29 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
   void initState() {
     super.initState();
     _selectedDriverId = widget.focusDriverId;
+    // Same merged DriverNetwork + Driver + active-ride listeners (and the 20s
+    // stale-heartbeat re-check) that power the Broker "My Drivers" screen.
+    _networkCubit = BrokerDriverNetworkCubit()..fetchNetworkDrivers();
   }
 
-  DateTime? _parseTimestamp(dynamic value) {
+  @override
+  void dispose() {
+    _networkCubit.close();
+    super.dispose();
+  }
+
+  static DateTime? _parseTimestamp(dynamic value) {
     if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
     if (value is String) return DateTime.tryParse(value);
     return null;
+  }
+
+  static double? _parseCoord(dynamic raw) {
+    if (raw is num) return raw.toDouble();
+    if (raw == null) return null;
+    return double.tryParse(raw.toString());
   }
 
   String _formatLastUpdate(DateTime? dt) {
@@ -45,30 +89,39 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
     return DateFormat('dd MMM, hh:mm a').format(dt);
   }
 
-  Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'on_ride':
-      case 'in_transit':
-        return Appcolors.primaryBlue;
-      case 'online':
-      case 'active':
-        return Appcolors.tertiaryGreen;
-      default:
-        return Colors.grey;
-    }
+  _LiveDriver _evaluate(Map<String, dynamic> d, DateTime now) {
+    final presence = BrokerDriverNetworkCubit.evaluatePresence(d, now: now);
+    final double? lat = _parseCoord(d['driver_latitude'] ?? d['latitude']);
+    final double? lng = _parseCoord(d['driver_longitude'] ?? d['longitude']);
+    final DateTime? lastFix = _parseTimestamp(d['last_location_update']);
+    final bool freshFix = lastFix != null &&
+        now.difference(lastFix) <= BrokerDriverNetworkCubit.heartbeatStaleThreshold;
+
+    final bool sharing = presence.isEmailVerified &&
+        presence.isNetworkActive &&
+        presence.isOnline &&
+        BrokerDriverNetworkCubit.hasValidCoordinates(d) &&
+        freshFix &&
+        lat != null &&
+        lng != null;
+
+    return _LiveDriver(
+      data: d,
+      presence: presence,
+      isSharingLiveGps: sharing,
+      lat: lat,
+      lng: lng,
+    );
   }
 
-  String _statusLabel(String status) {
-    switch (status.toLowerCase()) {
-      case 'on_ride':
-      case 'in_transit':
-        return 'On Trip';
-      case 'online':
-      case 'active':
-        return 'Online';
-      default:
-        return 'Offline';
-    }
+  Color _statusColor(_LiveDriver d) {
+    if (!d.isSharingLiveGps) return Colors.grey;
+    return d.presence.isOnTrip ? Appcolors.primaryBlue : Appcolors.tertiaryGreen;
+  }
+
+  String _statusLabel(_LiveDriver d) {
+    if (!d.isSharingLiveGps) return 'Offline';
+    return d.presence.isOnTrip ? 'On Ride' : 'Online';
   }
 
   @override
@@ -80,55 +133,47 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
       body: SafeArea(
         child: currentBrokerId.isEmpty
             ? const Center(child: Text('Please log in as a Broker to view live tracking.'))
-            : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('Driver')
-                    .where('broker_id', isEqualTo: currentBrokerId)
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  final docs = snapshot.data?.docs ?? [];
-                  final List<Map<String, dynamic>> drivers = docs.map((d) {
-                    final m = Map<String, dynamic>.from(d.data());
-                    m['id'] = d.id;
-                    return m;
-                  }).toList();
+            : BlocBuilder<BrokerDriverNetworkCubit, BrokerDriverNetworkState>(
+                bloc: _networkCubit,
+                builder: (context, state) {
+                  final bool isLoading = state is BrokerDriverNetworkInitialState ||
+                      state is BrokerDriverNetworkLoadingState;
+                  final List<Map<String, dynamic>> rawDrivers =
+                      state is BrokerDriverNetworkLoadedState ? state.drivers : const [];
 
-                  final List<Map<String, dynamic>> mappableDrivers = drivers.where((d) {
-                    final lat = (d['driver_latitude'] ?? d['latitude'] as num?)?.toDouble();
-                    final lng = (d['driver_longitude'] ?? d['longitude'] as num?)?.toDouble();
-                    return lat != null && lng != null && (lat != 0.0 || lng != 0.0);
-                  }).toList();
+                  final DateTime now = DateTime.now();
+                  final List<_LiveDriver> fleet = rawDrivers
+                      .map((d) => _evaluate(d, now))
+                      .where((d) => d.presence.isEmailVerified && d.presence.isNetworkActive)
+                      .toList();
+                  final List<_LiveDriver> liveDrivers =
+                      fleet.where((d) => d.isSharingLiveGps).toList();
 
-                  Map<String, dynamic>? selectedDriver;
+                  _LiveDriver? selectedDriver;
                   if (_selectedDriverId != null) {
-                    selectedDriver = drivers.cast<Map<String, dynamic>?>().firstWhere(
-                          (d) => d?['id'] == _selectedDriverId || d?['driver_id'] == _selectedDriverId,
-                          orElse: () => null,
-                        );
-                  }
-                  selectedDriver ??= mappableDrivers.isNotEmpty
-                      ? mappableDrivers.first
-                      : (drivers.isNotEmpty ? drivers.first : null);
-
-                  if (!_hasCenteredOnce && mappableDrivers.isNotEmpty) {
-                    _hasCenteredOnce = true;
-                    final target = selectedDriver ?? mappableDrivers.first;
-                    final tLat = (target['driver_latitude'] ?? target['latitude'] as num?)?.toDouble();
-                    final tLng = (target['driver_longitude'] ?? target['longitude'] as num?)?.toDouble();
-                    if (tLat != null && tLng != null) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) {
-                          _mapController.move(LatLng(tLat, tLng), 13.0);
-                        }
-                      });
+                    for (final d in fleet) {
+                      if (d.id == _selectedDriverId || d.data['driver_id'] == _selectedDriverId) {
+                        selectedDriver = d;
+                        break;
+                      }
                     }
                   }
+                  selectedDriver ??= liveDrivers.isNotEmpty ? liveDrivers.first : null;
 
-                  final initialCenter = mappableDrivers.isNotEmpty
-                      ? LatLng(
-                          (mappableDrivers.first['driver_latitude'] as num).toDouble(),
-                          (mappableDrivers.first['driver_longitude'] as num).toDouble(),
-                        )
+                  if (!_hasCenteredOnce && liveDrivers.isNotEmpty) {
+                    _hasCenteredOnce = true;
+                    final target = (selectedDriver != null && selectedDriver.isSharingLiveGps)
+                        ? selectedDriver
+                        : liveDrivers.first;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) {
+                        _mapController.move(LatLng(target.lat!, target.lng!), 13.0);
+                      }
+                    });
+                  }
+
+                  final initialCenter = liveDrivers.isNotEmpty
+                      ? LatLng(liveDrivers.first.lat!, liveDrivers.first.lng!)
                       : _defaultCenter;
 
                   return Column(
@@ -153,7 +198,7 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                                     ),
                                   ),
                                   Text(
-                                    '${mappableDrivers.length} of ${drivers.length} fleet drivers sharing live GPS',
+                                    '${liveDrivers.length} of ${fleet.length} fleet drivers sharing live GPS',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -214,15 +259,15 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                                   source: Text('© OpenStreetMap contributors'),
                                 ),
                                 MarkerLayer(
-                                  markers: mappableDrivers.map((d) {
-                                    final double lat = (d['driver_latitude'] as num).toDouble();
-                                    final double lng = (d['driver_longitude'] as num).toDouble();
-                                    final String id = d['id'].toString();
-                                    final String avail = (d['availability_status'] ?? d['status'] ?? 'offline').toString();
-                                    final Color c = _statusColor(avail);
-                                    final bool isSelected = selectedDriver?['id'] == id;
+                                  markers: liveDrivers.map((d) {
+                                    final double lat = d.lat!;
+                                    final double lng = d.lng!;
+                                    final String id = d.id;
+                                    final Color c = _statusColor(d);
+                                    final bool isSelected = selectedDriver?.id == id;
 
                                     return Marker(
+                                      key: ValueKey('fleet_marker_$id'),
                                       point: LatLng(lat, lng),
                                       width: isSelected ? 54 : 44,
                                       height: isSelected ? 54 : 44,
@@ -259,12 +304,12 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                               ],
                             ),
 
-                            if (snapshot.connectionState == ConnectionState.waiting && docs.isEmpty)
+                            if (isLoading)
                               const Center(
                                 child: CircularProgressIndicator(color: Appcolors.secondaryPurple),
                               ),
 
-                            if (mappableDrivers.isEmpty && snapshot.connectionState != ConnectionState.waiting)
+                            if (state is BrokerDriverNetworkErrorState || (!isLoading && liveDrivers.isEmpty))
                               Positioned(
                                 top: 16,
                                 left: 16,
@@ -282,9 +327,11 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                                     ],
                                   ),
                                   child: Text(
-                                    drivers.isEmpty
-                                        ? 'No drivers assigned to your broker network yet.'
-                                        : 'Waiting for your drivers to share their GPS signal.',
+                                    state is BrokerDriverNetworkErrorState
+                                        ? 'Could not load your fleet right now. Please try again.'
+                                        : fleet.isEmpty
+                                            ? 'No drivers assigned to your broker network yet.'
+                                            : 'No drivers are online and sharing live GPS right now.',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
@@ -300,21 +347,17 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                       // Selected Driver Details Bottom Bar
                       if (selectedDriver != null)
                         _SelectedDriverLiveBar(
-                          driver: selectedDriver,
+                          driver: selectedDriver.data,
+                          isSharingLiveGps: selectedDriver.isSharingLiveGps,
                           lastUpdateLabel: _formatLastUpdate(
-                            _parseTimestamp(selectedDriver['last_location_update'] ?? selectedDriver['updated_at']),
+                            _parseTimestamp(selectedDriver.data['last_location_update']),
                           ),
-                          statusColor: _statusColor(
-                            (selectedDriver['availability_status'] ?? selectedDriver['status'] ?? 'offline').toString(),
-                          ),
-                          statusLabel: _statusLabel(
-                            (selectedDriver['availability_status'] ?? selectedDriver['status'] ?? 'offline').toString(),
-                          ),
+                          statusColor: _statusColor(selectedDriver),
+                          statusLabel: _statusLabel(selectedDriver),
                           onRecenter: () {
-                            final lat = (selectedDriver?['driver_latitude'] as num?)?.toDouble();
-                            final lng = (selectedDriver?['driver_longitude'] as num?)?.toDouble();
-                            if (lat != null && lng != null) {
-                              _mapController.move(LatLng(lat, lng), 14.5);
+                            final d = selectedDriver;
+                            if (d != null && d.isSharingLiveGps) {
+                              _mapController.move(LatLng(d.lat!, d.lng!), 14.5);
                             }
                           },
                         ),
@@ -329,6 +372,7 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
 
 class _SelectedDriverLiveBar extends StatelessWidget {
   final Map<String, dynamic> driver;
+  final bool isSharingLiveGps;
   final String lastUpdateLabel;
   final Color statusColor;
   final String statusLabel;
@@ -336,6 +380,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
 
   const _SelectedDriverLiveBar({
     required this.driver,
+    required this.isSharingLiveGps,
     required this.lastUpdateLabel,
     required this.statusColor,
     required this.statusLabel,
@@ -348,8 +393,8 @@ class _SelectedDriverLiveBar extends StatelessWidget {
     final String vehicleType = (driver['vehicle_type'] ?? driver['vehicleType'] ?? 'Vehicle N/A').toString();
     final String vehicleNumber = (driver['vehicle_number'] ?? driver['vehicleNumber'] ?? '').toString();
     final String address = (driver['current_address'] ?? '').toString().trim();
-    final double? lat = (driver['driver_latitude'] as num?)?.toDouble();
-    final double? lng = (driver['driver_longitude'] as num?)?.toDouble();
+    final double? lat = isSharingLiveGps ? (driver['driver_latitude'] as num?)?.toDouble() : null;
+    final double? lng = isSharingLiveGps ? (driver['driver_longitude'] as num?)?.toDouble() : null;
 
     return Container(
       width: double.infinity,
@@ -377,12 +422,15 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          name,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Theme.of(context).colorScheme.onSurface,
+                        Flexible(
+                          child: Text(
+                            name,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -422,15 +470,21 @@ class _SelectedDriverLiveBar extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(Icons.place_outlined, size: 15, color: Colors.grey[600]),
+              Icon(
+                isSharingLiveGps ? Icons.place_outlined : Icons.location_off_outlined,
+                size: 15,
+                color: Colors.grey[600],
+              ),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
-                  address.isNotEmpty
-                      ? address
-                      : (lat != null && lng != null
-                          ? '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'
-                          : 'GPS awaiting fix'),
+                  !isSharingLiveGps
+                      ? 'Not sharing live location'
+                      : (address.isNotEmpty
+                          ? address
+                          : (lat != null && lng != null
+                              ? '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'
+                              : 'GPS awaiting fix')),
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
@@ -450,7 +504,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                   style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
                 ),
               Text(
-                'Updated: $lastUpdateLabel',
+                isSharingLiveGps ? 'Updated: $lastUpdateLabel' : 'Last GPS: $lastUpdateLabel',
                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.grey[600]),
               ),
             ],
@@ -460,4 +514,3 @@ class _SelectedDriverLiveBar extends StatelessWidget {
     );
   }
 }
-

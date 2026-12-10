@@ -11,6 +11,8 @@ import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerOrderPa
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/orderDetailPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerStates.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/utils/brokerDateFormatter.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/utils/brokerOrderStatus.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/widgets/brokerincomingreqcontainer.dart';
 
 class BrokerHomePage extends StatefulWidget {
@@ -396,26 +398,31 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                             "orderId": doc.id,
                             ...data,
                           };
-                          final status = (data["status"] ?? "pending")
-                              .toString()
-                              .toLowerCase();
+                          final status =
+                              BrokerOrderStatus.normalize(data["status"]);
 
-                          if (status == "pending") {
+                          if (BrokerOrderStatus.pending.contains(status)) {
                             newRequestsCount++;
                             pendingList.add(item);
-                          } else if ([
-                            "accepted",
-                            "accepted_by_driver",
-                            "driver_offer_sent",
-                            "in_progress",
-                            "in_transit",
-                          ].contains(status)) {
+                          } else if (BrokerOrderStatus.active
+                              .contains(status)) {
                             activeOrdersCount++;
-                          } else if (["completed", "delivered"]
+                          } else if (BrokerOrderStatus.completed
                               .contains(status)) {
                             completedOrdersCount++;
                           }
                         }
+                        // Newest requests first, by their real creation time.
+                        pendingList.sort((a, b) {
+                          final DateTime? da =
+                              BrokerDateFormatter.requestCreatedAt(a);
+                          final DateTime? db =
+                              BrokerDateFormatter.requestCreatedAt(b);
+                          if (da == null && db == null) return 0;
+                          if (da == null) return 1;
+                          if (db == null) return -1;
+                          return db.compareTo(da);
+                        });
                         if (!_didSyncBrokerStats && currentBrokerId.isNotEmpty) {
                           _didSyncBrokerStats = true;
                           BrokerStatsService().recomputeFromIncomingRequests(currentBrokerId);
@@ -483,6 +490,16 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                 ),
                               ),
                               const SizedBox(width: 8),
+                              if (snapshot.connectionState ==
+                                      ConnectionState.waiting &&
+                                  !snapshot.hasData)
+                                const ShimmerBox(
+                                  width: 64,
+                                  height: 20,
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(12)),
+                                )
+                              else
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -508,7 +525,10 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) => const BrokerOrderPage(),
+                                      builder: (_) => const BrokerOrderPage(
+                                        showBackButton: true,
+                                        initialTabIndex: 1, // Pending
+                                      ),
                                     ),
                                   );
                                 },
@@ -587,9 +607,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                               physics: const NeverScrollableScrollPhysics(),
                               itemCount: pendingList.length,
                               itemBuilder: (context, index) {
-                                final reversedIndex =
-                                    pendingList.length - 1 - index;
-                                final request = pendingList[reversedIndex];
+                                final request = pendingList[index];
 
                                 return BrokerIcomingReqContainer(
                                   orderNumber:
@@ -598,19 +616,20 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                       (request["pickupCity"] ?? "").toString(),
                                   dropLocation:
                                       (request["dropCity"] ?? "").toString(),
-                                  date: (request["createdAt"] ??
-                                          request["date"] ??
-                                          "")
-                                      .toString(),
+                                  date: BrokerDateFormatter.formatRequestDate(
+                                      request),
                                   status: (request["status"] ?? "pending")
                                       .toString(),
-                                  weight: request["weight"] is int
-                                      ? request["weight"]
-                                      : int.tryParse(
-                                              request["weight"].toString()) ??
-                                          0,
-                                  itemType:
-                                      (request["itemType"] ?? "").toString(),
+                                  weight: (request["weight"] ?? "").toString(),
+                                  itemType: (request["itemType"] ??
+                                          request["item_type"] ??
+                                          "")
+                                      .toString(),
+                                  vehicleType: (request["vehicleType"] ??
+                                          request["vehicle_type"] ??
+                                          "")
+                                      .toString(),
+                                  isNew: request["broker_viewed_at"] == null,
                                   orderId:
                                       (request["orderId"] ?? "").toString(),
                                   onTap: () {
@@ -711,10 +730,10 @@ class _StatCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           if (isLoading)
-            const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
+            const ShimmerBox(
+              width: 30,
+              height: 19,
+              borderRadius: BorderRadius.all(Radius.circular(6)),
             )
           else
             FittedBox(

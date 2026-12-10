@@ -12,6 +12,8 @@ import 'package:trucklinkai_orignal/Features/Broker Module/Pages/brokerAssignDri
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerQuoteBloc/brokerQuoteCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerQuoteBloc/brokerQuoteStates.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/utils/brokerDateFormatter.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/utils/brokerOrderStatus.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/orderTrackingPage.dart';
 
@@ -26,6 +28,37 @@ class OrderDetailsPage extends StatefulWidget {
 
 class _OrderDetailsPageState extends State<OrderDetailsPage> {
   final TextEditingController quoteController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _markRequestViewed();
+  }
+
+  /// Persists the per-request "viewed" state behind the dashboard "New" badge.
+  /// Only the Broker's own IncomingRequests copy gets `broker_viewed_at`;
+  /// the order status and the mirrored User/Orders documents are untouched.
+  Future<void> _markRequestViewed() async {
+    final data = widget.orderReqData;
+    if (data['broker_viewed_at'] != null) return;
+    if (BrokerOrderStatus.normalize(data['status']) != 'pending') return;
+
+    final String uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final String brokerId = (data['brokerId'] ?? uid).toString();
+    final String orderId = (data['orderId'] ?? data['id'] ?? '').toString();
+    if (uid.isEmpty || brokerId != uid || orderId.isEmpty) return;
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('Broker')
+          .doc(brokerId)
+          .collection('IncomingRequests')
+          .doc(orderId)
+          .update({'broker_viewed_at': FieldValue.serverTimestamp()});
+    } catch (e) {
+      debugPrint('[OrderDetailsPage] Could not persist viewed state: $e');
+    }
+  }
 
   @override
   void dispose() {
@@ -46,6 +79,151 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
   String _formatCurrency(double amount) {
     final String str = amount.toStringAsFixed(0);
     return str.replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},');
+  }
+
+  /// Quotation + customer fare rows of "Shipment Financials", derived only from
+  /// the stored order decision fields. A shipper's quotation rejection is shown
+  /// as a rejected quote with no customer fare credited — never as an agreed
+  /// fare and never as a payment failure (no payment fields exist on orders).
+  Widget _buildFinancialStatusRows(
+    BuildContext context,
+    String rawStatus,
+    Map<String, dynamic> docData,
+  ) {
+    final String decision = (docData['shipper_decision'] ?? '').toString().toLowerCase().trim();
+    final bool isRejected = BrokerOrderStatus.rejected.contains(rawStatus);
+    final bool isShipperRejected = isRejected &&
+        (docData['rejection_actor'] == 'shipper' || decision == 'rejected');
+    final bool isAwaitingShipper = BrokerOrderStatus.awaitingShipper.contains(rawStatus);
+    final bool isShipperAccepted = !isRejected &&
+        (decision == 'accepted' ||
+            BrokerOrderStatus.active.contains(rawStatus) ||
+            BrokerOrderStatus.completed.contains(rawStatus));
+
+    final double quoted = _parseAmount(docData['brokerOffer'] ?? docData['quoteAmount']);
+    final double agreed = _parseAmount(docData['customer_fare'] ??
+        docData['customerFare'] ??
+        docData['accepted_fare'] ??
+        docData['quoteAmount'] ??
+        docData['brokerOffer'] ??
+        docData['fare']);
+
+    final Color quoteColor;
+    final String quoteStatus;
+    if (isShipperRejected) {
+      quoteColor = Colors.red;
+      quoteStatus = 'Rejected by Shipper';
+    } else if (rawStatus == 'cancelled') {
+      quoteColor = Colors.red;
+      quoteStatus = 'Order Cancelled';
+    } else if (isRejected) {
+      quoteColor = Colors.red;
+      quoteStatus = 'Request Rejected';
+    } else if (isAwaitingShipper) {
+      quoteColor = Appcolors.primaryBlue;
+      quoteStatus = 'Awaiting Shipper Decision';
+    } else if (isShipperAccepted) {
+      quoteColor = Appcolors.tertiaryGreen;
+      quoteStatus = 'Accepted by Shipper';
+    } else {
+      quoteColor = Colors.grey;
+      quoteStatus = 'Not Submitted';
+    }
+
+    final String customerFareNote;
+    if (isShipperAccepted) {
+      customerFareNote = '';
+    } else if (isShipperRejected) {
+      customerFareNote = 'Not credited — the shipper rejected this quotation.';
+    } else if (isRejected) {
+      customerFareNote = rawStatus == 'cancelled'
+          ? 'Not credited — this order was cancelled.'
+          : 'Not credited — this request was rejected.';
+    } else if (isAwaitingShipper) {
+      customerFareNote = 'Pending — credited once the shipper accepts the quotation.';
+    } else {
+      customerFareNote = 'Not credited yet.';
+    }
+
+    final TextStyle labelStyle = TextStyle(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      color: Theme.of(context).colorScheme.onSurface,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Broker quotation and its real decision state
+        Row(
+          children: [
+            const Icon(Icons.request_quote_outlined, size: 18, color: Appcolors.secondaryPurple),
+            const SizedBox(width: 8),
+            Expanded(child: Text("Broker Quotation", style: labelStyle)),
+            Text(
+              quoted > 0 ? "PKR ${_formatCurrency(quoted)}" : "—",
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: isRejected ? Colors.grey[500] : Appcolors.secondaryPurple,
+                decoration: isShipperRejected ? TextDecoration.lineThrough : null,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.only(left: 26),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: quoteColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              quoteStatus,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: quoteColor),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Divider(height: 1, color: Colors.grey.withValues(alpha: 0.15)),
+        const SizedBox(height: 12),
+        // Customer fare — only an agreed amount once the shipper accepted
+        Row(
+          children: [
+            const Icon(Icons.person_outline_rounded, size: 18, color: Appcolors.secondaryPurple),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isShipperAccepted ? "Customer Agreed Fare" : "Customer Fare",
+                style: labelStyle,
+              ),
+            ),
+            Text(
+              isShipperAccepted ? "PKR ${_formatCurrency(agreed)}" : "Not credited",
+              style: TextStyle(
+                fontSize: isShipperAccepted ? 15.5 : 13,
+                fontWeight: FontWeight.w800,
+                color: isShipperAccepted
+                    ? Appcolors.secondaryPurple
+                    : (isRejected ? Colors.red[700] : Colors.grey[600]),
+              ),
+            ),
+          ],
+        ),
+        if (customerFareNote.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.only(left: 26),
+            child: Text(
+              customerFareNote,
+              style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   void submitQuote() {
@@ -81,7 +259,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
 
     final String orderNo = (data["orderNo"] ?? data["order_no"] ?? data["orderId"] ?? "N/A").toString();
     final requestId = "Order No # $orderNo";
-    final createdAt = (data["createdAt"] ?? data["date"] ?? "Time not available").toString();
+    final createdAt = BrokerDateFormatter.formatRequestDate(data, fallback: "Time not available");
 
     final String userUid = (data["userUid"] ?? data["userId"] ?? data["user_uid"] ?? data["shipperId"] ?? "").toString();
 
@@ -97,6 +275,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
     final itemType = (data["itemType"] ?? data["item_type"] ?? "Unknown").toString();
     final weight = (data["weight"] ?? "0").toString();
     final quantity = (data["quantity"] ?? "0").toString();
+    final String vehicleType = (data["vehicleType"] ?? data["vehicle_type"] ?? "").toString().trim();
     final description = (data["additionalInfo"] ?? data["additional_info"] ?? "No description available.").toString();
 
     final String orderId = (data["orderId"] ?? data["id"] ?? data["orderNo"] ?? "").toString();
@@ -282,6 +461,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                           receiverName: customerName,
                                           receiverRole: 'User',
                                           orderId: orderNo,
+                                          isBrokerMode: true,
                                         ),
                                       ),
                                     );
@@ -401,6 +581,13 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                           style: TextStyle(
                             fontSize: 13,
                             color: Colors.grey[700],
+                          ),
+                        ),
+                        Text(
+                          "Required Vehicle: ${vehicleType.isNotEmpty ? vehicleType : 'Not specified'}",
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -675,29 +862,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                               ),
                               child: Column(
                                 children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          const Icon(Icons.person_outline_rounded, size: 18, color: Appcolors.secondaryPurple),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            "Customer Agreed Fare",
-                                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
-                                          ),
-                                        ],
-                                      ),
-                                      Text(
-                                        "PKR ${_formatCurrency(_parseAmount(docData["customer_fare"] ?? docData["customerFare"] ?? docData["accepted_fare"] ?? docData["quoteAmount"] ?? docData["brokerOffer"] ?? docData["fare"]))}",
-                                        style: const TextStyle(
-                                          fontSize: 15.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Appcolors.secondaryPurple,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                  _buildFinancialStatusRows(context, rawStatus, docData),
                                   if (docData["driver_fare"] != null || docData["driverFare"] != null || docData["assigned_fare"] != null) ...[
                                     const SizedBox(height: 12),
                                     Divider(height: 1, color: Colors.grey.withValues(alpha: 0.15)),
@@ -1597,6 +1762,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                           receiverName: driverName,
                           receiverRole: 'Driver',
                           orderId: orderNo,
+                          isBrokerMode: true,
                         ),
                       ),
                     );
@@ -1894,7 +2060,10 @@ class _OrderStatusTimeline extends StatelessWidget {
         docData['brokerOffer'] != null ||
         docData['quoteAmount'] != null ||
         status != 'pending';
-    if (hasOffer && status != 'rejected') {
+    // A quotation rejected by the shipper was still sent, so keep that step.
+    final bool quoteRejectedByShipper = status == 'rejected' &&
+        (docData['rejection_actor'] == 'shipper' || docData['shipper_decision'] == 'rejected');
+    if (hasOffer && (status != 'rejected' || quoteRejectedByShipper)) {
       steps.add(_TimelineStep(
         title: 'Offer Sent by Broker',
         timeLabel: _fmtTs(docData['quote_submitted_at']),

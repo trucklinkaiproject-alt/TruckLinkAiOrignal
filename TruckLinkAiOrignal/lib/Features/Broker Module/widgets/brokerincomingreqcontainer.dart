@@ -471,6 +471,8 @@ class BrokerIcomingReqContainer extends StatelessWidget {
     required this.status,
     required this.weight,
     required this.itemType,
+    this.vehicleType = '',
+    this.isNew = true,
     this.onTap,
     required this.orderId,
     this.onAccept,
@@ -481,8 +483,12 @@ class BrokerIcomingReqContainer extends StatelessWidget {
   final String pickupLocation;
   final String dropLocation;
   final String date;
-  final int weight;
+  final String weight;
   final String itemType;
+  final String vehicleType;
+
+  /// True until the Broker has opened this request at least once.
+  final bool isNew;
   final String status;
   final String orderId;
   final VoidCallback? onTap;
@@ -530,25 +536,27 @@ class BrokerIcomingReqContainer extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    color: Appcolors.secondaryPurple.withValues(alpha: 0.12),
-                  ),
-                  child: Text(
-                    "New",
-                    style: TextStyle(
-                      color: Appcolors.secondaryPurple,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11,
+                if (isNew) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      color: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                    ),
+                    child: Text(
+                      "New",
+                      style: TextStyle(
+                        color: Appcolors.secondaryPurple,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
 
@@ -592,44 +600,43 @@ class BrokerIcomingReqContainer extends StatelessWidget {
             Divider(height: 1, color: Colors.grey.withValues(alpha: 0.12)),
             const SizedBox(height: 10),
 
-            // -------- Weight / item type / date --------
+            // -------- Item type / weight / required vehicle --------
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _RequestDetailChip(
+                  icon: Icons.inventory_2_outlined,
+                  label: "Item",
+                  value: itemType.trim().isNotEmpty ? itemType.trim() : "Not specified",
+                ),
+                _RequestDetailChip(
+                  icon: Icons.scale_outlined,
+                  label: "Weight",
+                  value: weight.trim().isNotEmpty ? "${weight.trim()} kg" : "Not specified",
+                ),
+                _RequestDetailChip(
+                  icon: Icons.local_shipping_outlined,
+                  label: "Vehicle",
+                  value: vehicleType.trim().isNotEmpty ? vehicleType.trim() : "Not specified",
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 10),
+
+            // -------- Request date --------
             Row(
               children: [
-                Icon(Icons.scale_outlined, size: 14, color: Colors.grey[500]),
+                Icon(Icons.schedule_rounded, size: 13, color: Colors.grey[500]),
                 const SizedBox(width: 4),
-                Text(
-                  "$weight kg",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontSize: 11.5,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Icon(
-                  Icons.inventory_2_outlined,
-                  size: 13,
-                  color: Colors.grey[500],
-                ),
-                const SizedBox(width: 4),
-                Flexible(
+                Expanded(
                   child: Text(
-                    itemType,
+                    date,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(color: Colors.grey[600], fontSize: 11.5),
                   ),
-                ),
-                const Spacer(),
-                Text(
-                  date,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                  style: TextStyle(color: Colors.grey[400], fontSize: 11),
                 ),
               ],
             ),
@@ -688,6 +695,58 @@ class BrokerIcomingReqContainer extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RequestDetailChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _RequestDetailChip({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: Appcolors.secondaryPurple.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Appcolors.secondaryPurple),
+          const SizedBox(width: 5),
+          Text(
+            "$label: ",
+            style: TextStyle(
+              fontSize: 11,
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
