@@ -553,7 +553,20 @@ class _NetworkDriverCard extends StatelessWidget {
             : 'Not specified';
 
         final String phone = (combined['phone'] ?? combined['driver_phone'] ?? 'N/A').toString();
-        final double rating = (combined['driver_rating'] as num?)?.toDouble() ?? (combined['rating'] as num?)?.toDouble() ?? 0.0;
+        // Same fields and fallbacks as ReviewService's driver aggregation.
+        final int reviewCount = (combined['total_reviews'] as num?)?.toInt() ??
+            (combined['reviews'] as num?)?.toInt() ??
+            (combined['review_count'] as num?)?.toInt() ??
+            0;
+        final double avgRating = ((combined['driver_rating'] as num?)?.toDouble() ??
+                (combined['rating'] as num?)?.toDouble() ??
+                (combined['overall_rating'] as num?)?.toDouble() ??
+                0.0)
+            .clamp(0.0, 5.0);
+        final bool hasReviews = reviewCount > 0;
+        final String ratingLabel = hasReviews
+            ? "${avgRating.toStringAsFixed(1)}/5 ($reviewCount ${reviewCount == 1 ? 'review' : 'reviews'})"
+            : "0/0";
         final int totalTrips = (combined['total_trips'] as num?)?.toInt() ?? 0;
         final int completedTrips = (combined['completed_trips'] as num?)?.toInt() ?? 0;
 
@@ -634,10 +647,14 @@ class _NetworkDriverCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
+                            flex: 3,
                             child: Text(
                               name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w800,
@@ -645,8 +662,15 @@ class _NetworkDriverCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
+                          const SizedBox(width: 8),
+                          // Pills wrap onto a second line on narrow cards
+                          // instead of pushing past the card edge.
+                          Flexible(
+                            flex: 2,
+                            child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 6,
+                            runSpacing: 4,
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -669,19 +693,20 @@ class _NetworkDriverCard extends StatelessWidget {
                                       ),
                                     ),
                                     const SizedBox(width: 5),
-                                    Text(
-                                      statusLabel,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: statusColor,
+                                    Flexible(
+                                      child: Text(
+                                        statusLabel,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: statusColor,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                               if (pendingBadge != null) ...[
-                                const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -701,7 +726,6 @@ class _NetworkDriverCard extends StatelessWidget {
                                   ),
                                 ),
                               ] else if (showAssignmentPill) ...[
-                                const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -723,11 +747,14 @@ class _NetworkDriverCard extends StatelessWidget {
                               ],
                             ],
                           ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
                       Text(
                         vehicleType,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -737,6 +764,8 @@ class _NetworkDriverCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         vehicleNumber,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -744,35 +773,36 @@ class _NetworkDriverCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Row(
+                      // Rating, trip stats and phone flow onto extra lines on
+                      // narrow cards instead of overflowing horizontally.
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(Icons.star_rounded, size: 16, color: Colors.amber[600]),
-                          const SizedBox(width: 3),
-                          Text(
-                            rating > 0 ? rating.toStringAsFixed(1) : "No rating yet",
-                            style: TextStyle(
+                          _CardStat(
+                            icon: Icons.star_rounded,
+                            iconColor: Colors.amber[600]!,
+                            text: ratingLabel,
+                            textStyle: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: rating > 0 ? Theme.of(context).colorScheme.onSurface : Colors.grey[600],
+                              color: hasReviews
+                                  ? Theme.of(context).colorScheme.onSurface
+                                  : Colors.grey[600],
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Icon(
-                            Icons.route_outlined,
-                            size: 15,
-                            color: Colors.grey[500],
+                          _CardStat(
+                            icon: Icons.route_outlined,
+                            iconColor: Colors.grey[500]!,
+                            text: "Trips: $totalTrips · Done: $completedTrips",
+                            textStyle: TextStyle(fontSize: 12, color: Colors.grey[600]),
                           ),
-                          const SizedBox(width: 3),
-                          Text(
-                            "Trips: $totalTrips (Done: $completedTrips)",
-                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                          ),
-                          const Spacer(),
-                          Icon(Icons.call_outlined, size: 15, color: Colors.grey[500]),
-                          const SizedBox(width: 3),
-                          Text(
-                            phone,
-                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          _CardStat(
+                            icon: Icons.call_outlined,
+                            iconColor: Colors.grey[500]!,
+                            text: phone,
+                            textStyle: TextStyle(fontSize: 12, color: Colors.grey[600]),
                           ),
                         ],
                       ),
@@ -784,6 +814,34 @@ class _NetworkDriverCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Icon + text pair for the driver card stats row. The text wraps within the
+/// card width rather than overflowing, so long phone numbers stay fully visible.
+class _CardStat extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String text;
+  final TextStyle textStyle;
+
+  const _CardStat({
+    required this.icon,
+    required this.iconColor,
+    required this.text,
+    required this.textStyle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: iconColor),
+        const SizedBox(width: 3),
+        Flexible(child: Text(text, style: textStyle)),
+      ],
     );
   }
 }
