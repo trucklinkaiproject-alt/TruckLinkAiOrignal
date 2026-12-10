@@ -292,6 +292,42 @@ export const adminApiService = {
       }),
     }),
 
+  deleteShipper: (uid: string) =>
+    adminFetch<AdminActionResult>(`/admin/shippers/${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+    }),
+
+  // Replaces the never-deployed `setAdminClaim` Cloud Function.
+  setAdminClaim: (payload: {
+    targetUid: string;
+    role: string;
+    email: string;
+    displayName: string;
+  }) =>
+    adminFetch<AdminActionResult>('/admin/admins/claim', {
+      method: 'POST',
+      body: JSON.stringify({
+        target_uid: payload.targetUid,
+        role: payload.role,
+        email: payload.email,
+        display_name: payload.displayName,
+      }),
+    }),
+
+  // Replaces the never-deployed `sendBroadcastNotification` Cloud Function.
+  sendBroadcast: (payload: { title: string; message: string; targetAudience: string }) =>
+    adminFetch<{ success: boolean; notification_id: string; total_sent: number }>(
+      '/admin/notifications/broadcast',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          title: payload.title,
+          message: payload.message,
+          target_audience: payload.targetAudience,
+        }),
+      }
+    ),
+
   getMlStatus: () =>
     adminFetch<MlPipelineStatus>('/admin/ml/status', {
       method: 'GET',

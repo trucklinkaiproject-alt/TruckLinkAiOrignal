@@ -28,6 +28,7 @@ import argparse
 import concurrent.futures
 import json
 import logging
+import math
 import os
 import socket
 import sys
@@ -362,10 +363,16 @@ def compare_and_decide_promotion(
     artifact_valid: bool,
     artifact_validation_msg: str,
     min_ranking_groups: int = 20,
+    n_eval_rows: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Applies multi-metric, non-regression, business-eligibility, and schema validation
     rules to decide cleanly whether to promote the candidate or preserve production.
+
+    The required composite improvement is never below the sampling noise of
+    the held-out split (audit ML-09): ~0.5/sqrt(n) is the standard error of a
+    proportion-like metric at p=0.5, so on 100 test rows a "win" must exceed
+    0.05, not 0.001.
     """
     reasons: List[str] = []
 
@@ -429,10 +436,14 @@ def compare_and_decide_promotion(
     prod_comp = compute_composite_quality_score(production_metrics)
     comp_delta = round(cand_comp - prod_comp, 6)
     metric_deltas["composite_score"] = comp_delta
-    if comp_delta < criteria.min_primary_improvement:
+    required_improvement = float(criteria.min_primary_improvement)
+    if n_eval_rows is not None and n_eval_rows > 0:
+        required_improvement = max(required_improvement, round(0.5 / math.sqrt(n_eval_rows), 4))
+    if comp_delta < required_improvement:
         reasons.append(
             f"Candidate composite quality ({cand_comp:.4f}) did not sufficiently improve over active "
-            f"production model ({prod_comp:.4f}; delta={comp_delta:+.4f}, required >= +{criteria.min_primary_improvement:.4f})."
+            f"production model ({prod_comp:.4f}; delta={comp_delta:+.4f}, required >= +{required_improvement:.4f}"
+            f"{'' if n_eval_rows is None else f' for {n_eval_rows} held-out rows'})."
         )
 
     approved = len(reasons) == 0
@@ -442,6 +453,7 @@ def compare_and_decide_promotion(
         "candidate_composite_score": cand_comp,
         "production_composite_score": prod_comp,
         "metric_deltas": metric_deltas,
+        "required_composite_improvement": required_improvement,
         "ranking_gate_applied": use_ranking_gate,
         "rejection_reasons": reasons,
     }
@@ -715,6 +727,7 @@ def run_retraining_pipeline(
             artifact_valid=artifact_ok,
             artifact_validation_msg=artifact_msg,
             min_ranking_groups=cfg.min_evaluation_ranking_groups,
+            n_eval_rows=int(len(dataset_res.df_test)) if dataset_res.df_test is not None else None,
         )
 
         outcome_ids_used = [str(x) for x in dataset_res.df_all["outcome_id"].tolist()]

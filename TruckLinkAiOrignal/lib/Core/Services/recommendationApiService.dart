@@ -67,12 +67,52 @@ class RecommendationApiService {
     return 'http://127.0.0.1:8000';
   }
 
+  static DateTime? _lastWarmUp;
+  static Future<bool>? _warmUpInFlight;
+
+  /// Wakes the Render free-tier service (it sleeps after 15 min idle and
+  /// takes ~30-60 s to start). Called when the shipper opens the order form
+  /// so the service is usually awake by the time recommendations are needed.
+  /// Fire-and-forget; at most once every 5 minutes.
+  Future<bool> warmUp() {
+    final now = DateTime.now();
+    if (_warmUpInFlight != null) return _warmUpInFlight!;
+    if (_lastWarmUp != null &&
+        now.difference(_lastWarmUp!) < const Duration(minutes: 5)) {
+      return Future.value(true);
+    }
+    _lastWarmUp = now;
+    final effectiveBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    _warmUpInFlight = http
+        .get(Uri.parse('$effectiveBase/health'))
+        .timeout(const Duration(seconds: 60))
+        .then((res) => res.statusCode == 200)
+        .catchError((_) => false)
+        .whenComplete(() => _warmUpInFlight = null);
+    return _warmUpInFlight!;
+  }
+
   /// Calls POST /recommend on the FastAPI recommendation microservice.
-  /// Uses a 45-second timeout to gracefully handle Render free-tier cold starts
-  /// (which take ~30-40 seconds when waking from idle sleep).
+  /// Uses a 45-second timeout for Render free-tier cold starts; on a timeout
+  /// it retries once (the service is normally awake by then) and calls
+  /// [onColdStartRetry] so the UI can show a "waking up" message.
   Future<List<BrokerRecommendationModel>> getRecommendations({
     required UserRequestDataModel request,
     Duration timeout = const Duration(seconds: 45),
+    void Function()? onColdStartRetry,
+  }) async {
+    try {
+      return await _postRecommend(request: request, timeout: timeout);
+    } on TimeoutException {
+      AppLogger.warn("Recommendation API cold start; retrying once.", "RecommendationApiService");
+      onColdStartRetry?.call();
+      return _postRecommend(request: request, timeout: const Duration(seconds: 30));
+    }
+  }
+
+  Future<List<BrokerRecommendationModel>> _postRecommend({
+    required UserRequestDataModel request,
+    required Duration timeout,
   }) async {
     final effectiveBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
     final url = Uri.parse('$effectiveBase/recommend');
@@ -113,7 +153,8 @@ class RecommendationApiService {
         final parsed = recsRaw
             .map((item) => BrokerRecommendationModel.fromJson(item))
             .toList();
-        return parsed.isNotEmpty ? [parsed.first] : <BrokerRecommendationModel>[];
+        // Ranked best-first; the server caps the list at TOP_K (max 3).
+        return parsed.take(3).toList();
       } else {
         AppLogger.error(
           "Recommendation API returned error: ${response.statusCode} - ${response.body}",

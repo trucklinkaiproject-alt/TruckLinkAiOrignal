@@ -26,9 +26,11 @@ async def verify_firebase_token(
 ) -> Optional[str]:
     """
     Verifies Firebase Authentication Bearer token from HTTP headers.
-    Returns authenticated user's UID or fallback in permissive development mode.
+    Returns authenticated user's UID. The permissive bypass applies ONLY when
+    ENVIRONMENT=development is set explicitly; an unset ENVIRONMENT is treated
+    as production (audit APP-11) so a missing env var can never disable auth.
     """
-    env = os.getenv("ENVIRONMENT", "development").lower()
+    env = os.getenv("ENVIRONMENT", "production").strip().lower()
 
     if not authorization:
         if env == "development":
@@ -58,7 +60,7 @@ async def verify_firebase_token(
         logger.warning(f"Token verification failed: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired authentication token: {str(e)}",
+            detail="Invalid or expired authentication token.",
         )
 
 
@@ -102,7 +104,7 @@ async def verify_admin_token(
         logger.warning(f"Admin token verification failed: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired admin session: {str(e)}",
+            detail="Invalid or expired admin session.",
         )
 
     uid = decoded.get("uid")

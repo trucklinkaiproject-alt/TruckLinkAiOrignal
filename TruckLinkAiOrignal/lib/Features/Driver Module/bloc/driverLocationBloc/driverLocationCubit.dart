@@ -18,7 +18,7 @@ class DriverLocationCubit extends Cubit<DriverLocationState> {
     _syncFromServiceSnapshot();
   }
 
-  static const Duration updateInterval = Duration(seconds: 2);
+  static const Duration updateInterval = DriverLocationService.rideUpdateInterval;
 
   final DriverLocationService _service;
   late final VoidCallback _serviceListener;

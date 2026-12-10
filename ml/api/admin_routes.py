@@ -27,6 +27,9 @@ from api.schemas import (
     ResetPasswordRequest,
     AdminAccountCreatedResponse,
     AdminActionResponse,
+    SetAdminClaimRequest,
+    BroadcastNotificationRequest,
+    BroadcastNotificationResponse,
 )
 
 logger = logging.getLogger("trucklink.admin")
@@ -327,7 +330,9 @@ def update_broker_account(
             update_payload["availability_status"] = "offline"
             update_payload["is_online"] = False
             auth_disabled = True
-        elif req.status == "offline":
+        elif req.status in ("offline", "active"):
+            # "active" = unblock: restore access but do not fake live presence;
+            # the broker goes online from the app themselves.
             update_payload["status"] = "offline"
             update_payload["availability_status"] = "offline"
             update_payload["is_online"] = False
@@ -986,3 +991,141 @@ def get_account_auth_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Firebase Auth record not found for {uid}: {str(e)}",
         )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Endpoints that replace the never-deployed Cloud Functions (audit APP-09).
+# Cloud Functions need the Blaze plan; these run on the existing free Render
+# service with the same checks as admin_panel/functions/index.js.
+# ─────────────────────────────────────────────────────────────────────────────
+
+@router.post("/admins/claim", response_model=AdminActionResponse)
+def set_admin_claim(
+    payload: SetAdminClaimRequest,
+    admin_ctx: Dict[str, Any] = Depends(verify_admin_token),
+):
+    """Grants admin custom claims + Admins doc. Superadmin callers only."""
+    if str(admin_ctx.get("role", "")).lower() != "superadmin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a superadmin can grant admin privileges.",
+        )
+    db = _get_db()
+    target_uid = payload.target_uid.strip()
+    try:
+        fb_auth.get_user(target_uid)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No Firebase Auth account exists for that UID.",
+        )
+
+    fb_auth.set_custom_user_claims(target_uid, {"admin": True, "role": payload.role})
+    db.collection("Admins").document(target_uid).set(
+        {
+            "uid": target_uid,
+            "email": (payload.email or "").strip(),
+            "displayName": (payload.display_name or "").strip() or "Admin User",
+            "role": payload.role,
+            "status": "active",
+            "updatedAt": fb_firestore.SERVER_TIMESTAMP,
+        },
+        merge=True,
+    )
+    _write_audit_log(db, admin_ctx, "SET_ADMIN_CLAIM", "Admins", target_uid,
+                     {"role": payload.role, "email": payload.email or ""})
+    return AdminActionResponse(
+        success=True,
+        uid=target_uid,
+        message=f"Admin privileges ({payload.role}) granted. The user must sign out and in again.",
+    )
+
+
+@router.post("/notifications/broadcast", response_model=BroadcastNotificationResponse)
+def send_broadcast_notification(
+    payload: BroadcastNotificationRequest,
+    admin_ctx: Dict[str, Any] = Depends(verify_admin_token),
+):
+    """Records a SystemNotifications entry and fans it out to recipients' inboxes."""
+    db = _get_db()
+    title = payload.title.strip()
+    message = payload.message.strip()
+    _, notif_ref = db.collection("SystemNotifications").add({
+        "title": title,
+        "message": message,
+        "targetAudience": payload.target_audience,
+        "sentBy": admin_ctx.get("email", ""),
+        "sentByUid": admin_ctx.get("uid", ""),
+        "sentAt": fb_firestore.SERVER_TIMESTAMP,
+        "status": "sent",
+    })
+
+    roles = {
+        "all": ["User", "Broker", "Driver"],
+        "users": ["User"],
+        "brokers": ["Broker"],
+        "drivers": ["Driver"],
+    }[payload.target_audience]
+
+    total_sent = 0
+    for role in roles:
+        recipient_ids = [d.id for d in db.collection(role).select([]).stream()]
+        for i in range(0, len(recipient_ids), 400):
+            batch = db.batch()
+            for rid in recipient_ids[i:i + 400]:
+                notif_id = f"broadcast_{notif_ref.id}_{rid}"
+                batch.set(
+                    db.collection(role).document(rid).collection("Notifications").document(notif_id),
+                    {
+                        "id": notif_id,
+                        "title": title,
+                        "body": message,
+                        "subtitle": message,
+                        "type": "admin_broadcast",
+                        "order_id": "",
+                        "order_no": "",
+                        "chat_id": "",
+                        "sender_id": admin_ctx.get("uid", ""),
+                        "sender_name": "TruckLink AI Admin",
+                        "recipient_id": rid,
+                        "recipient_role": role,
+                        "is_read": False,
+                        "timestamp": fb_firestore.SERVER_TIMESTAMP,
+                        "created_at": fb_firestore.SERVER_TIMESTAMP,
+                    },
+                    merge=True,
+                )
+                total_sent += 1
+            batch.commit()
+
+    _write_audit_log(db, admin_ctx, "BROADCAST_NOTIFICATION_SENT", "SystemNotifications",
+                     notif_ref.id, {"title": title, "targetAudience": payload.target_audience,
+                                    "totalSent": total_sent})
+    return BroadcastNotificationResponse(success=True, notification_id=notif_ref.id, total_sent=total_sent)
+
+
+@router.delete("/shippers/{uid}", response_model=AdminActionResponse)
+def delete_shipper_account(
+    uid: str,
+    admin_ctx: Dict[str, Any] = Depends(verify_admin_token),
+):
+    """Deletes a Shipper profile, its private subcollections and Auth account.
+    Root Orders and Reviews are preserved as business history."""
+    db = _get_db()
+    user_ref = db.collection("User").document(uid)
+    if not user_ref.get().exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipper not found.")
+
+    _delete_subcollections(user_ref, ["Requests", "Notifications", "fcmTokens", "SavedAddresses"])
+    user_ref.delete()
+    try:
+        fb_auth.delete_user(uid)
+    except Exception as e:
+        logger.warning(f"Auth deletion notice for shipper {uid}: {e}")
+
+    _write_audit_log(db, admin_ctx, "ADMIN_DELETED_SHIPPER", "User", uid, {"ordersPreserved": True})
+    return AdminActionResponse(
+        success=True,
+        uid=uid,
+        message="Shipper account and credentials deleted. Order history preserved.",
+    )

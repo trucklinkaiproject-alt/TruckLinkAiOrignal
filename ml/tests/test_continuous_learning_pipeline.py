@@ -763,6 +763,11 @@ def test_background_auto_check_respects_cooldown_and_triggers_non_blocking(monke
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("ML_AUTO_CHECK_INTERVAL_SECONDS", "3600")
 
+    # In-process retraining is opt-in (audit APP-18): off by default.
+    monkeypatch.delenv("ML_AUTO_RETRAIN_ENABLED", raising=False)
+    assert api_main._schedule_auto_outcome_check_in_background() is False
+    monkeypatch.setenv("ML_AUTO_RETRAIN_ENABLED", "true")
+
     called = threading.Event()
 
     def _fake_run(**kwargs):

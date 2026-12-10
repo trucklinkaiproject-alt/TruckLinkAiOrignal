@@ -65,7 +65,8 @@ class PromotionCriteria:
     min_precision_at_1: float = 0.50
     min_ndcg_at_1: float = 0.50
     max_metric_regression: float = 0.005
-    min_primary_improvement: float = 0.001
+    # Floor; the pipeline also raises it to the test-split noise level (ML-09).
+    min_primary_improvement: float = 0.02
     require_ranking_metrics_if_groups_present: bool = True
 
     @classmethod
@@ -79,7 +80,7 @@ class PromotionCriteria:
             min_precision_at_1=_env_float("ML_MIN_PRECISION_AT_1", 0.50),
             min_ndcg_at_1=_env_float("ML_MIN_NDCG_AT_1", 0.50),
             max_metric_regression=_env_float("ML_MAX_METRIC_REGRESSION", 0.005),
-            min_primary_improvement=_env_float("ML_MIN_PRIMARY_IMPROVEMENT", 0.001),
+            min_primary_improvement=_env_float("ML_MIN_PRIMARY_IMPROVEMENT", 0.02),
         )
         if overrides:
             for key, val in overrides.items():

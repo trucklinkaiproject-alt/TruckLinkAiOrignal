@@ -5,6 +5,8 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app
+# Fail closed: auth bypass only with an explicit ENVIRONMENT=development.
+ENV ENVIRONMENT=production
 
 WORKDIR /app
 

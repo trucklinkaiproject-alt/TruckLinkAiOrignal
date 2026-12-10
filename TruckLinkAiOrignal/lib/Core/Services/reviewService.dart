@@ -189,6 +189,7 @@ class ReviewService {
           'total_reviews': newCount,
           'reviews': newCount,
           'review_count': newCount,
+          'last_review_id': reviewDocId,
           ...stars,
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
@@ -406,6 +407,7 @@ class ReviewService {
           'total_reviews': newCount,
           'reviews': newCount,
           'review_count': newCount,
+          'last_review_id': reviewDocId,
           ...stars,
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));

@@ -53,10 +53,14 @@ jobs:
           MODE="${{ github.event.inputs.mode || 'auto' }}"
           python -m ml.training.retrain_pipeline --mode "$MODE"
 
-      - name: Trigger live Render worker hot-reload if promoted
-        if: env.FIREBASE_CREDENTIALS_JSON != '' && secrets.ML_CRON_SECRET != ''
+      # `secrets` cannot be used in a step `if:` (GitHub rejects the whole
+      # workflow file), which made every run fail (audit APP-08). Retraining
+      # already ran above in this job; waking Render is enough because the
+      # service polls the model registry (ML_ACTIVE_MODEL_POLL_SECONDS) and
+      # hot-reloads a newly promoted model on its next /health or /recommend.
+      - name: Wake Render so it hot-reloads a promoted model
+        if: env.FIREBASE_CREDENTIALS_JSON != ''
         env:
           RENDER_URL: ${{ vars.RENDER_API_URL || 'https://trucklink-ai-recommendations.onrender.com' }}
-          CRON_SECRET: ${{ secrets.ML_CRON_SECRET }}
         run: |
-          curl -fsS -m 55 "${RENDER_URL}/health" || true
+          curl -fsS -m 90 "${RENDER_URL}/health" || echo "Render did not answer (cold start); it will reload on its next request." 

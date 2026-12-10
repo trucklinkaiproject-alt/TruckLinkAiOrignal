@@ -18,7 +18,9 @@ services:
       - key: MAX_ACCEPTABLE_DRIVER_DISTANCE_KM
         value: "150.0"
       - key: TOP_K_RECOMMENDATIONS
-        value: "1"
+        value: "3"
+      - key: ML_AUTO_RETRAIN_ENABLED
+        value: "false"
       - key: ML_RETRAIN_THRESHOLD
         value: "500"
       - key: ML_CANDIDATE_ESTIMATOR

@@ -128,9 +128,24 @@ class _ShipperPersonalInfoPageState extends State<ShipperPersonalInfoPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _previewBytes = null);
+        // Firebase Storage needs the Blaze plan (audit APP-10). On the free
+        // plan the bucket is missing/unauthorised: explain instead of dumping
+        // the raw exception. Other profile fields save normally.
+        const storageUnavailableCodes = {
+          'bucket-not-found',
+          'project-not-found',
+          'unauthorized',
+          'unauthenticated',
+          'quota-exceeded',
+          'object-not-found',
+        };
+        final bool storageUnavailable =
+            e is FirebaseException && storageUnavailableCodes.contains(e.code);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not upload profile picture: $e'),
+            content: Text(storageUnavailable
+                ? 'Photo upload is not available right now. Your other profile details are saved normally.'
+                : 'Could not upload profile picture. Please check your connection and try again.'),
             backgroundColor: Colors.redAccent,
           ),
         );

@@ -153,9 +153,14 @@ def derive_genuine_outcome_label(order: Dict[str, Any]) -> Optional[Tuple[int, i
         rejection_actor = str(order.get("rejection_actor") or "").lower().strip()
         shipper_dec = str(order.get("shipper_decision") or "").lower().strip()
         cancel_reason = str(order.get("cancel_reason") or "").lower().strip()
-        if rejection_actor == "shipper" or shipper_dec == "rejected":
-            cat = "shipper_rejected_quote"
-        elif raw_status == "rejected_by_driver":
+        cancelled_by = str(order.get("cancelled_by") or "").lower().strip()
+        # Shipper-initiated outcomes say nothing about the broker's quality
+        # (the shipper changed plans or declined the price). Labelling them 0
+        # would teach the model to penalise the broker (audit ML-07), so
+        # they are excluded from training like other ambiguous outcomes.
+        if cancelled_by == "shipper" or rejection_actor == "shipper" or shipper_dec == "rejected":
+            return None
+        if raw_status == "rejected_by_driver":
             cat = "driver_rejected"
         elif raw_status == "rejected" or cancel_reason == "broker_rejected":
             cat = "broker_rejected"

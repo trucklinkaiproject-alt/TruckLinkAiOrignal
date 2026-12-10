@@ -286,6 +286,97 @@ class FirestoreRepository:
             logger.error(f"Error fetching drivers for broker {broker_id}: {e}")
             return []
 
+    def fetch_drivers_for_brokers(
+        self,
+        broker_ids: List[str],
+        active_ride_driver_ids: Optional[Set[str]] = None,
+    ) -> Dict[str, List[Dict[str, Any]]]:
+        """
+        Bulk version of fetch_broker_drivers (audit APP-13). Instead of ~3
+        queries per broker, it issues:
+          * one collection-group query over DriverNetwork,
+          * one `in` query per 30 brokers for each of broker_id / brokerId,
+          * one batched get_all for DriverNetwork-only entries.
+        Merge/verification semantics are identical to fetch_broker_drivers.
+        """
+        wanted = [b for b in dict.fromkeys(broker_ids) if b]
+        result: Dict[str, List[Dict[str, Any]]] = {b: [] for b in wanted}
+        if not self.is_connected or not wanted:
+            return result
+        wanted_set = set(wanted)
+
+        try:
+            by_broker: Dict[str, Dict[str, Dict[str, Any]]] = {b: {} for b in wanted}
+            root_found: Dict[str, Set[str]] = {b: set() for b in wanted}
+
+            # 1. DriverNetwork mirrors for every broker in one query.
+            for doc in self.db.collection_group("DriverNetwork").stream():
+                parent = doc.reference.parent.parent
+                b_id = parent.id if parent is not None else ""
+                if b_id in wanted_set:
+                    d = doc.to_dict() or {}
+                    d["id"] = doc.id
+                    by_broker[b_id][doc.id] = d
+
+            # 2. Authoritative root /Driver docs, 30 brokers per `in` query.
+            for field in ("broker_id", "brokerId"):
+                for i in range(0, len(wanted), 30):
+                    chunk = wanted[i:i + 30]
+                    try:
+                        if FieldFilter is not None:
+                            query = self.db.collection("Driver").where(
+                                filter=FieldFilter(field, "in", chunk)
+                            )
+                        else:
+                            query = self.db.collection("Driver").where(field, "in", chunk)
+                        for doc in query.stream():
+                            d = doc.to_dict() or {}
+                            d["id"] = doc.id
+                            b_id = str(d.get(field) or "").strip()
+                            if b_id not in wanted_set:
+                                continue
+                            root_found[b_id].add(doc.id)
+                            prev = by_broker[b_id].get(doc.id, {})
+                            by_broker[b_id][doc.id] = {**prev, **d}
+                    except Exception as q_err:
+                        logger.debug(f"Bulk Driver query on {field} notice: {q_err}")
+
+            # 3. Verify DriverNetwork-only entries with one batched read.
+            pending = sorted({
+                d_id for b_id in wanted for d_id in by_broker[b_id]
+                if d_id not in root_found[b_id]
+            })
+            root_docs: Dict[str, Optional[Dict[str, Any]]] = {}
+            if pending:
+                refs = [self.db.collection("Driver").document(d_id) for d_id in pending]
+                for snap in self.db.get_all(refs):
+                    root_docs[snap.id] = (snap.to_dict() or {}) if snap.exists else None
+
+            for b_id in wanted:
+                for d_id, d_data in by_broker[b_id].items():
+                    if d_id not in root_found[b_id]:
+                        if d_id not in root_docs:
+                            pass  # read failed: keep mirror (same as single-broker path)
+                        elif root_docs[d_id] is None:
+                            continue  # root doc missing -> stale mirror
+                        else:
+                            root_doc = root_docs[d_id]
+                            linked = str(root_doc.get("broker_id") or root_doc.get("brokerId") or "").strip()
+                            if linked != b_id:
+                                continue
+                            d_data = {**d_data, **root_doc, "id": d_id}
+
+                    linked_b = str(d_data.get("broker_id") or d_data.get("brokerId") or "").strip()
+                    if linked_b and linked_b != b_id:
+                        continue
+                    if active_ride_driver_ids and d_id in active_ride_driver_ids:
+                        d_data["has_active_ride"] = True
+                    result[b_id].append(d_data)
+            return result
+        except Exception as e:
+            logger.error(f"Bulk driver fetch failed, falling back per broker: {e}")
+            return {b: self.fetch_broker_drivers(b, active_ride_driver_ids) for b in wanted}
+
     def log_recommendation_event(
         self,
         *,

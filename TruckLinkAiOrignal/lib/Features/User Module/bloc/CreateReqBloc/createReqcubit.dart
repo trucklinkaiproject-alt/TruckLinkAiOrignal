@@ -46,8 +46,9 @@ class CreateReqCubit extends Cubit<CreateReqState> {
         return;
       }
 
-      // Generate a time-based orderId (guaranteed unique per millisecond)
-      final String orderId = DateTime.now().millisecondsSinceEpoch.toString();
+      // Collision-free order ID (Firestore auto-ID). A timestamp ID could
+      // collide when two shippers submit in the same millisecond.
+      final String orderId = _firestore.collection('Orders').doc().id;
 
       // Atomically reserve the next order number inside a transaction.
       // This prevents race conditions when multiple users create orders simultaneously.
@@ -72,8 +73,10 @@ class CreateReqCubit extends Cubit<CreateReqState> {
           return current.toString();
         });
       } catch (txnError) {
-        AppLogger.warn("Order counter transaction fallback: $txnError", "CreateReqCubit");
-        allocatedOrderNo = (DateTime.now().millisecondsSinceEpoch % 1000000).toString().padLeft(6, '0');
+        // Never invent a random order number: it could duplicate a real one.
+        AppLogger.warn("Order counter transaction failed: $txnError", "CreateReqCubit");
+        emit(CreateReqErrorState("Could not reserve an order number. Please check your connection and try again."));
+        return;
       }
 
       currentRequest = UserRequestDataModel(
@@ -158,6 +161,17 @@ class CreateReqCubit extends Cubit<CreateReqState> {
       final rootOrderRef = _firestore.collection('Orders').doc(orderId);
       batch.set(rootOrderRef, requestMap);
 
+      // Broker request counter, in the same batch as the new IncomingRequests
+      // doc so Firestore rules can verify it is exactly one +1 per request.
+      final brokerRef = _firestore.collection('Broker').doc(normalizedBrokerId);
+      final brokerSnap = await brokerRef.get();
+      if (brokerSnap.exists) {
+        batch.set(brokerRef, {
+          'total_requests': FieldValue.increment(1),
+          'last_request_order_id': orderId,
+        }, SetOptions(merge: true));
+      }
+
       await batch.commit();
 
       // Notify Broker of new shipment request
@@ -179,18 +193,9 @@ class CreateReqCubit extends Cubit<CreateReqState> {
         AppLogger.error("Failed to send new shipment notification", e, stack, "CreateReqCubit");
       }
 
-      // Safe non-blocking update of broker total request counter
-      try {
-        final brokerRef = _firestore.collection('Broker').doc(normalizedBrokerId);
-        final snap = await brokerRef.get();
-        if (snap.exists) {
-          final data = snap.data() ?? {};
-          final int total = ((data['total_requests'] as num?)?.toInt() ?? 0) + 1;
-          await brokerRef.set({'total_requests': total}, SetOptions(merge: true));
-        }
-      } catch (e) {
-        AppLogger.warn("Broker total requests metric update skipped: $e", "CreateReqCubit");
-      }
+      // The request has been sent; clear it so it can never be re-submitted
+      // (which would overwrite the order) by returning to this screen.
+      currentRequest = null;
 
       emit(CreateReqSuccessState("Shipment request submitted successfully!"));
     } on FirebaseException catch (e, stack) {

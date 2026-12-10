@@ -275,3 +275,24 @@ class AdminActionResponse(BaseModel):
     reset_link: Optional[str] = None
     email_verified: Optional[bool] = None
     disabled: Optional[bool] = None
+
+
+# ─── Admin routes replacing the never-deployed Cloud Functions (audit APP-09) ──
+
+class SetAdminClaimRequest(BaseModel):
+    target_uid: str = Field(..., min_length=1, max_length=128)
+    role: Literal["admin", "moderator", "superadmin"] = "admin"
+    email: Optional[str] = Field(None, max_length=254)
+    display_name: Optional[str] = Field(None, max_length=120)
+
+
+class BroadcastNotificationRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    message: str = Field(..., min_length=1, max_length=1000)
+    target_audience: Literal["all", "users", "brokers", "drivers"] = "all"
+
+
+class BroadcastNotificationResponse(BaseModel):
+    success: bool
+    notification_id: str
+    total_sent: int

@@ -45,6 +45,9 @@ void main() {
         final List<Map<String, dynamic>> networkWrites = [];
 
         service.configureForTesting(
+          // These tests check persistence, not cadence: use a 2 s interval.
+          rideUpdateIntervalOverride: const Duration(seconds: 2),
+          idleUpdateIntervalOverride: const Duration(seconds: 2),
           authUidProvider: () => 'drv_1',
           serviceEnabledProvider: () async => true,
           checkPermissionProvider: () async => LocationPermission.always,
@@ -94,10 +97,12 @@ void main() {
           isFalse,
         );
 
-        // 3. While in another module, Driver moves & stream pushes updated GPS (>2s interval respected)
+        // 3. While in another module, Driver moves & stream pushes updated GPS.
+        // Writes are throttled, so the new fix reaches Firestore by the next
+        // push slot at the latest (one interval).
         await Future<void>.delayed(const Duration(milliseconds: 2100));
         streamCtrl.add(_pos(33.7100, 73.0650));
-        await Future<void>.delayed(const Duration(milliseconds: 40));
+        await Future<void>.delayed(const Duration(milliseconds: 2100));
 
         expect(driverWrites.last['driver_latitude'], 33.7100);
         expect(driverWrites.last['driver_longitude'], 73.0650);
@@ -135,6 +140,9 @@ void main() {
         final List<Map<String, dynamic>> writes = [];
 
         service.configureForTesting(
+          // These tests check persistence, not cadence: use a 2 s interval.
+          rideUpdateIntervalOverride: const Duration(seconds: 2),
+          idleUpdateIntervalOverride: const Duration(seconds: 2),
           authUidProvider: () => 'drv_2',
           serviceEnabledProvider: () async => true,
           checkPermissionProvider: () async => LocationPermission.whileInUse,
@@ -177,6 +185,9 @@ void main() {
         LocationPermission mockPerm = LocationPermission.denied;
 
         service.configureForTesting(
+          // These tests check persistence, not cadence: use a 2 s interval.
+          rideUpdateIntervalOverride: const Duration(seconds: 2),
+          idleUpdateIntervalOverride: const Duration(seconds: 2),
           authUidProvider: () => 'drv_3',
           serviceEnabledProvider: () async => true,
           checkPermissionProvider: () async => mockPerm,
@@ -327,6 +338,9 @@ void main() {
       'Scoped per-UID tracking persistence isolates multi-tab sessions from sibling role logouts',
       () async {
         service.configureForTesting(
+          // These tests check persistence, not cadence: use a 2 s interval.
+          rideUpdateIntervalOverride: const Duration(seconds: 2),
+          idleUpdateIntervalOverride: const Duration(seconds: 2),
           authUidProvider: () => 'drv_tab1',
           serviceEnabledProvider: () async => true,
           checkPermissionProvider: () async => LocationPermission.always,

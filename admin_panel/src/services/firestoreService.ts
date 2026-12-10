@@ -135,29 +135,23 @@ export const updateUserStatus = async (
   await logAdminAction(adminId, adminEmail, `USER_STATUS_${status.toUpperCase()}`, 'User', userId);
 };
 
-const callDeleteUserProfile = async (uid: string, role: 'User' | 'Broker' | 'Driver'): Promise<boolean> => {
-  try {
-    const { getFunctions, httpsCallable } = await import('firebase/functions');
-    const functions = getFunctions();
-    const deleteFn = httpsCallable<{ uid: string; role: string }, { success: boolean }>(
-      functions,
-      'deleteUserProfile'
-    );
-    await deleteFn({ uid, role });
-    return true;
-  } catch (err) {
-    console.warn(`[deleteUserProfile] Cloud Function call failed, falling back to direct delete:`, err);
-    return false;
-  }
-};
+// Server-side deletion goes through the FastAPI admin routes (profile,
+// private subcollections and Auth account). The direct Firestore delete is
+// only a fallback when the API is unreachable (e.g. network failure).
+const isNetworkFailure = (err: any) =>
+  !err?.message || String(err.message).toLowerCase().includes('failed to fetch');
 
 export const deleteUserDoc = async (userId: string, adminId: string, adminEmail: string) => {
-  const success = await callDeleteUserProfile(userId, 'User');
-  if (!success) {
-    const userRef = doc(db, 'User', userId);
-    await deleteDoc(userRef);
-    await logAdminAction(adminId, adminEmail, 'USER_DELETED', 'User', userId);
+  const { adminApiService } = await import('./adminApiService');
+  try {
+    await adminApiService.deleteShipper(userId);
+    return;
+  } catch (err: any) {
+    if (!isNetworkFailure(err)) throw err;
   }
+  const userRef = doc(db, 'User', userId);
+  await deleteDoc(userRef);
+  await logAdminAction(adminId, adminEmail, 'USER_DELETED', 'User', userId);
 };
 
 // ================= SHARED BROKER SUBSCRIPTION =================
@@ -211,11 +205,13 @@ export const updateBrokerStatus = async (
     await adminApiService.updateBroker(brokerId, { status });
   } catch (err) {
     console.warn('[updateBrokerStatus] Admin API fallback to Firestore update:', err);
+    // Unblocking restores access but never fakes live presence: the broker
+    // goes online from the app themselves.
     const brokerRef = doc(db, 'Broker', brokerId);
     await updateDoc(brokerRef, {
-      status: status === 'blocked' ? 'blocked' : 'online',
-      availability_status: status === 'blocked' ? 'offline' : 'online',
-      is_online: status !== 'blocked',
+      status: status === 'blocked' ? 'blocked' : 'offline',
+      availability_status: 'offline',
+      is_online: false,
       updatedAt: serverTimestamp(),
     });
     await logAdminAction(adminId, adminEmail, `BROKER_STATUS_${status.toUpperCase()}`, 'Broker', brokerId);
@@ -235,16 +231,11 @@ export const deleteBrokerDoc = async (brokerId: string, adminId: string, adminEm
     return;
   } catch (err: any) {
     // Re-throw relationship conflict or auth errors so the UI warns the admin properly
-    if (err?.message && !String(err.message).toLowerCase().includes('failed to fetch')) {
-      throw err;
-    }
+    if (!isNetworkFailure(err)) throw err;
   }
-  const success = await callDeleteUserProfile(brokerId, 'Broker');
-  if (!success) {
-    const brokerRef = doc(db, 'Broker', brokerId);
-    await deleteDoc(brokerRef);
-    await logAdminAction(adminId, adminEmail, 'BROKER_DELETED', 'Broker', brokerId);
-  }
+  const brokerRef = doc(db, 'Broker', brokerId);
+  await deleteDoc(brokerRef);
+  await logAdminAction(adminId, adminEmail, 'BROKER_DELETED', 'Broker', brokerId);
 };
 
 // ================= DRIVER OPERATIONS =================
@@ -393,16 +384,11 @@ export const deleteDriverDoc = async (driverId: string, adminId: string, adminEm
     await adminApiService.deleteDriver(driverId, force);
     return;
   } catch (err: any) {
-    if (err?.message && !String(err.message).toLowerCase().includes('failed to fetch')) {
-      throw err;
-    }
+    if (!isNetworkFailure(err)) throw err;
   }
-  const success = await callDeleteUserProfile(driverId, 'Driver');
-  if (!success) {
-    const driverRef = doc(db, 'Driver', driverId);
-    await deleteDoc(driverRef);
-    await logAdminAction(adminId, adminEmail, 'DRIVER_DELETED', 'Driver', driverId);
-  }
+  const driverRef = doc(db, 'Driver', driverId);
+  await deleteDoc(driverRef);
+  await logAdminAction(adminId, adminEmail, 'DRIVER_DELETED', 'Driver', driverId);
 };
 
 // ================= ORDERS OPERATIONS =================
@@ -1317,8 +1303,8 @@ export const updateReviewDoc = async (
 // ================= SYSTEM NOTIFICATIONS & FCM PUSH =================
 /**
  * sendBroadcastNotification
- * Delegates to the server-side Cloud Function to avoid broad client write rights.
- * The Cloud Function handles batched writes and audit logging.
+ * Delegates to the server-side FastAPI admin route to avoid broad client write
+ * rights. The server handles batched inbox writes and audit logging.
  */
 export const sendBroadcastNotification = async (
   title: string,
@@ -1327,17 +1313,9 @@ export const sendBroadcastNotification = async (
   _adminId: string,
   _adminEmail: string
 ): Promise<string> => {
-  // Delegate entirely to the server-side Cloud Function.
-  // The function handles batched Firestore writes, FCM fan-out, and audit logging.
-  const { getFunctions, httpsCallable } = await import('firebase/functions');
-  const functions = getFunctions();
-  const broadcastFn = httpsCallable<
-    { title: string; message: string; targetAudience: string },
-    { success: boolean; notificationId: string; totalSent: number }
-  >(functions, 'sendBroadcastNotification');
-
-  const result = await broadcastFn({ title, message, targetAudience });
-  return result.data.notificationId;
+  const { adminApiService } = await import('./adminApiService');
+  const result = await adminApiService.sendBroadcast({ title, message, targetAudience });
+  return result.notification_id;
 };
 
 export const subscribeNotifications = (callback: (notifs: SystemNotification[]) => void) => {

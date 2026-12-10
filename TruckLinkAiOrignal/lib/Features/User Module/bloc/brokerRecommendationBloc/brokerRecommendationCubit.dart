@@ -64,12 +64,20 @@ class BrokerRecommendationCubit extends Cubit<BrokerRecommendationState> {
     ));
 
     try {
-      final recs = await _apiService.getRecommendations(request: request);
+      final recs = await _apiService.getRecommendations(
+        request: request,
+        onColdStartRetry: () {
+          if (isClosed || requestToken != _activeRequestToken) return;
+          emit(BrokerRecommendationLoadingState(
+            message: "Waking up the AI engine (first request after idle can take up to a minute)...",
+          ));
+        },
+      );
       if (isClosed || requestToken != _activeRequestToken) {
         return; // Discard stale response from superseded request
       }
 
-      // Enforce mandatory live eligibility guard + Top-1 ONLY policy
+      // Enforce mandatory live eligibility guard; keep up to the top 3 ranked
       final eligibleRecs = recs.where((r) {
         final id = r.brokerId.trim();
         if (id.isEmpty) return false;
@@ -79,8 +87,9 @@ class BrokerRecommendationCubit extends Cubit<BrokerRecommendationState> {
         return true;
       }).toList();
 
+      // Best-first: [0] is featured, [1..2] are labelled alternatives.
       final List<BrokerRecommendationModel> topOne =
-          eligibleRecs.isNotEmpty ? [eligibleRecs.first] : [];
+          eligibleRecs.take(3).toList();
 
       currentRecommendations = topOne;
 

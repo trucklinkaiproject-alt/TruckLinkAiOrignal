@@ -517,7 +517,7 @@ def test_equal_distance_same_fleet_picks_better_performance(recommender):
     assert "Recommended because" in res[0]["recommendation_summary"]
 
 
-def test_api_returns_only_one_top_recommendation_and_excludes_active_ride_drivers():
+def test_api_returns_ranked_top_k_and_excludes_active_ride_drivers():
     fake_repo = MagicMock()
     fake_repo.is_connected = True
     fake_repo.fetch_active_ride_driver_ids.return_value = {"d_on_active_order"}
@@ -553,9 +553,12 @@ def test_api_returns_only_one_top_recommendation_and_excludes_active_ride_driver
     body = resp.json()
     assert body["ai_executed"] is True
     assert body["total_eligible_brokers"] == 2  # tariq excluded by active ride!
-    assert body["count"] == 1
-    assert len(body["recommendations"]) == 1
+    # Up to 3 ranked brokers are returned (audit ML-04); both eligible here.
+    assert body["count"] == 2
+    assert len(body["recommendations"]) == 2
     assert body["recommendations"][0]["broker_id"] == "b_valid_1"
+    returned_ids = {r["broker_id"] for r in body["recommendations"]}
+    assert "tariq" not in returned_ids  # busy driver -> broker ineligible
 
 
 def test_stale_drivernetwork_mirror_evicted_when_driver_unlinked():

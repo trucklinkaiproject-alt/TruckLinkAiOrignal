@@ -615,6 +615,23 @@ export const Requests: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {createdOrderBanner && (
+        <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {createdOrderBanner}
+          </span>
+          <button
+            type="button"
+            onClick={() => setCreatedOrderBanner(null)}
+            className="text-emerald-400 hover:text-emerald-200 font-semibold"
+            aria-label="Dismiss"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* Top Banner Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

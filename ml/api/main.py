@@ -11,10 +11,11 @@ import sys
 import time
 import logging
 import threading
+from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
@@ -68,7 +69,12 @@ def _build_recommender_instance() -> BrokerRecommender:
     meta_path = os.getenv("MODEL_METADATA_PATH", os.path.join(ML_ROOT, "models", "model_metadata.json"))
 
     max_dist = float(os.getenv("MAX_ACCEPTABLE_DRIVER_DISTANCE_KM", "150.0"))
-    top_k = min(1, max(1, int(os.getenv("TOP_K_RECOMMENDATIONS", "1"))))
+    # Up to 3 ranked brokers (audit ML-04): with ~2 eligible brokers per
+    # request a single pick hides useful alternatives from the shipper.
+    try:
+        top_k = min(3, max(1, int(os.getenv("TOP_K_RECOMMENDATIONS", "3"))))
+    except ValueError:
+        top_k = 3
 
     return BrokerRecommender(
         model_path=model_path,
@@ -135,11 +141,14 @@ def _schedule_auto_outcome_check_in_background(*, require_production: bool = Tru
     manual cron configuration when the Render service handles traffic.
     """
     global _last_auto_check_monotonic
-    if require_production and os.getenv("ENVIRONMENT", "development").lower() != "production":
+    if require_production and os.getenv("ENVIRONMENT", "production").strip().lower() != "production":
         return False
     if repository is None or not repository.is_connected or getattr(repository, "db", None) is None:
         return False
-    if os.getenv("ML_AUTO_RETRAIN_ENABLED", "true").strip().lower() not in ("1", "true", "yes", "on"):
+    # Off by default (audit APP-18): retraining inside the 512 MB Render web
+    # process competes with live requests. Use the scheduled GitHub Action
+    # (/internal/ml/scheduled-check) or an explicit opt-in instead.
+    if os.getenv("ML_AUTO_RETRAIN_ENABLED", "false").strip().lower() not in ("1", "true", "yes", "on"):
         return False
 
     cooldown_secs = float(os.getenv("ML_AUTO_CHECK_INTERVAL_SECONDS", "3600"))
@@ -235,14 +244,51 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for Flutter mobile, web, and React Admin Panel clients
+# CORS (audit APP-12). Clients authenticate with a Bearer ID token, never
+# cookies, so credentials are disabled. Browser origins: the Vercel-hosted
+# Flutter web app / Admin Panel and local development; override with a
+# comma-separated CORS_ALLOWED_ORIGINS. Native mobile apps are unaffected.
+_cors_origins = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins,
+    allow_origin_regex=None if _cors_origins else r"https://[a-z0-9-]+\.vercel\.app|http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "x-ml-cron-secret"],
 )
+
+
+# ── Lightweight in-memory rate limiting (audit APP-12) ──────────────────────
+# Per-process sliding window; enough to stop a single client hammering the
+# free-tier instance without adding a dependency.
+_rate_lock = threading.Lock()
+_rate_windows: Dict[str, deque] = {}
+
+
+def _rate_limited(key: str, limit: int, window_seconds: float = 60.0) -> bool:
+    now = time.monotonic()
+    with _rate_lock:
+        q = _rate_windows.setdefault(key, deque())
+        while q and now - q[0] > window_seconds:
+            q.popleft()
+        if len(q) >= limit:
+            return True
+        q.append(now)
+        if len(_rate_windows) > 10000:  # bound memory
+            for k in [k for k, v in _rate_windows.items() if not v][:5000]:
+                _rate_windows.pop(k, None)
+        return False
+
+
+def enforce_recommend_rate_limit(request: Request, uid: str) -> None:
+    limit = int(os.getenv("RECOMMEND_RATE_LIMIT_PER_MINUTE", "20"))
+    client_ip = request.client.host if request.client else "unknown"
+    if _rate_limited(f"uid:{uid}", limit) or _rate_limited(f"ip:{client_ip}", limit * 3):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many recommendation requests. Please wait a minute and try again.",
+        )
 
 # Mount Admin Broker, Driver & ML Retraining routes
 app.include_router(admin_router)
@@ -297,6 +343,7 @@ def readiness_check():
 @app.post("/recommend", response_model=RecommendationResponse)
 def recommend_brokers(
     req: RecommendationRequest,
+    request: Request,
     authenticated_uid: str = Depends(verify_firebase_token),
 ):
     """
@@ -310,6 +357,8 @@ def recommend_brokers(
         f"Recommendation request from user={authenticated_uid}: "
         f"pickup=({req.pickup_lat}, {req.pickup_lng}), vehicle={req.required_vehicle_type}"
     )
+
+    enforce_recommend_rate_limit(request, authenticated_uid or "anonymous")
 
     _maybe_refresh_recommender_from_registry()
     active_rec = _get_recommender_snapshot()
@@ -360,12 +409,26 @@ def recommend_brokers(
             active_orders_by_broker = {}
 
     broker_drivers_map: Dict[str, List[Dict[str, Any]]] = {}
+    # Bulk-load every broker's drivers in a handful of queries instead of
+    # ~3 Firestore queries per broker (audit APP-13).
+    bulk_drivers: Optional[Dict[str, List[Dict[str, Any]]]] = None
+    if isinstance(repository, FirestoreRepository):
+        try:
+            bulk_drivers = repository.fetch_drivers_for_brokers(
+                [str(b.get("id") or b.get("broker_id") or "") for b in brokers]
+            )
+        except Exception as bulk_err:
+            logger.warning(f"Bulk driver fetch failed; using per-broker reads: {bulk_err}")
+            bulk_drivers = None
     for b in brokers:
         b_id = b.get("id") or b.get("broker_id") or ""
         if b_id:
             if b_id in active_orders_by_broker:
                 b["active_orders_count"] = active_orders_by_broker[b_id]
-            drivers = repository.fetch_broker_drivers(b_id) or []
+            if bulk_drivers is not None:
+                drivers = bulk_drivers.get(b_id) or []
+            else:
+                drivers = repository.fetch_broker_drivers(b_id) or []
             if active_ride_driver_ids:
                 for drv in drivers:
                     d_id = str(drv.get("id") or drv.get("driver_id") or drv.get("uid") or "").strip()
@@ -390,8 +453,12 @@ def recommend_brokers(
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(ve))
     except Exception as e:
+        # Never leak internals to clients (audit APP-12); details stay in logs.
         logger.error(f"Inference error: {e}", exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Recommendation engine error. Please try again shortly.",
+        )
 
     items = [BrokerRecommendationItem(**r) for r in outcome["recommendations"]]
     total_eligible = outcome["total_eligible_brokers"]

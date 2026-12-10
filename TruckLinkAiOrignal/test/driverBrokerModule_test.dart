@@ -1,3 +1,4 @@
+import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -15,16 +16,20 @@ import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocation
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperSupportPage.dart';
 
 void main() {
-  group('Driver 2s Persistent GPS Interval & Isolated Cubit', () {
-    test('updateInterval and minFirebaseUpdateInterval are both 2 seconds', () {
-      expect(DriverLocationCubit.updateInterval, const Duration(seconds: 2));
+  group('Driver throttled GPS interval & Isolated Cubit', () {
+    test('GPS writes are throttled but stay well inside the presence window', () {
+      expect(DriverLocationService.rideUpdateInterval, const Duration(seconds: 5));
+      expect(DriverLocationService.idleUpdateInterval, const Duration(seconds: 30));
+      expect(DriverLocationCubit.updateInterval, DriverLocationService.rideUpdateInterval);
+      expect(DriverLocationService.minFirebaseUpdateInterval,
+          DriverLocationService.rideUpdateInterval);
+      expect(DriverLocationService.heartbeatInterval,
+          DriverLocationService.rideUpdateInterval);
+      // Readers mark a driver offline after 120 s without a heartbeat.
       expect(
-        DriverLocationService.minFirebaseUpdateInterval,
-        const Duration(seconds: 2),
-      );
-      expect(
-        DriverLocationService.heartbeatInterval,
-        const Duration(seconds: 2),
+        DriverLocationService.idleUpdateInterval * 3 <=
+            BrokerDriverNetworkCubit.heartbeatStaleThreshold,
+        isTrue,
       );
     });
 

@@ -218,29 +218,27 @@ export const Messages: React.FC = () => {
 
   // Select initial thread if none selected or keep chatIds synced
   useEffect(() => {
-    if (enrichedThreads.length > 0 && !selectedThread) {
-      setSelectedThread(enrichedThreads[0]);
-    } else if (selectedThread) {
+    // Functional update: reads the current selection without making the
+    // effect depend on it (same behaviour, no stale closure).
+    setSelectedThread((current) => {
+      if (!current) return enrichedThreads.length > 0 ? enrichedThreads[0] : current;
       const updated = enrichedThreads.find(
         (t) =>
-          t.id === selectedThread.id ||
-          t.chatIds.some((cid) => selectedThread.chatIds.includes(cid))
+          t.id === current.id ||
+          t.chatIds.some((cid) => current.chatIds.includes(cid))
       );
-      if (updated && updated.chatIds.length !== selectedThread.chatIds.length) {
-        setSelectedThread(updated);
-      }
-    }
+      return updated && updated.chatIds.length !== current.chatIds.length ? updated : current;
+    });
   }, [enrichedThreads]);
 
   // 4. Real-time messages subscription across all chat docs for the grouped participant pair
+  const selectedThreadId = selectedThread?.id;
+  const selectedChatKey = selectedThread?.chatIds?.join(',') ?? '';
   useEffect(() => {
-    if (!selectedThread) return;
+    if (!selectedThreadId) return;
 
     setLoadingMessages(true);
-    const chatIds =
-      selectedThread.chatIds && selectedThread.chatIds.length > 0
-        ? selectedThread.chatIds
-        : [selectedThread.id];
+    const chatIds = selectedChatKey ? selectedChatKey.split(',') : [selectedThreadId];
 
     const msgsByChat: Record<string, ChatMessage[]> = {};
     const toMs = (m: ChatMessage): number => {
@@ -271,7 +269,7 @@ export const Messages: React.FC = () => {
     );
 
     return () => unsubs.forEach((fn) => fn());
-  }, [selectedThread?.id, selectedThread?.chatIds?.join(',')]);
+  }, [selectedThreadId, selectedChatKey]);
 
   // Category counts
   const countUserBroker = enrichedThreads.filter((t) => t.category === 'user-broker').length;

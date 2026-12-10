@@ -102,9 +102,37 @@ class DriverLocationService {
   static const String _prefTrackingUidKey = 'driver_bg_tracking_uid';
   static const String _prefTrackingBrokerKey = 'driver_bg_tracking_broker';
 
-  /// Target interval for live GPS updates and alive heartbeats (2 seconds).
-  static const Duration minFirebaseUpdateInterval = Duration(seconds: 2);
-  static const Duration heartbeatInterval = Duration(seconds: 2);
+  /// Firestore write budget (audit APP-07). Every push writes the Driver doc
+  /// plus its DriverNetwork mirror (and the active order during a ride), so a
+  /// 2-second cadence exhausted the free 20k writes/day with a few drivers.
+  ///
+  /// * On a ride: at most one push every [rideUpdateInterval].
+  /// * Online but idle: one push every [idleUpdateInterval], sooner only when
+  ///   the truck has moved [idleMoveThresholdMeters].
+  /// Readers treat presence as fresh for 120 s
+  /// (BrokerDriverNetworkCubit.heartbeatStaleThreshold), well above both.
+  static const Duration rideUpdateInterval = Duration(seconds: 5);
+  static const Duration idleUpdateInterval = Duration(seconds: 30);
+  static const double rideMoveThresholdMeters = 15.0;
+  static const double idleMoveThresholdMeters = 50.0;
+
+  /// Hard floor between two Firestore pushes (except explicit refreshes).
+  static const Duration minFirebaseUpdateInterval = rideUpdateInterval;
+
+  /// Heartbeat tick; idle ticks are skipped until [idleUpdateInterval].
+  static const Duration heartbeatInterval = rideUpdateInterval;
+
+  /// Platform GPS distance filter (metres) to avoid a callback per metre.
+  static const int gpsDistanceFilterMeters = 10;
+
+  // Test-only overrides so timing tests need not wait 30 s of real time.
+  Duration? _rideIntervalOverride;
+  Duration? _idleIntervalOverride;
+  Duration get _rideInterval => _rideIntervalOverride ?? rideUpdateInterval;
+  Duration get _idleInterval => _idleIntervalOverride ?? idleUpdateInterval;
+
+  Duration get _currentPushInterval =>
+      _isRideTracking ? _rideInterval : _idleInterval;
 
   /// Arrival proximity threshold in meters (250m) during an active trip.
   static const double arrivalThresholdMeters = 250.0;
@@ -150,7 +178,11 @@ class DriverLocationService {
     Future<void> Function(String orderId, Map<String, dynamic> payload)?
         onWriteOrderDoc,
     bool skipPlatformStream = false,
+    Duration? rideUpdateIntervalOverride,
+    Duration? idleUpdateIntervalOverride,
   }) {
+    _rideIntervalOverride = rideUpdateIntervalOverride;
+    _idleIntervalOverride = idleUpdateIntervalOverride;
     _firestoreOverride = firestore;
     _authUidOverride = authUidProvider;
     _serviceEnabledOverride = serviceEnabledProvider;
@@ -168,6 +200,8 @@ class DriverLocationService {
   @visibleForTesting
   Future<void> resetForTesting() async {
     await stopTracking(writeOfflineToFirestore: false);
+    _rideIntervalOverride = null;
+    _idleIntervalOverride = null;
     _firestoreOverride = null;
     _authUidOverride = null;
     _serviceEnabledOverride = null;
@@ -409,13 +443,13 @@ class DriverLocationService {
         ? 'Active Trip Tracking Live'
         : 'TruckLink AI • Driver Online';
     final String notifText = isRide
-        ? 'Sharing live delivery GPS in background (2s updates).'
+        ? 'Sharing live delivery GPS in background.'
         : 'Online and sharing live GPS with Brokers in background.';
 
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return AndroidSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 0,
+        distanceFilter: gpsDistanceFilterMeters,
         intervalDuration: minFirebaseUpdateInterval,
         foregroundNotificationConfig: ForegroundNotificationConfig(
           notificationTitle: notifTitle,
@@ -437,7 +471,7 @@ class DriverLocationService {
       return AppleSettings(
         accuracy: LocationAccuracy.high,
         activityType: ActivityType.automotiveNavigation,
-        distanceFilter: 0,
+        distanceFilter: gpsDistanceFilterMeters,
         pauseLocationUpdatesAutomatically: false,
         showBackgroundLocationIndicator: true,
         allowBackgroundLocationUpdates: true,
@@ -446,7 +480,7 @@ class DriverLocationService {
 
     return const LocationSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 0,
+      distanceFilter: gpsDistanceFilterMeters,
     );
   }
 
@@ -658,16 +692,18 @@ class DriverLocationService {
                   position.latitude,
                   position.longitude,
                 ).abs() >=
-                15.0;
+                (_isRideTracking
+                    ? rideMoveThresholdMeters
+                    : idleMoveThresholdMeters);
         final now = DateTime.now();
-        final bool elapsedMinInterval = _lastFirebasePushTime == null ||
-            now.difference(_lastFirebasePushTime!) >=
-                minFirebaseUpdateInterval;
-        if (elapsedMinInterval || movedSignificantly) {
-          unawaited(_pushUpdateToFirestore(
-            position: position,
-            force: movedSignificantly,
-          ));
+        final Duration sinceLastPush = _lastFirebasePushTime == null
+            ? const Duration(days: 1)
+            : now.difference(_lastFirebasePushTime!);
+        // Movement can bring a push forward, but never below the hard floor.
+        final bool due = sinceLastPush >= _currentPushInterval ||
+            (movedSignificantly && sinceLastPush >= _rideInterval);
+        if (due) {
+          unawaited(_pushUpdateToFirestore(position: position));
         }
       },
       onError: (Object error) {
@@ -689,7 +725,7 @@ class DriverLocationService {
       return;
     }
 
-    _heartbeatTimer = Timer.periodic(heartbeatInterval, (timer) {
+    _heartbeatTimer = Timer.periodic(_rideInterval, (timer) {
       if (!_isOnlinePresenceActive && !_isRideTracking) {
         timer.cancel();
         _heartbeatTimer = null;
@@ -710,12 +746,22 @@ class DriverLocationService {
       return;
     }
 
+    // Idle drivers only need a heartbeat every idleUpdateInterval; skip the
+    // GPS poll and the write until it is due.
+    if (_lastFirebasePushTime != null &&
+        DateTime.now().difference(_lastFirebasePushTime!) <
+            _currentPushInterval - const Duration(milliseconds: 500)) {
+      return;
+    }
+
     _isCommittingHeartbeat = true;
     try {
       final now = DateTime.now();
       final bool webHidden = kIsWeb && WebHeartbeatBridge.isDocumentHidden;
+      // A stream fix newer than one push interval is fresh enough: skip the
+      // extra GPS poll (saves battery) and send that fix.
       final bool positionFresh = _lastValidPositionTime != null &&
-          now.difference(_lastValidPositionTime!) < const Duration(seconds: 2);
+          now.difference(_lastValidPositionTime!) < _rideInterval;
 
       Position? activePos = _lastValidPosition;
       bool gpsTempUnavailable = false;
@@ -801,7 +847,7 @@ class DriverLocationService {
     }
   }
 
-  /// Pushes coordinates & 2s heartbeat atomically to Firestore.
+  /// Pushes coordinates & heartbeat atomically to Firestore (throttled).
   /// Preserves last valid coordinates whenever GPS signal drops temporarily.
   Future<void> _pushUpdateToFirestore({
     Position? position,
@@ -816,7 +862,7 @@ class DriverLocationService {
     final now = DateTime.now();
     if (!force &&
         _lastFirebasePushTime != null &&
-        now.difference(_lastFirebasePushTime!) < minFirebaseUpdateInterval) {
+        now.difference(_lastFirebasePushTime!) < _rideInterval) {
       return;
     }
     _lastFirebasePushTime = now;

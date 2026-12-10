@@ -14,6 +14,9 @@ import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/ge
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerState.dart';
 
 class _FakeApiService implements RecommendationApiService {
+  @override
+  Future<bool> warmUp() async => true;
+
   List<BrokerRecommendationModel> nextResponse = [];
   int callCount = 0;
 
@@ -21,6 +24,7 @@ class _FakeApiService implements RecommendationApiService {
   Future<List<BrokerRecommendationModel>> getRecommendations({
     required UserRequestDataModel request,
     Duration timeout = const Duration(seconds: 45),
+    void Function()? onColdStartRetry,
   }) async {
     callCount++;
     return nextResponse.isNotEmpty ? [nextResponse.first] : [];

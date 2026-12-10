@@ -7,6 +7,9 @@ import 'package:trucklinkai_orignal/Features/User%20Module/bloc/brokerRecommenda
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/brokerRecommendationBloc/brokerRecommendationState.dart';
 
 class MockRecommendationApiService implements RecommendationApiService {
+  @override
+  Future<bool> warmUp() async => true;
+
   List<BrokerRecommendationModel> mockResults = [];
   bool shouldThrow = false;
 
@@ -14,6 +17,7 @@ class MockRecommendationApiService implements RecommendationApiService {
   Future<List<BrokerRecommendationModel>> getRecommendations({
     required UserRequestDataModel request,
     Duration timeout = const Duration(seconds: 45),
+    void Function()? onColdStartRetry,
   }) async {
     if (shouldThrow) {
       throw Exception("Network connection failed");
@@ -177,6 +181,31 @@ void main() {
 
       await cubit.fetchRecommendations(request: testRequest);
       expect(cubit.currentRecommendations.length, 1);
+    });
+
+    test('keeps up to the top 3 ranked eligible brokers, best first', () async {
+      BrokerRecommendationModel rec(int rank, String id) => BrokerRecommendationModel(
+            rank: rank,
+            brokerId: id,
+            brokerName: 'Broker $id',
+            brokerRating: 4.5,
+            nearestDriverDistanceKm: rank * 2.0,
+            activeDriversCount: 1,
+            recommendationScore: 1.0 - rank / 10,
+            requiredVehicleType: 'Shahzore',
+            reasonCodes: const [],
+            modelVersion: '1.0.0',
+          );
+      mockApi.mockResults = [rec(1, 'b1'), rec(2, 'b2'), rec(3, 'b3'), rec(4, 'b4')];
+
+      await cubit.fetchRecommendations(
+        request: testRequest,
+        validOnlineBrokerIds: {'b1', 'b3', 'b4'},
+      );
+
+      expect(cubit.currentRecommendations.map((r) => r.brokerId).toList(),
+          ['b1', 'b3', 'b4']);
+      expect(cubit.topRecommendation?.brokerId, 'b1');
     });
 
     test('emits EmptyState when API returns zero recommendations', () async {

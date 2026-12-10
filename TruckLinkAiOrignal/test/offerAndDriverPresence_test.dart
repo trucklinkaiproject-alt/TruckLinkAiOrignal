@@ -184,8 +184,10 @@ void main() {
     });
 
     test('on_ride or active ride driver preserves On Ride even with stale heartbeat or missing GPS', () {
+      // A verified driver (unverified drivers are always Unavailable).
       final res = BrokerDriverNetworkCubit.evaluatePresence({
         'status': 'active',
+        'email_verified': true,
         'availability_status': 'on_ride',
         'vehicle_available': false,
         'last_location_update': stale,

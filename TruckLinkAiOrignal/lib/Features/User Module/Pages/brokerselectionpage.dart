@@ -356,11 +356,34 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                     topRec.brokerId.trim().isNotEmpty)
                                   topRec.brokerId.trim(),
                               };
+                              // AI ranks #2 and #3 (audit ML-04): listed first
+                              // among the other online brokers, with a label.
+                              final Map<String, int> aiRankById = {};
+                              if (topRec != null &&
+                                  aiState is BrokerRecommendationLoadedState) {
+                                int rank = 2;
+                                for (final r in aiState.recommendations.skip(1)) {
+                                  final id = r.brokerId.trim();
+                                  if (rank > 3) break;
+                                  if (id.isEmpty ||
+                                      !liveOnlineIds.contains(id) ||
+                                      aiRecommendedIds.contains(id) ||
+                                      aiRankById.containsKey(id)) {
+                                    continue;
+                                  }
+                                  aiRankById[id] = rank++;
+                                }
+                              }
                               final List<Map<String, dynamic>>
                                   remainingOnlineList = onlineList
                                       .where((b) => !aiRecommendedIds
                                           .contains(_brokerUniqueId(b)))
-                                      .toList();
+                                      .toList()
+                                    ..sort((a, b) {
+                                      final ra = aiRankById[_brokerUniqueId(a)] ?? 99;
+                                      final rb = aiRankById[_brokerUniqueId(b)] ?? 99;
+                                      return ra.compareTo(rb);
+                                    });
 
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,6 +422,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
                                       brokers: remainingOnlineList,
                                       isOfflineList: false,
                                       hasAiRecommendation: topRec != null,
+                                      aiRankById: aiRankById,
                                     ),
 
                                   const SizedBox(height: 16),
@@ -726,6 +750,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     required List<Map<String, dynamic>> brokers,
     required bool isOfflineList,
     bool hasAiRecommendation = false,
+    Map<String, int> aiRankById = const {},
   }) {
     final theme = Theme.of(context);
     final String vehLabel =
@@ -759,15 +784,43 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
       physics: const NeverScrollableScrollPhysics(),
       itemCount: brokers.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) => _BrokerListCard(
-        key: ValueKey('choose_broker_${_brokerUniqueId(brokers[index])}'),
-        broker: brokers[index],
-        isOffline: isOfflineList,
-        onTap: () => _openBrokerDetailFromMap(
-          brokers[index],
+      itemBuilder: (context, index) {
+        final card = _BrokerListCard(
+          key: ValueKey('choose_broker_${_brokerUniqueId(brokers[index])}'),
+          broker: brokers[index],
           isOffline: isOfflineList,
-        ),
-      ),
+          onTap: () => _openBrokerDetailFromMap(
+            brokers[index],
+            isOffline: isOfflineList,
+          ),
+        );
+        final int? aiRank = aiRankById[_brokerUniqueId(brokers[index])];
+        if (aiRank == null) return card;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.auto_awesome,
+                      size: 14, color: theme.colorScheme.primary),
+                  const SizedBox(width: 4),
+                  Text(
+                    'AI alternative #$aiRank',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            card,
+          ],
+        );
+      },
     );
   }
 

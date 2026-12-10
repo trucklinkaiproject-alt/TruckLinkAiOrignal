@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Settings as SettingsIcon, Shield, Key, UserPlus, Server, CheckCircle2, AlertCircle, Lock, Mail, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { collection, getDocs } from 'firebase/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { adminApiService } from '../services/adminApiService';
 import { db } from '../services/firebase';
 import { AdminUser } from '../types/models';
 import { Badge } from '../components/common/Badge';
@@ -42,7 +42,7 @@ export const Settings: React.FC = () => {
   }, []);
 
   /**
-   * Calls the server-side `setAdminClaim` Cloud Function.
+   * Calls the server-side FastAPI `/admin/admins/claim` route (superadmin only).
    * No direct Firestore writes are performed from the browser for admin creation.
    */
   const handleCreateAdmin = async (e: React.FormEvent) => {
@@ -58,24 +58,18 @@ export const Settings: React.FC = () => {
     setErrorMsg(null);
 
     try {
-      const functions = getFunctions();
-      const setAdminClaim = httpsCallable<{ targetUid: string; role: string; email: string; displayName: string }, { success: boolean; message: string }>(
-        functions,
-        'setAdminClaim'
-      );
-
-      const result = await setAdminClaim({
+      const result = await adminApiService.setAdminClaim({
         targetUid: newUid.trim(),
         role: newRole,
         email: newEmail.trim(),
         displayName: newName.trim() || 'Admin User',
       });
 
-      if (result.data.success) {
+      if (result.success) {
         setNewEmail('');
         setNewName('');
         setNewUid('');
-        setSuccessMsg(result.data.message || 'Admin privileges granted successfully.');
+        setSuccessMsg(result.message || 'Admin privileges granted successfully.');
         fetchAdmins();
       }
     } catch (err: unknown) {

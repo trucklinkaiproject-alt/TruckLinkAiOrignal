@@ -232,6 +232,8 @@ class BrokerStatsService {
 
         txn.set(brokerRef, {
           ...rates,
+          // Lets Firestore rules verify this +1 is tied to marking this order.
+          'last_counted_order_id': orderId,
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
