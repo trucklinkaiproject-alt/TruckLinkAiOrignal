@@ -58,6 +58,79 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/Orders/$(orderId)/DriverOffers/$(offerId)).data.driver_id == request.auth.uid;
     }
 
+    // ─── Shipper cancellation & driver-assignment guards ─────────────────
+    // A Shipper may cancel only before a driver is assigned; a cancelled order
+    // is history and can never be (re)assigned. Mirrors the app-side
+    // transactions in ShipperOrderCancellationService / BrokerAssignDriverCubit.
+
+    function statusOf(data) {
+      return data.get('status', '');
+    }
+
+    function isCancelledStatus(status) {
+      return status in ['cancelled', 'canceled'];
+    }
+
+    // Authoritative assignment record: a non-empty assigned driver ID.
+    function hasAssignedDriver(data) {
+      let a = data.get('assigned_driver_id', null);
+      let b = data.get('assignedDriverId', null);
+      return (a is string && a.size() > 0 && a != 'null')
+        || (b is string && b.size() > 0 && b != 'null');
+    }
+
+    // Statuses from which a Shipper cancellation is never allowed.
+    function isNonCancellableStatus(status) {
+      return status in [
+        'cancelled', 'canceled', 'completed', 'delivered',
+        'rejected', 'rejected_by_broker', 'rejected_by_shipper',
+        'driver_offer_sent', 'accepted_by_driver', 'driver_assigned', 'assigned',
+        'arrived_at_pickup', 'picked_up', 'heading_to_drop', 'started',
+        'en_route', 'arrived', 'in_transit', 'in_progress'
+      ];
+    }
+
+    function isOwnerOfOrderData(data) {
+      return isAuthenticated() && (
+        data.get('userUid', '') == request.auth.uid ||
+        data.get('user_uid', '') == request.auth.uid ||
+        data.get('user_id', '') == request.auth.uid ||
+        data.get('userId', '') == request.auth.uid
+      );
+    }
+
+    // This write moves the document into the cancelled state.
+    function becomesCancelled() {
+      return isCancelledStatus(statusOf(request.resource.data))
+        && !isCancelledStatus(statusOf(resource.data));
+    }
+
+    // Root Orders cancellation: owning Shipper, no driver assigned before or
+    // after the write, from a cancellable status, labelled as a shipper cancel.
+    function isValidShipperCancellation() {
+      return isOwnerOfOrderData(resource.data)
+        && !hasAssignedDriver(resource.data)
+        && !hasAssignedDriver(request.resource.data)
+        && !isNonCancellableStatus(statusOf(resource.data))
+        && request.resource.data.get('cancelled_by', '') == 'shipper';
+    }
+
+    // Once cancelled, status and driver assignment are frozen (other
+    // bookkeeping fields such as stats/review flags may still change).
+    function keepsCancelledFrozen() {
+      return !isCancelledStatus(statusOf(resource.data))
+        || !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['status', 'assigned_driver_id', 'assignedDriverId']);
+    }
+
+    // Mirror docs (User Requests / Broker IncomingRequests) may only become
+    // cancelled in the same write that cancels the authoritative order.
+    function mirrorCancellationAllowed(orderId) {
+      return !becomesCancelled()
+        || isCancelledStatus(
+             getAfter(/databases/$(database)/documents/Orders/$(orderId)).data.get('status', ''));
+    }
+
     // ─── AppData ────────────────────────────────────────────────────────
     match /AppData/{docId} {
       // Authenticated users can read app variables (e.g. order-no counter)
@@ -166,7 +239,10 @@ service cloud.firestore {
           && request.resource.data.quantity is number
           && request.resource.data.quantity > 0;
         // Owner can update their own request (limited fields); participants can update status
-        allow update: if isOwner(userId) || isOrderParticipant(requestId) || isAdmin();
+        allow update: if isAdmin()
+          || ((isOwner(userId) || isOrderParticipant(requestId))
+              && keepsCancelledFrozen()
+              && mirrorCancellationAllowed(requestId));
         allow delete: if isAdmin();
       }
 
@@ -229,7 +305,10 @@ service cloud.firestore {
         allow read:   if isOwner(brokerId) || isAdmin()
           || isOrderParticipant(requestId);
         allow create: if isAuthenticated();
-        allow update: if isOwner(brokerId) || isOrderParticipant(requestId) || isAdmin();
+        allow update: if isAdmin()
+          || ((isOwner(brokerId) || isOrderParticipant(requestId))
+              && keepsCancelledFrozen()
+              && mirrorCancellationAllowed(requestId));
         allow delete: if isAdmin();
       }
 
@@ -400,10 +479,14 @@ service cloud.firestore {
     match /Orders/{orderId} {
       allow read:   if isOrderParticipant(orderId) || isAdmin();
       allow create: if isAuthenticated();
-      allow update: if isOrderParticipant(orderId)
-        || ('accepted_offer_id' in request.resource.data && isAssignedDriverOnOffer(orderId, request.resource.data.accepted_offer_id))
-        || ('rejected_offer_id' in request.resource.data && isAssignedDriverOnOffer(orderId, request.resource.data.rejected_offer_id))
-        || isAdmin();
+      allow update: if isAdmin()
+        || ((isOrderParticipant(orderId)
+              || ('accepted_offer_id' in request.resource.data && isAssignedDriverOnOffer(orderId, request.resource.data.accepted_offer_id))
+              || ('rejected_offer_id' in request.resource.data && isAssignedDriverOnOffer(orderId, request.resource.data.rejected_offer_id)))
+            // Cancelled orders can't be reassigned or re-opened.
+            && keepsCancelledFrozen()
+            // Only a valid Shipper cancellation (before driver assignment) may cancel.
+            && (!becomesCancelled() || isValidShipperCancellation()));
       allow delete: if isAdmin();
 
       // DriverOffers subcollection
