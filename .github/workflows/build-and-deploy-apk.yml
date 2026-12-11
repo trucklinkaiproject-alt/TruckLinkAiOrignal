@@ -1,0 +1,200 @@
+name: Build and Deploy TruckLink AI Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'TruckLinkAiOrignal/lib/**'
+      - 'TruckLinkAiOrignal/android/**'
+      - 'TruckLinkAiOrignal/assets/**'
+      - 'TruckLinkAiOrignal/pubspec.yaml'
+      - 'TruckLinkAiOrignal/pubspec.lock'
+      - 'apk_hosting/**'
+      - '.github/workflows/build-and-deploy-apk.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: trucklink-apk-cicd
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.38.7'
+  JAVA_VERSION: '17'
+
+jobs:
+  build_and_deploy_apk:
+    name: Build Release APK & Publish to Render (apk-deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+
+      - name: Read app version and build number from pubspec.yaml
+        id: app_version
+        shell: bash
+        run: |
+          RAW_VERSION=$(grep -E '^version:\s*' TruckLinkAiOrignal/pubspec.yaml | head -n 1 | awk '{print $2}' | tr -d '\r')
+          if [ -z "$RAW_VERSION" ]; then
+            echo "::error::Could not parse version from TruckLinkAiOrignal/pubspec.yaml"
+            exit 1
+          fi
+          VERSION_NAME="${RAW_VERSION%%+*}"
+          BUILD_NUMBER="${RAW_VERSION#*+}"
+          if [ "$BUILD_NUMBER" = "$RAW_VERSION" ] || [ -z "$BUILD_NUMBER" ]; then
+            BUILD_NUMBER="1"
+          fi
+          echo "raw_version=$RAW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Detected Flutter app version: $VERSION_NAME (build $BUILD_NUMBER)"
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+          cache: true
+
+      - name: Configure Android Release Signing (if secrets provided)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_STORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Configuring release signing keystore..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > TruckLinkAiOrignal/android/app/release-keystore.jks
+            cat > TruckLinkAiOrignal/android/key.properties <<EOF
+          storeFile=release-keystore.jks
+          storePassword=$ANDROID_STORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+          else
+            echo "Release signing secrets not set; using build.gradle.kts default signing configuration."
+          fi
+
+      - name: Restore Flutter dependencies
+        working-directory: TruckLinkAiOrignal
+        run: flutter pub get
+
+      - name: Build Release APK
+        working-directory: TruckLinkAiOrignal
+        run: flutter build apk --release
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: |
+          rm -f TruckLinkAiOrignal/android/key.properties TruckLinkAiOrignal/android/app/release-keystore.jks
+
+      - name: Validate APK integrity and generate metadata
+        id: apk_meta
+        shell: bash
+        run: |
+          APK_PATH="TruckLinkAiOrignal/build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Release APK not found at $APK_PATH"
+            exit 1
+          fi
+
+          SIZE_BYTES=$(stat -c%s "$APK_PATH")
+          if [ "$SIZE_BYTES" -lt 5000000 ]; then
+            echo "::error::Generated APK is unexpectedly small ($SIZE_BYTES bytes); aborting deployment."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import zipfile, sys
+          apk = "TruckLinkAiOrignal/build/app/outputs/flutter-apk/app-release.apk"
+          with zipfile.ZipFile(apk, "r") as zf:
+              bad = zf.testzip()
+              if bad is not None:
+                  print(f"Corrupt ZIP entry in APK: {bad}", file=sys.stderr)
+                  sys.exit(1)
+              names = set(zf.namelist())
+              for required in ("AndroidManifest.xml", "classes.dex"):
+                  if required not in names:
+                      print(f"Missing required APK entry: {required}", file=sys.stderr)
+                      sys.exit(1)
+          print("APK ZIP structure and required entries verified cleanly.")
+          PY
+
+          SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          SIZE_MB=$(python3 -c "print(f'{${SIZE_BYTES} / (1024 * 1024):.2f} MB')")
+          UPDATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          cat > /tmp/apk-metadata.json <<EOF
+          {
+            "appName": "TruckLink AI",
+            "packageId": "com.example.trucklinkai_orignal",
+            "version": "${{ steps.app_version.outputs.version_name }}",
+            "buildNumber": "${{ steps.app_version.outputs.build_number }}",
+            "sizeBytes": ${SIZE_BYTES},
+            "sizeFormatted": "${SIZE_MB}",
+            "sha256": "${SHA256}",
+            "updatedAt": "${UPDATED_AT}",
+            "commitSha": "${{ github.sha }}"
+          }
+          EOF
+
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "size_mb=$SIZE_MB" >> "$GITHUB_OUTPUT"
+          cat /tmp/apk-metadata.json
+
+      - name: Publish verified APK and download site to apk-deploy branch
+        shell: bash
+        run: |
+          DEPLOY_DIR="/tmp/apk-deploy-staging"
+          rm -rf "$DEPLOY_DIR"
+          mkdir -p "$DEPLOY_DIR/public"
+
+          cp apk_hosting/server.js "$DEPLOY_DIR/server.js"
+          cp apk_hosting/package.json "$DEPLOY_DIR/package.json"
+          cp apk_hosting/render-apk.yaml "$DEPLOY_DIR/render-apk.yaml"
+          cp apk_hosting/public/index.html "$DEPLOY_DIR/public/index.html"
+          cp TruckLinkAiOrignal/build/app/outputs/flutter-apk/app-release.apk "$DEPLOY_DIR/app-release.apk"
+          cp /tmp/apk-metadata.json "$DEPLOY_DIR/metadata.json"
+
+          cd "$DEPLOY_DIR"
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan apk-deploy
+          git add -A
+          git commit -m "Deploy TruckLink AI APK v${{ steps.app_version.outputs.version_name }}+${{ steps.app_version.outputs.build_number }} (${GITHUB_SHA::7})"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin apk-deploy
+
+      - name: Trigger Render Deploy Hook (if configured)
+        env:
+          RENDER_APK_DEPLOY_HOOK_URL: ${{ secrets.RENDER_APK_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_APK_DEPLOY_HOOK_URL" ]; then
+            echo "Triggering Render deployment..."
+            curl -fsS -X POST "$RENDER_APK_DEPLOY_HOOK_URL"
+            echo ""
+          else
+            echo "RENDER_APK_DEPLOY_HOOK_URL secret not set; Render autoDeploy on apk-deploy branch will deploy automatically."
+          fi
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trucklink-ai-release-apk-v${{ steps.app_version.outputs.version_name }}-b${{ steps.app_version.outputs.build_number }}
+          path: |
+            TruckLinkAiOrignal/build/app/outputs/flutter-apk/app-release.apk
+            /tmp/apk-metadata.json
+          retention-days: 14
