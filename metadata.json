@@ -1,0 +1,11 @@
+{
+  "appName": "TruckLink AI",
+  "packageId": "com.example.trucklinkai_orignal",
+  "version": "1.0.0",
+  "buildNumber": "1",
+  "sizeBytes": 71624195,
+  "sizeFormatted": "68.31 MB",
+  "sha256": "809bb895afc4b99a84ea74fbceb94ee6619d620929f0eb54276bcbc73137f854",
+  "updatedAt": "2026-12-11T11:21:31Z",
+  "commitSha": "c9d18a5acd829e5087bbcc58b7811d8c1dcb25b9"
+}

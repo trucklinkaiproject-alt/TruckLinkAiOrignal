@@ -1,0 +1,13 @@
+{
+  "name": "trucklink-ai-apk-hosting",
+  "version": "1.0.0",
+  "description": "Public download portal and direct APK distribution server for TruckLink AI",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "private": true
+}
