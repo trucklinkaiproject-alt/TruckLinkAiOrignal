@@ -107,17 +107,84 @@ export interface AdminActionResult {
 }
 
 export interface MlPipelineMetrics {
-  roc_auc?: number;
-  average_precision?: number;
-  pr_auc?: number;
-  precision?: number;
-  recall?: number;
-  f1?: number;
-  accuracy?: number;
-  evaluated_request_groups?: number;
+  roc_auc?: number | null;
+  average_precision?: number | null;
+  pr_auc?: number | null;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  accuracy?: number | null;
+  evaluated_request_groups?: number | null;
   'precision@1'?: number | null;
   'ndcg@1'?: number | null;
+  'precision@3'?: number | null;
+  'recall@3'?: number | null;
   'ndcg@3'?: number | null;
+  mrr?: number | null;
+  map?: number | null;
+  top3_hit_rate?: number | null;
+  confusion_matrix?: number[][] | null;
+}
+
+export interface MlCrossValidationFold {
+  fold: number;
+  roc_auc?: number | null;
+  average_precision?: number | null;
+  accuracy?: number | null;
+  f1?: number | null;
+  'elig_precision@1'?: number | null;
+  'elig_ndcg@3'?: number | null;
+  elig_mrr?: number | null;
+  elig_map?: number | null;
+}
+
+export interface MlCrossValidationSummary {
+  roc_auc_mean?: number | null;
+  roc_auc_std?: number | null;
+  pr_auc_mean?: number | null;
+  pr_auc_std?: number | null;
+  accuracy_mean?: number | null;
+  accuracy_std?: number | null;
+  f1_mean?: number | null;
+  f1_std?: number | null;
+  'precision@1_mean'?: number | null;
+  'precision@1_std'?: number | null;
+  'ndcg@3_mean'?: number | null;
+  'ndcg@3_std'?: number | null;
+  mrr_mean?: number | null;
+  mrr_std?: number | null;
+  map_mean?: number | null;
+  map_std?: number | null;
+  n_splits?: number | null;
+  strategy?: string | null;
+  cv_requests?: number | null;
+  cv_samples?: number | null;
+  folds?: MlCrossValidationFold[] | null;
+}
+
+export interface MlModelEvaluationSummary {
+  version_id: string;
+  model_version: string;
+  model_type: string;
+  selected_candidate?: string | null;
+  dataset_type: 'synthetic' | 'genuine' | string;
+  is_synthetic_training_data: boolean;
+  dataset_source: string;
+  dataset_version?: string | null;
+  trained_at_utc?: string | null;
+  evaluated_at_utc?: string | null;
+  classification_threshold?: number | null;
+  evaluated_records_count?: number | null;
+  evaluated_requests_count?: number | null;
+  unique_requests_total?: number | null;
+  candidate_rows_total?: number | null;
+  splits?: Record<string, any> | null;
+  metrics: MlPipelineMetrics;
+  cross_validation?: MlCrossValidationSummary | null;
+  evaluation_methodology?: Record<string, any> | null;
+  has_metrics: boolean;
+  evaluation_split?: string;
+  is_active_model?: boolean;
 }
 
 export interface MlVersionSummary {
@@ -125,11 +192,23 @@ export interface MlVersionSummary {
   model_version: string;
   model_type?: string;
   status: string;
-  trained_at_utc?: string;
+  trained_at_utc?: string | null;
+  evaluated_at_utc?: string | null;
+  classification_threshold?: number | null;
+  evaluated_records_count?: number | null;
+  evaluated_requests_count?: number | null;
+  unique_requests_total?: number | null;
+  candidate_rows_total?: number | null;
+  splits?: Record<string, any> | null;
   dataset_version?: string;
+  dataset_source?: string;
+  dataset_type?: 'synthetic' | 'genuine' | string;
   is_synthetic_training_data?: boolean;
   rejection_reasons?: string[];
   evaluation_metrics?: Record<string, any>;
+  cross_validation_5fold_groupkfold?: Record<string, any> | null;
+  summary_metrics?: MlPipelineMetrics;
+  has_metrics?: boolean;
 }
 
 export interface MlPipelineStatus {
@@ -138,6 +217,8 @@ export interface MlPipelineStatus {
   active_model_type: string;
   previous_model_version?: string | null;
   feature_schema_version: string;
+  active_model_details?: MlModelEvaluationSummary | null;
+  synthetic_evaluation?: MlModelEvaluationSummary | null;
   last_successful_training_date?: string | null;
   last_processed_checkpoint_utc?: string | null;
   last_sync_at_utc?: string | null;
@@ -145,6 +226,7 @@ export interface MlPipelineStatus {
   total_eligible_records_collected: number;
   retrain_threshold: number;
   records_required_before_next_training: number;
+  progress_percentage?: number;
   threshold_reached: boolean;
   current_training_status: string;
   training_lock?: {

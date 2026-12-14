@@ -519,13 +519,30 @@ def train_and_evaluate() -> Dict[str, Any]:
         "joblib": joblib.__version__,
     }
 
+    evaluated_at_utc = datetime.now(timezone.utc).isoformat()
+    cv_persisted = {
+        **cv_results["summary"],
+        "n_splits": int(cv_results["n_splits"]),
+        "strategy": "GroupKFold (5-fold grouped by request_id across Dev split)",
+        "cv_requests": int(df_dev["request_id"].nunique()),
+        "cv_samples": int(len(df_dev)),
+        "folds": [
+            {"fold": idx + 1, **{k: round(float(v), 4) for k, v in fold_m.items()}}
+            for idx, fold_m in enumerate(cv_results["folds"])
+        ],
+    }
+
     metadata = {
         "model_name": "TruckLink AI Broker Recommender v2",
         "model_type": type(winner_model).__name__,
         "selected_candidate": winner_name,
         "version": MODEL_VERSION,
         "library": "scikit-learn",
-        "trained_at_utc": datetime.now(timezone.utc).isoformat(),
+        "trained_at_utc": evaluated_at_utc,
+        "evaluated_at_utc": evaluated_at_utc,
+        "classification_threshold": 0.50,
+        "evaluated_records_count": int(len(df_test)),
+        "evaluated_requests_count": int(df_test["request_id"].nunique()),
         "dataset_version": dataset_meta.get("dataset_version", "2.0.0"),
         "dataset_source": "synthetic_simulation",
         "is_synthetic_training_data": True,
@@ -580,11 +597,16 @@ def train_and_evaluate() -> Dict[str, Any]:
             "test_previous_v1_model": v1_comparison,
             # Top-level convenience mirrors for existing tests/monitors
             "roc_auc": test_eval["roc_auc"],
+            "pr_auc": test_eval["average_precision"],
             "average_precision": test_eval["average_precision"],
             "accuracy": test_eval["accuracy"],
             "precision": test_eval["precision"],
             "recall": test_eval["recall"],
             "f1": test_eval["f1"],
+            "classification_threshold": 0.50,
+            "evaluated_records_count": int(len(df_test)),
+            "evaluated_requests_count": int(df_test["request_id"].nunique()),
+            "evaluated_request_groups": test_eval["ranking_eligible_only"]["evaluated_request_groups"],
             "precision@1": test_eval["ranking_eligible_only"]["precision@1"],
             "precision@3": test_eval["ranking_eligible_only"]["precision@3"],
             "recall@3": test_eval["ranking_eligible_only"]["recall@3"],
@@ -593,7 +615,16 @@ def train_and_evaluate() -> Dict[str, Any]:
             "map": test_eval["ranking_eligible_only"]["map"],
             "confusion_matrix": test_eval["confusion_matrix"],
         },
-        "cross_validation_5fold_groupkfold": cv_results["summary"],
+        "cross_validation_5fold_groupkfold": cv_persisted,
+        "evaluation_methodology": {
+            "classification_threshold": 0.50,
+            "probability_metrics": ["roc_auc", "pr_auc (average_precision)"],
+            "threshold_metrics": ["accuracy", "precision", "recall", "f1", "confusion_matrix"],
+            "split_strategy": "GroupShuffleSplit grouped by request_id (65% train / 15% validation / 20% held-out test, random_state=42)",
+            "ranking_scope": "ranking_eligible_only (only online brokers with online/GPS-valid matching drivers within 150 km and >=2 eligible candidates)",
+            "ranking_metrics_retained": ["precision@1", "ndcg@3", "mrr", "map"],
+            "cross_validation": "5-Fold GroupKFold grouped by request_id across Dev requests (Train+Val), strictly separate from the held-out Test split.",
+        },
         "dependency_versions": dep_versions,
         "artifact_size_bytes": os.path.getsize(model_path),
         "target_definition": (

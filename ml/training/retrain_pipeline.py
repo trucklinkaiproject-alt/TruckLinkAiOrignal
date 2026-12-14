@@ -316,30 +316,212 @@ def train_candidate_estimator(
 
 
 def _extract_flat_metrics(eval_dict: Dict[str, Any], top_k: int = 1) -> Dict[str, Any]:
-    """Extracts crisp comparable metrics including Top-1 NDCG@1 / P@1 & PR-AUC."""
+    """Extracts crisp comparable metrics including Top-1 NDCG@1 / P@1 & PR-AUC without fabricating missing keys."""
     rank_elig = eval_dict.get("ranking_eligible_only") or {}
     rank_all = eval_dict.get("ranking_all_candidates") or {}
     groups_elig = int(rank_elig.get("evaluated_request_groups", 0))
     rank_src = rank_elig if groups_elig > 0 else rank_all
     groups_count = int(rank_src.get("evaluated_request_groups", 0))
 
-    ndcg_primary = (
-        float(rank_src.get("ndcg@1", 0.0)) if top_k == 1 else float(rank_src.get("ndcg@3", 0.0))
-    )
+    raw_ndcg = rank_src.get("ndcg@1") if top_k == 1 else rank_src.get("ndcg@3")
+    ndcg_primary = float(raw_ndcg) if raw_ndcg is not None else None
 
     return {
-        "roc_auc": float(eval_dict.get("roc_auc", 0.0)),
-        "average_precision": float(eval_dict.get("average_precision", 0.0)),
-        "pr_auc": float(eval_dict.get("average_precision", 0.0)),
-        "precision": float(eval_dict.get("precision", 0.0)),
-        "recall": float(eval_dict.get("recall", 0.0)),
-        "f1": float(eval_dict.get("f1", 0.0)),
-        "accuracy": float(eval_dict.get("accuracy", 0.0)),
+        "roc_auc": float(eval_dict["roc_auc"]) if eval_dict.get("roc_auc") is not None else None,
+        "average_precision": float(eval_dict["average_precision"]) if eval_dict.get("average_precision") is not None else None,
+        "pr_auc": float(eval_dict["average_precision"]) if eval_dict.get("average_precision") is not None else None,
+        "precision": float(eval_dict["precision"]) if eval_dict.get("precision") is not None else None,
+        "recall": float(eval_dict["recall"]) if eval_dict.get("recall") is not None else None,
+        "f1": float(eval_dict["f1"]) if eval_dict.get("f1") is not None else None,
+        "accuracy": float(eval_dict["accuracy"]) if eval_dict.get("accuracy") is not None else None,
         "evaluated_request_groups": groups_count,
-        "precision@1": float(rank_src.get("precision@1", 0.0)) if groups_count > 0 else None,
+        "precision@1": float(rank_src["precision@1"]) if groups_count > 0 and rank_src.get("precision@1") is not None else None,
         "ndcg@1": ndcg_primary if groups_count > 0 else None,
-        "ndcg@3": float(rank_src.get("ndcg@3", 0.0)) if groups_count > 0 else None,
+        "precision@3": float(rank_src["precision@3"]) if groups_count > 0 and rank_src.get("precision@3") is not None else None,
+        "recall@3": float(rank_src["recall@3"]) if groups_count > 0 and rank_src.get("recall@3") is not None else None,
+        "ndcg@3": float(rank_src["ndcg@3"]) if groups_count > 0 and rank_src.get("ndcg@3") is not None else None,
+        "mrr": float(rank_src["mrr"]) if groups_count > 0 and rank_src.get("mrr") is not None else None,
+        "map": float(rank_src["map"]) if groups_count > 0 and rank_src.get("map") is not None else None,
+        "top3_hit_rate": float(rank_src["top3_hit_rate"]) if groups_count > 0 and rank_src.get("top3_hit_rate") is not None else None,
         "confusion_matrix": eval_dict.get("confusion_matrix"),
+    }
+
+
+def _finite_float(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+        return num if math.isfinite(num) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _pick_metric(*candidates: Any) -> Optional[float]:
+    for c in candidates:
+        parsed = _finite_float(c)
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def extract_model_evaluation_summary(
+    meta: Optional[Dict[str, Any]],
+    *,
+    version_id: Optional[str] = None,
+    active_record: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Dynamically reads stored evaluation metrics and dataset provenance from model metadata.
+    Never invents or substitutes missing metrics (missing keys remain None -> displayed as N/A).
+    """
+    m = meta if isinstance(meta, dict) else {}
+    act = active_record if isinstance(active_record, dict) else {}
+
+    dataset_source = str(
+        m.get("dataset_source") or act.get("dataset_source") or ""
+    ).strip()
+    raw_syn = m.get("is_synthetic_training_data")
+    if raw_syn is None:
+        raw_syn = act.get("is_synthetic_training_data")
+    if raw_syn is None:
+        is_synthetic = "synthetic" in dataset_source.lower()
+    else:
+        is_synthetic = bool(raw_syn)
+
+    if not dataset_source:
+        dataset_source = "synthetic_simulation" if is_synthetic else "production_firestore"
+
+    eval_dict = m.get("evaluation_metrics") if isinstance(m.get("evaluation_metrics"), dict) else {}
+    test_block = eval_dict.get("test") if isinstance(eval_dict.get("test"), dict) else {}
+    rank_elig = test_block.get("ranking_eligible_only") if isinstance(test_block.get("ranking_eligible_only"), dict) else {}
+    rank_all = test_block.get("ranking_all_candidates") if isinstance(test_block.get("ranking_all_candidates"), dict) else {}
+    top_rank_elig = eval_dict.get("ranking_eligible_only") if isinstance(eval_dict.get("ranking_eligible_only"), dict) else {}
+    top_rank_all = eval_dict.get("ranking_all_candidates") if isinstance(eval_dict.get("ranking_all_candidates"), dict) else {}
+
+    if int(rank_elig.get("evaluated_request_groups") or 0) > 0:
+        rank_block = rank_elig
+    elif int(rank_all.get("evaluated_request_groups") or 0) > 0:
+        rank_block = rank_all
+    elif int(top_rank_elig.get("evaluated_request_groups") or 0) > 0:
+        rank_block = top_rank_elig
+    else:
+        rank_block = top_rank_all
+
+    pr_auc_val = _pick_metric(
+        eval_dict.get("pr_auc"),
+        eval_dict.get("average_precision"),
+        test_block.get("pr_auc"),
+        test_block.get("average_precision"),
+    )
+    eval_groups = _pick_metric(
+        eval_dict.get("evaluated_request_groups"),
+        rank_block.get("evaluated_request_groups"),
+    )
+    cm = eval_dict.get("confusion_matrix")
+    if not isinstance(cm, list):
+        cm = test_block.get("confusion_matrix") if isinstance(test_block.get("confusion_matrix"), list) else None
+
+    metrics: Dict[str, Any] = {
+        "roc_auc": _pick_metric(eval_dict.get("roc_auc"), test_block.get("roc_auc")),
+        "pr_auc": pr_auc_val,
+        "average_precision": pr_auc_val,
+        "accuracy": _pick_metric(eval_dict.get("accuracy"), test_block.get("accuracy")),
+        "precision": _pick_metric(eval_dict.get("precision"), test_block.get("precision")),
+        "recall": _pick_metric(eval_dict.get("recall"), test_block.get("recall")),
+        "f1": _pick_metric(eval_dict.get("f1"), test_block.get("f1")),
+        "precision@1": _pick_metric(eval_dict.get("precision@1"), rank_block.get("precision@1")),
+        "ndcg@1": _pick_metric(eval_dict.get("ndcg@1"), rank_block.get("ndcg@1")),
+        "precision@3": _pick_metric(eval_dict.get("precision@3"), rank_block.get("precision@3")),
+        "recall@3": _pick_metric(eval_dict.get("recall@3"), rank_block.get("recall@3")),
+        "ndcg@3": _pick_metric(eval_dict.get("ndcg@3"), rank_block.get("ndcg@3")),
+        "mrr": _pick_metric(eval_dict.get("mrr"), rank_block.get("mrr")),
+        "map": _pick_metric(eval_dict.get("map"), rank_block.get("map")),
+        "top3_hit_rate": _pick_metric(eval_dict.get("top3_hit_rate"), rank_block.get("top3_hit_rate")),
+        "evaluated_request_groups": int(eval_groups) if eval_groups is not None else None,
+        "confusion_matrix": cm,
+    }
+
+    cv_raw = m.get("cross_validation_5fold_groupkfold")
+    cv_summary = None
+    if isinstance(cv_raw, dict) and cv_raw:
+        raw_folds = cv_raw.get("folds") if isinstance(cv_raw.get("folds"), list) else None
+        summary_fields = {
+            k: v
+            for k, v in {
+                "roc_auc_mean": _pick_metric((cv_raw.get("roc_auc") or {}).get("mean")),
+                "roc_auc_std": _pick_metric((cv_raw.get("roc_auc") or {}).get("std")),
+                "pr_auc_mean": _pick_metric((cv_raw.get("average_precision") or {}).get("mean")),
+                "pr_auc_std": _pick_metric((cv_raw.get("average_precision") or {}).get("std")),
+                "accuracy_mean": _pick_metric((cv_raw.get("accuracy") or {}).get("mean")),
+                "accuracy_std": _pick_metric((cv_raw.get("accuracy") or {}).get("std")),
+                "f1_mean": _pick_metric((cv_raw.get("f1") or {}).get("mean")),
+                "f1_std": _pick_metric((cv_raw.get("f1") or {}).get("std")),
+                "precision@1_mean": _pick_metric((cv_raw.get("elig_precision@1") or {}).get("mean")),
+                "precision@1_std": _pick_metric((cv_raw.get("elig_precision@1") or {}).get("std")),
+                "ndcg@3_mean": _pick_metric((cv_raw.get("elig_ndcg@3") or {}).get("mean")),
+                "ndcg@3_std": _pick_metric((cv_raw.get("elig_ndcg@3") or {}).get("std")),
+                "mrr_mean": _pick_metric((cv_raw.get("elig_mrr") or {}).get("mean")),
+                "mrr_std": _pick_metric((cv_raw.get("elig_mrr") or {}).get("std")),
+                "map_mean": _pick_metric((cv_raw.get("elig_map") or {}).get("mean")),
+                "map_std": _pick_metric((cv_raw.get("elig_map") or {}).get("std")),
+            }.items()
+            if v is not None
+        }
+        if summary_fields or raw_folds:
+            cv_summary = {
+                **summary_fields,
+                "n_splits": int(cv_raw.get("n_splits") or (len(raw_folds) if raw_folds else 5)),
+                "strategy": str(cv_raw.get("strategy") or "5-Fold GroupKFold (grouped by request_id across Dev split)"),
+                "cv_requests": cv_raw.get("cv_requests"),
+                "cv_samples": cv_raw.get("cv_samples"),
+                "folds": raw_folds,
+            }
+
+    splits_dict = m.get("splits") if isinstance(m.get("splits"), dict) else None
+    eval_records_count = m.get("evaluated_records_count") or eval_dict.get("evaluated_records_count")
+    if eval_records_count is None and splits_dict:
+        eval_records_count = splits_dict.get("test_samples")
+    eval_requests_count = m.get("evaluated_requests_count") or eval_dict.get("evaluated_requests_count")
+    if eval_requests_count is None and splits_dict:
+        eval_requests_count = splits_dict.get("test_requests")
+    threshold_val = _pick_metric(
+        m.get("classification_threshold"),
+        eval_dict.get("classification_threshold"),
+    )
+
+    has_metrics = any(
+        val is not None
+        for key, val in metrics.items()
+        if key not in ("confusion_matrix", "evaluated_request_groups")
+    )
+
+    resolved_ver = str(version_id or m.get("artifact_version") or act.get("active_version") or "v001")
+    trained_ts = m.get("trained_at_utc") or m.get("created_at_utc") or act.get("updated_at_utc")
+    # Never substitute training timestamp for evaluation timestamp if genuinely absent
+    evaluated_ts = m.get("evaluated_at_utc") or eval_dict.get("evaluated_at_utc")
+    return {
+        "version_id": resolved_ver,
+        "model_version": str(m.get("version") or m.get("model_version") or act.get("model_version") or resolved_ver),
+        "model_type": str(m.get("model_type") or act.get("model_type") or ""),
+        "selected_candidate": m.get("selected_candidate"),
+        "dataset_type": "synthetic" if is_synthetic else "genuine",
+        "is_synthetic_training_data": is_synthetic,
+        "dataset_source": dataset_source,
+        "dataset_version": m.get("dataset_version") or act.get("dataset_version"),
+        "trained_at_utc": trained_ts,
+        "evaluated_at_utc": evaluated_ts,
+        "classification_threshold": threshold_val if threshold_val is not None else (0.50 if has_metrics else None),
+        "evaluated_records_count": int(eval_records_count) if eval_records_count is not None else None,
+        "evaluated_requests_count": int(eval_requests_count) if eval_requests_count is not None else None,
+        "unique_requests_total": m.get("unique_requests_total"),
+        "candidate_rows_total": m.get("candidate_rows_total"),
+        "splits": splits_dict,
+        "metrics": metrics,
+        "cross_validation": cv_summary,
+        "evaluation_methodology": m.get("evaluation_methodology") if isinstance(m.get("evaluation_methodology"), dict) else None,
+        "has_metrics": has_metrics,
+        "evaluation_split": "held_out_synthetic_test_split" if is_synthetic else "held_out_genuine_test_split",
     }
 
 
@@ -676,6 +858,75 @@ def run_retraining_pipeline(
         # 6. Save candidate artifact under isolated versioned ID + validate integrity & business gates
         cand_version = store.next_version_id()
         schema = get_feature_schema()
+        evaluated_at = _utc_now_iso()
+
+        # Run leakage-free grouped CV across Dev requests (df_train + df_val) when feasible
+        cand_cv_block: Optional[Dict[str, Any]] = None
+        try:
+            df_dev_cv = pd.concat([df_train, df_val], ignore_index=True) if df_val is not None else df_train
+            if (
+                len(df_dev_cv) >= 25
+                and df_dev_cv["request_id"].nunique() >= 5
+                and df_dev_cv["is_successful"].nunique() >= 2
+            ):
+                from sklearn.model_selection import StratifiedGroupKFold
+                from sklearn.metrics import (
+                    accuracy_score as _acc,
+                    average_precision_score as _ap,
+                    f1_score as _f1,
+                    roc_auc_score as _roc,
+                )
+
+                n_cv = min(5, int(df_dev_cv["request_id"].nunique()))
+                sgkf = StratifiedGroupKFold(n_splits=n_cv)
+                cv_folds = []
+                for f_idx, (tr_i, va_i) in enumerate(
+                    sgkf.split(df_dev_cv, df_dev_cv["is_successful"], df_dev_cv["request_id"]),
+                    1,
+                ):
+                    f_tr = df_dev_cv.iloc[tr_i]
+                    f_va = df_dev_cv.iloc[va_i]
+                    if f_tr["is_successful"].nunique() < 2 or f_va["is_successful"].nunique() < 2:
+                        continue
+                    est_mode = str(hyperparams.get("estimator_mode") or cfg.candidate_estimator)
+                    f_clf = (
+                        _make_hgb_monotonic_candidate(cfg.random_state)
+                        if "hist" in est_mode
+                        else _make_random_forest_candidate(cfg.random_state)
+                    )
+                    f_clf.fit(
+                        build_feature_matrix(f_tr),
+                        f_tr["is_successful"].values.astype(int),
+                        sample_weight=_compute_grade_sample_weights(f_tr["relevance_grade"].values.astype(int)),
+                    )
+                    p_f = f_clf.predict_proba(build_feature_matrix(f_va))[:, 1]
+                    pred_f = (p_f >= 0.50).astype(int)
+                    cv_folds.append(
+                        {
+                            "fold": f_idx,
+                            "roc_auc": round(float(_roc(f_va["is_successful"].values, p_f)), 4),
+                            "average_precision": round(float(_ap(f_va["is_successful"].values, p_f)), 4),
+                            "accuracy": round(float(_acc(f_va["is_successful"].values, pred_f)), 4),
+                            "f1": round(float(_f1(f_va["is_successful"].values, pred_f, zero_division=0)), 4),
+                        }
+                    )
+                if cv_folds:
+                    cand_cv_block = {
+                        "n_splits": len(cv_folds),
+                        "strategy": "StratifiedGroupKFold (grouped by request_id across Dev split)",
+                        "cv_requests": int(df_dev_cv["request_id"].nunique()),
+                        "cv_samples": int(len(df_dev_cv)),
+                        "folds": cv_folds,
+                    }
+                    for m_key in ("roc_auc", "average_precision", "accuracy", "f1"):
+                        vals = [f[m_key] for f in cv_folds]
+                        cand_cv_block[m_key] = {
+                            "mean": round(float(np.mean(vals)), 4),
+                            "std": round(float(np.std(vals)), 4),
+                        }
+        except Exception as cv_exc:
+            logger.debug(f"Candidate CV skipped cleanly: {cv_exc}")
+
         cand_meta = {
             "model_name": f"TruckLink AI Broker Recommender ({cand_version})",
             "model_type": type(cand_model).__name__,
@@ -684,7 +935,11 @@ def run_retraining_pipeline(
             "artifact_version": cand_version,
             "parent_active_version": active_ver,
             "library": "scikit-learn",
-            "trained_at_utc": _utc_now_iso(),
+            "trained_at_utc": evaluated_at,
+            "evaluated_at_utc": evaluated_at,
+            "classification_threshold": 0.50,
+            "evaluated_records_count": int(len(df_test)),
+            "evaluated_requests_count": int(df_test["request_id"].nunique()),
             "dataset_version": dataset_res.snapshot_version,
             "dataset_source": "production_firestore",
             "is_synthetic_training_data": False,
@@ -700,11 +955,20 @@ def run_retraining_pipeline(
             "splits": dataset_res.manifest["splits"],
             "evaluation_metrics": {
                 "test": cand_full_eval,
+                "classification_threshold": 0.50,
+                "evaluated_records_count": int(len(df_test)),
+                "evaluated_requests_count": int(df_test["request_id"].nunique()),
                 **cand_flat,
                 "production_comparison_baseline": {
                     "version": active_ver,
                     **prod_flat,
                 },
+            },
+            "cross_validation_5fold_groupkfold": cand_cv_block,
+            "evaluation_methodology": {
+                "classification_threshold": 0.50,
+                "split_strategy": "Request-grouped Train / Validation / Held-Out Test split",
+                "cross_validation": "StratifiedGroupKFold grouped by request_id on Dev split",
             },
             "run_id": run_id,
         }
@@ -923,13 +1187,67 @@ def get_pipeline_status_summary(
     new_outcomes = int(trigger_state.get("new_eligible_outcomes_since_last_train", 0))
     threshold = int(cfg.retrain_threshold_new_outcomes)
     remaining = max(0, threshold - new_outcomes)
+    progress_pct = round(min(100.0, (new_outcomes / max(1, threshold)) * 100.0), 1)
+
+    active_ver = str(active.get("active_version") or "v001")
+    active_meta = store.get_version_metadata(active_ver)
+    active_model_details = extract_model_evaluation_summary(
+        active_meta,
+        version_id=active_ver,
+        active_record=active,
+    )
+
+    raw_versions = store.list_versions(limit=15)
+    enriched_versions: List[Dict[str, Any]] = []
+    synthetic_fallback_candidate: Optional[Dict[str, Any]] = None
+
+    for ver in raw_versions:
+        vid = str(ver.get("version_id") or "")
+        ver_summary = extract_model_evaluation_summary(ver, version_id=vid)
+        enriched_ver = {
+            **ver,
+            "dataset_type": ver_summary["dataset_type"],
+            "summary_metrics": ver_summary["metrics"],
+            "has_metrics": ver_summary["has_metrics"],
+        }
+        enriched_versions.append(enriched_ver)
+        if synthetic_fallback_candidate is None and ver_summary["is_synthetic_training_data"] and ver_summary["has_metrics"]:
+            full_syn_meta = store.get_version_metadata(vid) or ver
+            synthetic_fallback_candidate = {
+                **extract_model_evaluation_summary(full_syn_meta, version_id=vid),
+                "is_active_model": vid == active_ver,
+            }
+
+    if active_model_details["is_synthetic_training_data"]:
+        synthetic_evaluation: Optional[Dict[str, Any]] = {
+            **active_model_details,
+            "is_active_model": True,
+        }
+    else:
+        synthetic_evaluation = synthetic_fallback_candidate
+
+    # Preserve strict separation: never expose synthetic results as real-world held-out comparison
+    cand_decision = trigger_state.get("last_candidate_decision")
+    raw_cand_metrics = trigger_state.get("last_candidate_metrics")
+    raw_prod_metrics = trigger_state.get("last_production_baseline_metrics")
+    has_valid_real_comparison = (
+        bool(trigger_state.get("last_candidate_version"))
+        and cand_decision in ("approved", "rejected")
+        and isinstance(raw_cand_metrics, dict)
+        and len(raw_cand_metrics) > 0
+        and isinstance(raw_prod_metrics, dict)
+        and len(raw_prod_metrics) > 0
+        and not bool(trigger_state.get("last_evaluation_is_synthetic", False))
+    )
 
     return {
-        "active_model_version": active.get("active_version", "v001"),
-        "active_model_semantic_version": active.get("model_version", "2.0.0"),
-        "active_model_type": active.get("model_type", "HistGradientBoostingClassifier"),
+        "active_model_version": active_ver,
+        "active_model_semantic_version": active.get("model_version", active_model_details.get("model_version", "2.0.0")),
+        "active_model_type": active.get("model_type", active_model_details.get("model_type", "HistGradientBoostingClassifier")),
         "previous_model_version": active.get("previous_version"),
         "feature_schema_version": active.get("feature_schema_version", FEATURE_SCHEMA_VERSION),
+        "active_model_details": active_model_details,
+        "synthetic_evaluation": synthetic_evaluation,
         "last_successful_training_date": trigger_state.get("last_successful_training_at_utc"),
         "last_processed_checkpoint_utc": trigger_state.get("last_processed_checkpoint_utc"),
         "last_sync_at_utc": trigger_state.get("last_sync_at_utc"),
@@ -939,6 +1257,7 @@ def get_pipeline_status_summary(
         ),
         "retrain_threshold": threshold,
         "records_required_before_next_training": remaining,
+        "progress_percentage": progress_pct,
         "threshold_reached": new_outcomes >= threshold,
         "current_training_status": (
             "running" if lock_state.get("locked") is True else trigger_state.get("current_training_status", "idle")
@@ -952,10 +1271,10 @@ def get_pipeline_status_summary(
         "last_training_result": trigger_state.get("last_training_result")
         or trigger_state.get("last_training_status")
         or "never_run",
-        "candidate_version": trigger_state.get("last_candidate_version"),
-        "candidate_decision": trigger_state.get("last_candidate_decision"),
-        "candidate_evaluation_metrics": trigger_state.get("last_candidate_metrics") or {},
-        "production_baseline_metrics": trigger_state.get("last_production_baseline_metrics") or {},
+        "candidate_version": trigger_state.get("last_candidate_version") if has_valid_real_comparison else None,
+        "candidate_decision": cand_decision if has_valid_real_comparison else None,
+        "candidate_evaluation_metrics": raw_cand_metrics if has_valid_real_comparison else {},
+        "production_baseline_metrics": raw_prod_metrics if has_valid_real_comparison else {},
         "rejection_reasons": trigger_state.get("last_rejection_reasons") or [],
         "last_deployment_status": trigger_state.get(
             "last_deployment_status",
@@ -972,7 +1291,7 @@ def get_pipeline_status_summary(
             "auto_retrain_enabled": cfg.auto_retrain_enabled,
             "acceptance_criteria": cfg.acceptance_criteria.to_dict(),
         },
-        "versions": store.list_versions(limit=15),
+        "versions": enriched_versions,
     }
 
 

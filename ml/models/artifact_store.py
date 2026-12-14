@@ -796,6 +796,91 @@ class ModelArtifactStore:
 
         return {"active_record": activated, "rollback_event": rollback_event}
 
+    def get_version_metadata(self, version_id: str) -> Dict[str, Any]:
+        """
+        Loads version metadata cleanly from Firestore `MLModelRegistry/{version_id}`,
+        falling back to local version metadata or active `model_metadata.json`.
+        Read-only; never mutates active model artifacts.
+        """
+        vid = str(version_id or "").strip()
+        if not vid:
+            return {}
+
+        cloud_meta: Dict[str, Any] = {}
+        if self.db is not None:
+            try:
+                snap = with_firestore_retry(
+                    lambda: self.db.collection("MLModelRegistry").document(vid).get(),
+                    op_name=f"get_registry_meta_{vid}",
+                )
+                if snap and getattr(snap, "exists", False):
+                    doc = snap.to_dict() or {}
+                    raw_meta = doc.get("metadata")
+                    cloud_meta = dict(raw_meta) if isinstance(raw_meta, dict) else {}
+                    for k in (
+                        "version_id",
+                        "model_version",
+                        "model_type",
+                        "dataset_version",
+                        "dataset_source",
+                        "is_synthetic_training_data",
+                        "feature_schema_version",
+                        "status",
+                        "created_at_utc",
+                    ):
+                        if k in doc and doc[k] is not None and k not in cloud_meta:
+                            cloud_meta[k] = doc[k]
+                    if not cloud_meta.get("evaluation_metrics") and isinstance(
+                        doc.get("evaluation_summary"), dict
+                    ):
+                        cloud_meta["evaluation_metrics"] = doc.get("evaluation_summary")
+                    if not cloud_meta.get("trained_at_utc") and doc.get("created_at_utc"):
+                        cloud_meta["trained_at_utc"] = doc.get("created_at_utc")
+            except Exception as exc:
+                logger.debug(f"Registry metadata lookup notice for {vid}: {exc}")
+
+        local_meta: Dict[str, Any] = {}
+        v_paths = version_paths(vid, self.versions_dir)
+        if os.path.exists(v_paths["metadata"]):
+            try:
+                with open(v_paths["metadata"], "r", encoding="utf-8") as f:
+                    local_meta = json.load(f) or {}
+            except Exception as exc:
+                logger.debug(f"Local version metadata read notice for {vid}: {exc}")
+
+        active_local = self.read_local_active_state()
+        if not local_meta and (vid == active_local.get("active_version") or vid == "v001"):
+            if os.path.exists(self.active_meta_path):
+                try:
+                    with open(self.active_meta_path, "r", encoding="utf-8") as f:
+                        candidate = json.load(f) or {}
+                    # Guard: only use active_meta_path if it matches this version or v001 baseline
+                    cand_ver = str(candidate.get("artifact_version") or "v001").strip()
+                    if cand_ver == vid or vid == "v001":
+                        local_meta = candidate
+                except Exception as exc:
+                    logger.debug(f"Active metadata read notice for {vid}: {exc}")
+
+        if cloud_meta and local_meta:
+            merged = {**local_meta, **cloud_meta}
+            for key in (
+                "evaluation_metrics",
+                "cross_validation_5fold_groupkfold",
+                "evaluation_methodology",
+                "evaluated_at_utc",
+                "evaluated_records_count",
+                "evaluated_requests_count",
+                "classification_threshold",
+            ):
+                cloud_val = cloud_meta.get(key)
+                local_val = local_meta.get(key)
+                if not cloud_val and local_val:
+                    merged[key] = local_val
+                elif isinstance(cloud_val, dict) and isinstance(local_val, dict):
+                    merged[key] = {**local_val, **cloud_val}
+            return merged
+        return cloud_meta or local_meta
+
     def list_versions(self, limit: int = 20) -> List[Dict[str, Any]]:
         versions: Dict[str, Dict[str, Any]] = {}
         if os.path.exists(self.versions_dir):
@@ -811,9 +896,19 @@ class ModelArtifactStore:
                             "model_type": meta.get("model_type"),
                             "status": meta.get("registry_status", "cached_local"),
                             "trained_at_utc": meta.get("trained_at_utc"),
+                            "evaluated_at_utc": meta.get("evaluated_at_utc"),
+                            "classification_threshold": meta.get("classification_threshold"),
+                            "evaluated_records_count": meta.get("evaluated_records_count"),
+                            "evaluated_requests_count": meta.get("evaluated_requests_count"),
+                            "unique_requests_total": meta.get("unique_requests_total"),
+                            "candidate_rows_total": meta.get("candidate_rows_total"),
+                            "splits": meta.get("splits"),
                             "dataset_version": meta.get("dataset_version"),
+                            "dataset_source": meta.get("dataset_source"),
                             "is_synthetic_training_data": meta.get("is_synthetic_training_data", False),
                             "evaluation_metrics": meta.get("evaluation_metrics", {}),
+                            "cross_validation_5fold_groupkfold": meta.get("cross_validation_5fold_groupkfold"),
+                            "evaluation_methodology": meta.get("evaluation_methodology"),
                         }
                     except Exception:
                         pass
@@ -823,16 +918,40 @@ class ModelArtifactStore:
                 for snap in self.db.collection("MLModelRegistry").stream():
                     d = snap.to_dict() or {}
                     meta = d.get("metadata") or {}
+                    local_entry = versions.get(snap.id, {})
+                    eval_metrics = (
+                        meta.get("evaluation_metrics")
+                        or d.get("evaluation_summary")
+                        or local_entry.get("evaluation_metrics")
+                        or {}
+                    )
+                    cloud_cv = meta.get("cross_validation_5fold_groupkfold")
+                    local_cv = local_entry.get("cross_validation_5fold_groupkfold")
+                    if isinstance(cloud_cv, dict) and isinstance(local_cv, dict):
+                        merged_cv: Any = {**local_cv, **cloud_cv}
+                    else:
+                        merged_cv = cloud_cv or local_cv
+
                     versions[snap.id] = {
                         "version_id": snap.id,
-                        "model_version": d.get("model_version", snap.id),
-                        "model_type": d.get("model_type"),
+                        "model_version": d.get("model_version", meta.get("version", snap.id)),
+                        "model_type": d.get("model_type") or meta.get("model_type") or local_entry.get("model_type"),
                         "status": d.get("status", "registered"),
-                        "trained_at_utc": d.get("created_at_utc") or meta.get("trained_at_utc"),
-                        "dataset_version": d.get("dataset_version"),
-                        "is_synthetic_training_data": d.get("is_synthetic_training_data", False),
+                        "trained_at_utc": d.get("created_at_utc") or meta.get("trained_at_utc") or local_entry.get("trained_at_utc"),
+                        "evaluated_at_utc": meta.get("evaluated_at_utc") or local_entry.get("evaluated_at_utc"),
+                        "classification_threshold": meta.get("classification_threshold") or local_entry.get("classification_threshold"),
+                        "evaluated_records_count": meta.get("evaluated_records_count") or local_entry.get("evaluated_records_count"),
+                        "evaluated_requests_count": meta.get("evaluated_requests_count") or local_entry.get("evaluated_requests_count"),
+                        "unique_requests_total": meta.get("unique_requests_total") or local_entry.get("unique_requests_total"),
+                        "candidate_rows_total": meta.get("candidate_rows_total") or local_entry.get("candidate_rows_total"),
+                        "splits": meta.get("splits") or local_entry.get("splits"),
+                        "dataset_version": d.get("dataset_version") or meta.get("dataset_version") or local_entry.get("dataset_version"),
+                        "dataset_source": d.get("dataset_source") or meta.get("dataset_source") or local_entry.get("dataset_source"),
+                        "is_synthetic_training_data": d.get("is_synthetic_training_data", local_entry.get("is_synthetic_training_data", False)),
                         "rejection_reasons": d.get("rejection_reasons", []),
-                        "evaluation_metrics": meta.get("evaluation_metrics", d.get("evaluation_summary", {})),
+                        "evaluation_metrics": eval_metrics,
+                        "cross_validation_5fold_groupkfold": merged_cv,
+                        "evaluation_methodology": meta.get("evaluation_methodology") or local_entry.get("evaluation_methodology"),
                     }
             except Exception as exc:
                 logger.warning(f"Failed listing Firestore MLModelRegistry: {exc}")

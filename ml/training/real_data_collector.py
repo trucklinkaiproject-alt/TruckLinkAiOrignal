@@ -139,6 +139,28 @@ def is_synthetic_record(record: Dict[str, Any]) -> bool:
     return False
 
 
+def is_test_record(record: Dict[str, Any]) -> bool:
+    """Identifies test/staging/mock records that must never count as genuine outcomes."""
+    if (
+        record.get("is_test") is True
+        or record.get("isTest") is True
+        or record.get("test_mode") is True
+        or record.get("is_dummy") is True
+    ):
+        return True
+    env = str(record.get("environment") or record.get("env") or "").lower().strip()
+    if env in {"test", "testing", "staging", "sandbox", "dev"}:
+        return True
+    source = str(record.get("data_source") or record.get("dataset_source") or "").lower().strip()
+    if any(tok in source for tok in ("test", "dummy", "mock", "sandbox")):
+        return True
+    for key in ("order_id", "orderId", "request_id", "broker_id", "brokerId"):
+        val = str(record.get(key) or "").strip().lower()
+        if val.startswith(("test_", "dummy_", "mock_")):
+            return True
+    return False
+
+
 def derive_genuine_outcome_label(order: Dict[str, Any]) -> Optional[Tuple[int, int, str]]:
     """
     Derives strict binary label & multi-grade relevance strictly from verified terminal status.
@@ -146,6 +168,9 @@ def derive_genuine_outcome_label(order: Dict[str, Any]) -> Optional[Tuple[int, i
     """
     raw_status = str(order.get("status") or "").lower().strip()
     if raw_status in NON_FINAL_STATUSES or not raw_status:
+        return None
+
+    if raw_status in {"shipper_cancelled", "cancelled_by_shipper"}:
         return None
 
     # Cancelled / rejected overrides even stale flags if both were ever written
@@ -158,7 +183,12 @@ def derive_genuine_outcome_label(order: Dict[str, Any]) -> Optional[Tuple[int, i
         # (the shipper changed plans or declined the price). Labelling them 0
         # would teach the model to penalise the broker (audit ML-07), so
         # they are excluded from training like other ambiguous outcomes.
-        if cancelled_by == "shipper" or rejection_actor == "shipper" or shipper_dec == "rejected":
+        if (
+            cancelled_by in {"shipper", "user", "customer"}
+            or rejection_actor in {"shipper", "user", "customer"}
+            or shipper_dec == "rejected"
+            or "shipper" in cancel_reason
+        ):
             return None
         if raw_status == "rejected_by_driver":
             cat = "driver_rejected"
@@ -298,9 +328,9 @@ def extract_genuine_outcome_record(
     """
     if not order_id or not isinstance(order_data, dict):
         return None
-    if is_synthetic_record({**order_data, "order_id": order_id}):
+    if is_synthetic_record({**order_data, "order_id": order_id}) or is_test_record({**order_data, "order_id": order_id}):
         return None
-    if rec_event and is_synthetic_record(rec_event):
+    if rec_event and (is_synthetic_record(rec_event) or is_test_record(rec_event)):
         return None
 
     label_info = derive_genuine_outcome_label(order_data)
@@ -665,6 +695,10 @@ def collect_and_sync_genuine_outcomes(
             invalid_or_synthetic_skipped += 1
             synthetic_skipped += 1
             continue
+        if is_test_record({**raw_order, "order_id": doc.id}):
+            invalid_or_synthetic_skipped += 1
+            invalid_skipped += 1
+            continue
 
         req_key = str(
             raw_order.get("order_id")
@@ -719,7 +753,9 @@ def collect_and_sync_genuine_outcomes(
     eligible_records = [
         r
         for r in existing_outcomes.values()
-        if r.get("eligible_for_training") is True and not is_synthetic_record(r)
+        if r.get("eligible_for_training") is True
+        and not is_synthetic_record(r)
+        and not is_test_record(r)
     ]
     uncounted_eligible = [
         r for r in eligible_records if not r.get("counted_in_training_run_id")
@@ -734,7 +770,9 @@ def collect_and_sync_genuine_outcomes(
     trigger_update = {
         "total_collected_eligible_outcomes": total_eligible,
         "total_genuine_outcome_records": sum(
-            1 for r in existing_outcomes.values() if not is_synthetic_record(r)
+            1
+            for r in existing_outcomes.values()
+            if not is_synthetic_record(r) and not is_test_record(r)
         ),
         "new_eligible_outcomes_since_last_train": new_eligible_count,
         "retrain_threshold_new_outcomes": threshold,

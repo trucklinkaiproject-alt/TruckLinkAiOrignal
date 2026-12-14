@@ -1360,23 +1360,18 @@ class _DriverProfileCard extends StatelessWidget {
           const SizedBox(height: 14),
           Divider(height: 1, color: Colors.grey.withValues(alpha: 0.15)),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _detailItem("Driver ID", driver.driverId),
-              BlocBuilder<DriverLocationCubit, DriverLocationState>(
-                builder: (context, locState) {
-                  final lat = locState.latitude ?? driver.driverLatitude;
-                  final lng = locState.longitude ?? driver.driverLongitude;
-                  return _detailItem(
-                    "GPS Location",
-                    lat != null && lng != null
-                        ? "${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}"
-                        : locState.statusMessage,
-                  );
-                },
-              ),
-            ],
+          BlocBuilder<DriverLocationCubit, DriverLocationState>(
+            builder: (context, locState) {
+              final lat = locState.latitude ?? driver.driverLatitude;
+              final lng = locState.longitude ?? driver.driverLongitude;
+              final String gpsText = lat != null && lng != null
+                  ? "${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}"
+                  : locState.statusMessage;
+              return DriverIdentityLocationSection(
+                driverId: driver.driverId?.toString() ?? '',
+                gpsLocation: gpsText,
+              );
+            },
           ),
           const SizedBox(height: 10),
           Row(
@@ -1520,25 +1515,103 @@ class _DriverProfileCard extends StatelessWidget {
   }
 
   Widget _detailItem(String label, String value) {
-    return Builder(
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value.isNotEmpty ? value : "N/A",
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: Theme.of(context).colorScheme.onSurface,
+    return DriverDetailItem(label: label, value: value);
+  }
+}
+
+/// Responsive layout for Driver ID and GPS Location on the Driver Dashboard
+/// profile card: places both columns side-by-side with explicit spacing and
+/// non-truncated text wrapping on standard/wide widths, and stacks them
+/// vertically on very narrow screens or high text scales so they never overlap.
+class DriverIdentityLocationSection extends StatelessWidget {
+  final String driverId;
+  final String gpsLocation;
+
+  const DriverIdentityLocationSection({
+    super.key,
+    required this.driverId,
+    required this.gpsLocation,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final double minSideBySideWidth = 280.0 * textScale.clamp(1.0, 1.4);
+        final bool stackVertically = constraints.maxWidth < minSideBySideWidth;
+
+        if (stackVertically) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DriverDetailItem(label: "Driver ID", value: driverId),
+              const SizedBox(height: 10),
+              DriverDetailItem(label: "GPS Location", value: gpsLocation),
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DriverDetailItem(label: "Driver ID", value: driverId),
             ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: DriverDetailItem(
+                label: "GPS Location",
+                value: gpsLocation,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                textAlign: TextAlign.right,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class DriverDetailItem extends StatelessWidget {
+  final String label;
+  final String value;
+  final CrossAxisAlignment crossAxisAlignment;
+  final TextAlign textAlign;
+
+  const DriverDetailItem({
+    super.key,
+    required this.label,
+    required this.value,
+    this.crossAxisAlignment = CrossAxisAlignment.start,
+    this.textAlign = TextAlign.start,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: crossAxisAlignment,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          textAlign: textAlign,
+          softWrap: true,
+          style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value.isNotEmpty ? value : "N/A",
+          textAlign: textAlign,
+          softWrap: true,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

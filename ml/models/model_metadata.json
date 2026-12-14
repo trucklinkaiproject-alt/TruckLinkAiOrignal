@@ -556,7 +556,12 @@
         127,
         3953
       ]
-    ]
+    ],
+    "pr_auc": 0.8549,
+    "classification_threshold": 0.5,
+    "evaluated_records_count": 16306,
+    "evaluated_requests_count": 2500,
+    "evaluated_request_groups": 1634
   },
   "cross_validation_5fold_groupkfold": {
     "accuracy": {
@@ -598,7 +603,78 @@
     "elig_map": {
       "mean": 0.9204,
       "std": 0.0031
-    }
+    },
+    "n_splits": 5,
+    "strategy": "GroupKFold (5-fold grouped by request_id across Dev split)",
+    "cv_requests": 10000,
+    "cv_samples": 64820,
+    "folds": [
+      {
+        "fold": 1,
+        "accuracy": 0.9217,
+        "f1": 0.8621,
+        "roc_auc": 0.9646,
+        "average_precision": 0.8466,
+        "elig_precision@1": 0.8706,
+        "elig_precision@3": 0.8071,
+        "elig_recall@3": 0.9495,
+        "elig_ndcg@3": 0.9273,
+        "elig_mrr": 0.9338,
+        "elig_map": 0.923
+      },
+      {
+        "fold": 2,
+        "accuracy": 0.9219,
+        "f1": 0.8615,
+        "roc_auc": 0.9647,
+        "average_precision": 0.8516,
+        "elig_precision@1": 0.8571,
+        "elig_precision@3": 0.8015,
+        "elig_recall@3": 0.9499,
+        "elig_ndcg@3": 0.9176,
+        "elig_mrr": 0.9267,
+        "elig_map": 0.9162
+      },
+      {
+        "fold": 3,
+        "accuracy": 0.9288,
+        "f1": 0.8715,
+        "roc_auc": 0.9675,
+        "average_precision": 0.8561,
+        "elig_precision@1": 0.8704,
+        "elig_precision@3": 0.8097,
+        "elig_recall@3": 0.9568,
+        "elig_ndcg@3": 0.9235,
+        "elig_mrr": 0.9335,
+        "elig_map": 0.9209
+      },
+      {
+        "fold": 4,
+        "accuracy": 0.9271,
+        "f1": 0.8712,
+        "roc_auc": 0.9669,
+        "average_precision": 0.8527,
+        "elig_precision@1": 0.8703,
+        "elig_precision@3": 0.8091,
+        "elig_recall@3": 0.951,
+        "elig_ndcg@3": 0.9256,
+        "elig_mrr": 0.9338,
+        "elig_map": 0.9244
+      },
+      {
+        "fold": 5,
+        "accuracy": 0.9216,
+        "f1": 0.8605,
+        "roc_auc": 0.9644,
+        "average_precision": 0.8445,
+        "elig_precision@1": 0.8613,
+        "elig_precision@3": 0.8028,
+        "elig_recall@3": 0.9523,
+        "elig_ndcg@3": 0.9215,
+        "elig_mrr": 0.9285,
+        "elig_map": 0.9176
+      }
+    ]
   },
   "dependency_versions": {
     "python": "3.13.5",
@@ -613,5 +689,37 @@
     "Trained on 12,500 synthetic requests (81,126 candidate rows); real-world accuracy cannot be finalized until genuine production outcome logs accumulate.",
     "Uses straight-line geographic Haversine distance (R=6371 km), not turn-by-turn road routing distance.",
     "Historical broker response times are only available when recorded on Broker/Order timestamps; live brokers lacking response_time receive a conservative baseline."
-  ]
+  ],
+  "evaluated_at_utc": "2026-12-14T22:06:09.456298+00:00",
+  "classification_threshold": 0.5,
+  "evaluated_records_count": 16306,
+  "evaluated_requests_count": 2500,
+  "evaluation_methodology": {
+    "classification_threshold": 0.5,
+    "probability_metrics": [
+      "roc_auc",
+      "pr_auc (average_precision)"
+    ],
+    "threshold_metrics": [
+      "accuracy",
+      "precision",
+      "recall",
+      "f1",
+      "confusion_matrix"
+    ],
+    "split_strategy": "GroupShuffleSplit grouped by request_id (65% train / 15% validation / 20% held-out test, random_state=42)",
+    "ranking_scope": "ranking_eligible_only (only online brokers with online/GPS-valid matching drivers within 150 km and >=2 eligible candidates)",
+    "ranking_metrics_retained": [
+      "precision@1",
+      "ndcg@3",
+      "mrr",
+      "map"
+    ],
+    "redundant_metrics_removed": {
+      "ndcg@1": "Redundant with Precision@1 for top-1 binary outcome and omitted from v001 metadata; NDCG@3 captures graded multi-tier ranking.",
+      "top3_hit_rate": "Saturates near 99.8% when groups contain 2-4 eligible brokers and adds minimal signal for Top-1 dispatch.",
+      "precision@3_and_recall@3": "Secondary to Top-1 Precision@1, NDCG@3, MRR, and MAP for a single-broker Top-1 recommender."
+    },
+    "cross_validation": "5-Fold GroupKFold grouped by request_id across Dev requests (Train+Val), strictly separate from the held-out Test split."
+  }
 }
