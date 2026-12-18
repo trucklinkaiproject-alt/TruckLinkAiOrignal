@@ -2,7 +2,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/savedAddressModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/mapscreenpage.dart';
@@ -89,150 +91,126 @@ class _SavedAddressesPageState extends State<SavedAddressesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final p = HciModulePalette.of(context);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: HciAppBar(
+        title: widget.isPickerMode
+            ? (widget.pickerTitle ?? 'Select Saved Address')
+            : 'Saved addresses',
+        actions: [
+          HciHeaderPill(
+            onTap: () => _openAddressEditor(),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                SizedBox(width: 4),
+                Text(
+                  'Add',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: Appcolors.primaryBlue,
+        backgroundColor: p.accent,
         foregroundColor: Colors.white,
         onPressed: () => _openAddressEditor(),
         icon: const Icon(Icons.add_location_alt_outlined),
-        label: const Text('Add Address', style: TextStyle(fontWeight: FontWeight.w700)),
+        label: Text(
+          'Add Address',
+          style: AppTextStyles.display(size: 13.5, weight: FontWeight.w700, color: Colors.white),
+        ),
       ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 20 : width * 0.12;
+      body: HciModuleCanvas(
+        child: _uid.isEmpty
+            ? Center(
+                child: Text(
+                  'Please sign in to access saved addresses.',
+                  style: AppTextStyles.body(color: p.textSecondary),
+                ),
+              )
+            : StreamBuilder<List<SavedAddressModel>>(
+                stream: _service.watchAddresses(_uid),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting &&
+                      !snapshot.hasData) {
+                    return Center(
+                      child: CircularProgressIndicator(color: p.accent),
+                    );
+                  }
 
-            return Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(horizontalPadding, 15, horizontalPadding, 14),
-                  child: Row(
-                    children: [
-                      BackArrowButton(onTap: () => Navigator.pop(context)),
-                      const SizedBox(width: 14),
-                      Expanded(
+                  final addresses = snapshot.data ?? [];
+                  if (addresses.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              widget.isPickerMode
-                                  ? (widget.pickerTitle ?? 'Select Saved Address')
-                                  : 'Saved Addresses',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: onSurface,
+                            Container(
+                              width: 78,
+                              height: 78,
+                              decoration: BoxDecoration(
+                                color: p.accentSoft,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.bookmark_border_rounded,
+                                size: 36,
+                                color: p.accent,
                               ),
                             ),
+                            const SizedBox(height: 16),
                             Text(
-                              widget.isPickerMode
-                                  ? 'Tap a saved location to populate your request'
-                                  : 'Manage your pickup and drop-off locations',
-                              style: TextStyle(fontSize: 12.5, color: muted),
+                              'No Saved Addresses Yet',
+                              style: AppTextStyles.display(size: 17, weight: FontWeight.w800, color: p.textPrimary),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Add your Home, Office, or Warehouse locations for faster shipment booking.',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.body(color: p.textSecondary),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _uid.isEmpty
-                      ? Center(
-                          child: Text(
-                            'Please sign in to access saved addresses.',
-                            style: TextStyle(color: muted),
-                          ),
-                        )
-                      : StreamBuilder<List<SavedAddressModel>>(
-                          stream: _service.watchAddresses(_uid),
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-                              return const Center(
-                                child: CircularProgressIndicator(color: Appcolors.primaryBlue),
-                              );
-                            }
+                    );
+                  }
 
-                            final addresses = snapshot.data ?? [];
-                            if (addresses.isEmpty) {
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 82,
-                                        height: 82,
-                                        decoration: BoxDecoration(
-                                          color: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(
-                                          Icons.bookmark_border_rounded,
-                                          size: 38,
-                                          color: Appcolors.primaryBlue,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      Text(
-                                        'No Saved Addresses Yet',
-                                        style: TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                          color: onSurface,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        'Add your Home, Office, or Warehouse locations for faster shipment booking.',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(fontSize: 13, color: muted, height: 1.4),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }
-
-                            return ListView.separated(
-                              padding: EdgeInsets.fromLTRB(horizontalPadding, 6, horizontalPadding, 90),
-                              itemCount: addresses.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                final item = addresses[index];
-                                return _SavedAddressCard(
-                                  item: item,
-                                  isPickerMode: widget.isPickerMode,
-                                  onTap: () {
-                                    if (widget.isPickerMode) {
-                                      Navigator.pop(context, item);
-                                    } else {
-                                      _openAddressEditor(existing: item);
-                                    }
-                                  },
-                                  onEdit: () => _openAddressEditor(existing: item),
-                                  onDelete: () => _confirmDelete(item),
-                                  onSetDefault: () async {
-                                    await _service.setDefaultAddress(_uid, item.id);
-                                  },
-                                );
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-            );
-          },
-        ),
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
+                    itemCount: addresses.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final item = addresses[index];
+                      return _SavedAddressCard(
+                        item: item,
+                        isPickerMode: widget.isPickerMode,
+                        onTap: () {
+                          if (widget.isPickerMode) {
+                            Navigator.pop(context, item);
+                          } else {
+                            _openAddressEditor(existing: item);
+                          }
+                        },
+                        onEdit: () => _openAddressEditor(existing: item),
+                        onDelete: () => _confirmDelete(item),
+                        onSetDefault: () async {
+                          await _service.setDefaultAddress(_uid, item.id);
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
       ),
     );
   }
@@ -257,102 +235,66 @@ class _SavedAddressCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final p = HciModulePalette.of(context);
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
+    return HciCard(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: theme.cardColor,
-          borderRadius: BorderRadius.circular(18),
-          border: item.isDefault
-              ? Border.all(color: Appcolors.primaryBlue.withValues(alpha: 0.5), width: 1.4)
-              : Border.all(color: theme.dividerColor.withValues(alpha: 0.4)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: const Icon(Icons.location_on_rounded, color: Appcolors.primaryBlue, size: 20),
+      padding: const EdgeInsets.all(14),
+      borderColor: item.isDefault ? p.accent.withValues(alpha: 0.45) : p.border,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: p.accentSoft,
+                  borderRadius: BorderRadius.circular(11),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              item.title,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
-                                color: onSurface,
-                              ),
-                            ),
+                child: Icon(Icons.location_on_rounded, color: p.accent, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.title,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.display(size: 14.5, weight: FontWeight.w700, color: p.textPrimary),
                           ),
-                          if (item.isDefault) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Appcolors.tertiaryGreen.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Text(
-                                'Default',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Appcolors.tertiaryGreen,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        item.city.isNotEmpty ? item.city : 'City not specified',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Appcolors.primaryBlue,
                         ),
-                      ),
-                    ],
-                  ),
+                        if (item.isDefault) ...[
+                          const SizedBox(width: 8),
+                          const HciStatusBadge(
+                            label: 'Default',
+                            tone: HciBadgeTone.ok,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.city.isNotEmpty ? item.city : 'City not specified',
+                      style: AppTextStyles.body(size: 12, weight: FontWeight.w600, color: p.accent),
+                    ),
+                  ],
                 ),
-                if (isPickerMode)
-                  const Icon(Icons.check_circle_outline_rounded, color: Appcolors.primaryBlue)
-                else
-                  PopupMenuButton<String>(
-                    onSelected: (val) {
-                      if (val == 'default') onSetDefault();
-                      if (val == 'edit') onEdit();
-                      if (val == 'delete') onDelete();
-                    },
+              ),
+              if (isPickerMode)
+                Icon(Icons.check_circle_outline_rounded, color: p.accent)
+              else
+                PopupMenuButton<String>(
+                  onSelected: (val) {
+                    if (val == 'default') onSetDefault();
+                    if (val == 'edit') onEdit();
+                    if (val == 'delete') onDelete();
+                  },
                     itemBuilder: (_) => [
                       if (!item.isDefault)
                         const PopupMenuItem(value: 'default', child: Text('Set as Default')),
@@ -368,24 +310,23 @@ class _SavedAddressCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               item.address,
-              style: TextStyle(fontSize: 13, color: onSurface, height: 1.35),
+              style: AppTextStyles.body(size: 13, color: p.textPrimary, height: 1.35),
             ),
             if (item.details.trim().isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                 item.details,
-                style: TextStyle(fontSize: 12, color: muted),
+                style: AppTextStyles.body(size: 12, color: p.textSecondary),
               ),
             ],
             const SizedBox(height: 8),
             Text(
               'GPS: ${item.latitude.toStringAsFixed(5)}, ${item.longitude.toStringAsFixed(5)}',
-              style: TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w500),
+              style: AppTextStyles.body(size: 11, weight: FontWeight.w500, color: p.textMuted),
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 

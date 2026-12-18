@@ -3,7 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 
 class MyReviewsPage extends StatelessWidget {
   final String? userId;
@@ -41,12 +42,12 @@ class MyReviewsPage extends StatelessWidget {
 
     if (effectiveUserId.isEmpty) {
       return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: SafeArea(
+        appBar: const HciAppBar(title: 'My Reviews'),
+        body: HciModuleCanvas(
           child: Center(
             child: Text(
               "Please sign in to view your reviews.",
-              style: TextStyle(fontWeight: FontWeight.w600, color: Colors.grey[600]),
+              style: TextStyle(fontWeight: FontWeight.w600, color: HciModulePalette.of(context).textSecondary),
             ),
           ),
         ),
@@ -56,8 +57,23 @@ class MyReviewsPage extends StatelessWidget {
     final String collectionName = isDriver ? "Driver" : "Broker";
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: HciAppBar(
+        title: "My Reviews",
+        actions: [
+          HciHeaderPill(
+            child: Text(
+              userRole.toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: HciModuleCanvas(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
@@ -66,49 +82,7 @@ class MyReviewsPage extends StatelessWidget {
 
             return Column(
               children: [
-                // ── Top Header ──────────────────────────────────────────
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    15,
-                    horizontalPadding,
-                    10,
-                  ),
-                  child: Row(
-                    children: [
-                      BackArrowButton(onTap: () => Navigator.pop(context)),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          "My Reviews",
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: primaryColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          userRole.toUpperCase(),
-                          style: TextStyle(
-                            color: primaryColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
 
                 // ── Real-Time Reviews Stream ─────────────────────────────
                 Expanded(
@@ -389,7 +363,7 @@ class MyReviewsPage extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: fraction,
-              backgroundColor: Colors.grey.shade200,
+              backgroundColor: HciModulePalette.of(context).chip,
               valueColor: const AlwaysStoppedAnimation<Color>(Colors.amber),
               minHeight: 6,
             ),

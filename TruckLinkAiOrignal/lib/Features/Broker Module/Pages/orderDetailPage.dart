@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/Pages/brokerAssignDriverPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerQuoteBloc/brokerQuoteCubit.dart';
@@ -307,6 +309,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isMobile = MediaQuery.of(context).size.width < 600;
     final data = widget.orderReqData;
 
     final String orderNo = (data["orderNo"] ?? data["order_no"] ?? data["orderId"] ?? "N/A").toString();
@@ -333,60 +336,36 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
     final String orderId = (data["orderId"] ?? data["id"] ?? data["orderNo"] ?? "").toString();
     final String brokerId = (data["brokerId"] ?? FirebaseAuth.instance.currentUser?.uid ?? "").toString();
 
+    final p = HciModulePalette.of(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: 15,
+      appBar: HciAppBar(
+        title: 'Order # $orderNo',
+        subtitle: createdAt,
+      ),
+      body: HciModuleCanvas(
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // -------- Order # + time --------
+              Text(
+                requestId,
+                style: AppTextStyles.display(
+                  size: 19,
+                  weight: FontWeight.w800,
+                  color: p.textPrimary,
+                  tabular: true,
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // -------- Header --------
-                  Row(
-                    children: [
-                      BackArrowButton(onTap: () => Navigator.pop(context)),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          "Request Details",
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                createdAt,
+                style: AppTextStyles.body(size: 12, color: p.textMuted),
+              ),
 
-                  SizedBox(height: isMobile ? 24 : 30),
-
-                  // -------- Order # + time --------
-                  Text(
-                    requestId,
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    createdAt,
-                    style: TextStyle(color: Colors.grey[500], fontSize: 12.5),
-                  ),
-
-                  SizedBox(height: isMobile ? 24 : 30),
+              const SizedBox(height: 20),
 
                   // -------- Customer Information (REAL USER PROFILE FETCH) --------
                   const _SectionLabel("Customer Information"),
@@ -1431,8 +1410,6 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                   const SizedBox(height: 20),
                 ],
               ),
-            );
-          },
         ),
       ),
     );
@@ -2009,12 +1986,13 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w800,
-        color: Theme.of(context).colorScheme.onSurface,
+      style: AppTextStyles.display(
+        size: 15,
+        weight: FontWeight.w800,
+        color: p.textPrimary,
       ),
     );
   }
@@ -2033,20 +2011,8 @@ class _InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    return HciCard(
+      padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2054,7 +2020,7 @@ class _InfoCard extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
+              color: iconColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: iconColor, size: 19),

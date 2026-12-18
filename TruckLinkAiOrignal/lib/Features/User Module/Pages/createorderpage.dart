@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Constants/responsiveClass.dart';
 import 'package:trucklinkai_orignal/Core/Services/recommendationApiService.dart';
 import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerselectionpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/mapscreenpage.dart';
@@ -269,418 +271,320 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
     }
   }
 
+  Future<void> _submitOrder(BuildContext context) async {
+    final weightVal = int.tryParse(weightController.text.trim());
+    final qtyVal = int.tryParse(quantityController.text.trim());
+    final isWeightValid = weightVal != null && weightVal > 0;
+    final isQuantityValid = qtyVal != null && qtyVal > 0;
+
+    if (uid.isEmpty ||
+        pickupCity.isEmpty ||
+        pickupComp.isEmpty ||
+        dropCity.isEmpty ||
+        dropComp.isEmpty ||
+        selectedItemType.isEmpty ||
+        selectedVehicleType.isEmpty ||
+        weightController.text.trim().isEmpty ||
+        quantityController.text.trim().isEmpty ||
+        !isWeightValid ||
+        !isQuantityValid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill all the fields')),
+      );
+      return;
+    }
+
+    final String? locationError = CreateOrderPage.validateShipmentLocations(
+      pickupCity: pickupCity,
+      pickupAddress: pickupComp,
+      pickupLat: pickupLat,
+      pickupLng: pickupLng,
+      dropCity: dropCity,
+      dropAddress: dropComp,
+      dropLat: dropLat,
+      dropLng: dropLng,
+    );
+    if (locationError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(locationError), backgroundColor: HciBrand.coral),
+      );
+      return;
+    }
+
+    await context.read<CreateReqCubit>().createInitialRequest(
+          uid,
+          pickupCity,
+          dropCity,
+          pickupComp,
+          dropComp,
+          selectedItemType,
+          selectedVehicleType,
+          additionalDetailsController.text,
+          weightVal,
+          qtyVal,
+          pickupLat: pickupLat,
+          pickupLng: pickupLng,
+          dropLat: dropLat,
+          dropLng: dropLng,
+        );
+
+    if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            BrokerSelectionPage(requiredVehicleType: selectedVehicleType),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
+    final p = HciModulePalette.of(context);
+    final int vehicleCols = Responsive.isMobile(context) ? 2 : 4;
+
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-            return SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: 15,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // -------- Header --------
-                  Row(
+      appBar: HciAppBar(
+        title: 'New shipment',
+        showBack: Navigator.canPop(context),
+      ),
+      body: HciModuleCanvas(
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+                child: HciResponsiveContainer(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (Navigator.canPop(context)) ...[
-                        BackArrowButton(onTap: () => Navigator.pop(context)),
-                        const SizedBox(width: 12),
-                      ],
-                      Text(
-                        "Create Order",
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  SizedBox(height: isMobile ? 24 : 30),
-
-                  // -------- Pickup Location --------
-                  const _SectionLabel("Pickup Location"),
-                  const SizedBox(height: 10),
-                  _LocationCard(
-                    icon: Icons.trip_origin,
-                    color: Appcolors.primaryBlue,
-                    city: pickupCity.isEmpty ? "Select Pickup City" : pickupCity,
-                    address: pickupComp.isEmpty ? "Tap to choose Saved Address or Map" : pickupComp,
-                    latitude: pickupLat != 0.0 ? pickupLat : null,
-                    longitude: pickupLng != 0.0 ? pickupLng : null,
-                    onTap: () => _selectLocation(isPickup: true),
-                  ),
-
-                  SizedBox(height: isMobile ? 24 : 30),
-
-                  // -------- Drop Location --------
-                  const _SectionLabel("Drop Location"),
-                  const SizedBox(height: 10),
-                  _LocationCard(
-                    icon: Icons.location_on,
-                    color: Appcolors.secondaryPurple,
-                    city: dropCity.isEmpty ? "Select Drop City" : dropCity,
-                    address: dropComp.isEmpty ? "Tap to choose Saved Address or Map" : dropComp,
-                    latitude: dropLat != 0.0 ? dropLat : null,
-                    longitude: dropLng != 0.0 ? dropLng : null,
-                    onTap: () => _selectLocation(isPickup: false),
-                  ),
-
-
-                  SizedBox(height: isMobile ? 24 : 30),
-
-                  // -------- Item Details --------
-                  const _SectionLabel("Item Details"),
-                  const SizedBox(height: 12),
-
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedItemType.isEmpty ? null : selectedItemType,
-                    decoration: InputDecoration(
-                      labelText: "Item Type",
-                      hintText: "Select Item Type",
-                      prefixIcon: const Icon(Icons.inventory_2_outlined),
-                      filled: true,
-                      fillColor: theme.cardColor,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(
-                          color: theme.dividerColor.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(
-                          color: Appcolors.primaryBlue,
-                          width: 1.6,
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                    borderRadius: BorderRadius.circular(16),
-                    dropdownColor: theme.cardColor,
-                    isExpanded: true,
-                    items: itemTypes.map((type) {
-                      return DropdownMenuItem<String>(
-                        value: type,
-                        child: Text(
-                          type,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        selectedItemType = value!;
-                      });
-                    },
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // -------- Weight / Quantity (same controllers) --------
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _InlineField(
-                          controller: weightController,
-                          label: "Weight",
-                          hintText: "kg",
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _InlineField(
-                          controller: quantityController,
-                          label: "Quantity",
-                          hintText: "Units",
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  SizedBox(height: isMobile ? 24 : 30),
-                  const _SectionLabel("Transportation Details"),
-                  const SizedBox(height: 12),
-
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedVehicleType.isEmpty ? null : selectedVehicleType,
-                    decoration: InputDecoration(
-                      labelText: "Vehicle Type",
-                      hintText: "Select Vehicle Type",
-                      prefixIcon: const Icon(Icons.fire_truck_sharp),
-                      filled: true,
-                      fillColor: theme.cardColor,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(
-                          color: theme.dividerColor.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(
-                          color: Appcolors.primaryBlue,
-                          width: 1.6,
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                    borderRadius: BorderRadius.circular(16),
-                    dropdownColor: theme.cardColor,
-                    isExpanded: true,
-                    items: vehicleTypes.map((type) {
-                      return DropdownMenuItem<String>(
-                        value: type,
-                        child: Text(
-                          type,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        selectedVehicleType = value!;
-                      });
-                    },
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // -------- Additional Details --------
-                  const _SectionLabel("Additional Details"),
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    height: 110,
-                    decoration: BoxDecoration(
-                      color: theme.cardColor,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.04),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: TextField(
-                      controller: additionalDetailsController,
-                      maxLines: null,
-                      expands: true,
-                      style: TextStyle(fontSize: 13.5, color: onSurface),
-                      decoration: InputDecoration(
-                        filled: false,
-                        hintText:
-                            "Any specific instructions or details about the shipment",
-                        hintStyle: TextStyle(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 12.5,
-                        ),
-                        contentPadding: const EdgeInsets.all(14),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                      ),
-                    ),
-                  ),
-
-                  SizedBox(height: isMobile ? 26 : 32),
-
-                  // -------- Continue (same validation/cubit logic) --------
-                  BlocBuilder<CreateReqCubit, CreateReqState>(
-                    builder: (context, state) {
-                      final isLoading = state is CreateReqLoadingState;
-
-                      return SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Appcolors.primaryBlue,
-                            disabledBackgroundColor: Appcolors.primaryBlue
-                                .withValues(alpha: 0.6),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(28),
+                      // ── 1. ROUTE ──
+                      HciCard(
+                        padding: const EdgeInsets.all(15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _SectionLabel('1. ROUTE'),
+                            const SizedBox(height: 12),
+                            _LocationCard(
+                              icon: Icons.trip_origin_rounded,
+                              color: p.primaryAction,
+                              city: pickupCity.isEmpty
+                                  ? 'Select Pickup Location'
+                                  : pickupCity,
+                              address: pickupComp.isEmpty
+                                  ? 'Tap to pick on Map or Saved Address'
+                                  : pickupComp,
+                              latitude: pickupLat != 0.0 ? pickupLat : null,
+                              longitude: pickupLng != 0.0 ? pickupLng : null,
+                              onTap: () => _selectLocation(isPickup: true),
                             ),
-                          ),
-                          onPressed: isLoading
-                              ? null
-                              : () async {
-                                  final isWeightValid =
-                                      int.tryParse(
-                                            weightController.text.trim(),
-                                          ) !=
-                                          null &&
-                                      int.tryParse(
-                                            weightController.text.trim(),
-                                          )! >
-                                          0;
+                            const SizedBox(height: 10),
+                            _LocationCard(
+                              icon: Icons.location_on_rounded,
+                              color: HciBrand.indigo,
+                              city: dropCity.isEmpty
+                                  ? 'Select Drop-off Location'
+                                  : dropCity,
+                              address: dropComp.isEmpty
+                                  ? 'Tap to pick on Map or Saved Address'
+                                  : dropComp,
+                              latitude: dropLat != 0.0 ? dropLat : null,
+                              longitude: dropLng != 0.0 ? dropLng : null,
+                              onTap: () => _selectLocation(isPickup: false),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
 
-                                  final isQuantityValid =
-                                      int.tryParse(
-                                            quantityController.text.trim(),
-                                          ) !=
-                                          null &&
-                                      int.tryParse(
-                                            quantityController.text.trim(),
-                                          )! >
-                                          0;
-
-                                  if (uid.isEmpty ||
-                                      pickupCity.isEmpty ||
-                                      pickupComp.isEmpty ||
-                                      dropCity.isEmpty ||
-                                      dropComp.isEmpty ||
-                                      selectedItemType.isEmpty ||
-                                      selectedVehicleType.isEmpty ||
-                                      weightController.text.trim().isEmpty ||
-                                      quantityController.text
-                                          .trim()
-                                          .isEmpty ||
-                                      !isWeightValid ||
-                                      !isQuantityValid) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          "Please fill all the fields",
-                                        ),
-                                      ),
-                                    );
-                                    return;
-                                  }
-
-                                  final String? locationError =
-                                      CreateOrderPage.validateShipmentLocations(
-                                    pickupCity: pickupCity,
-                                    pickupAddress: pickupComp,
-                                    pickupLat: pickupLat,
-                                    pickupLng: pickupLng,
-                                    dropCity: dropCity,
-                                    dropAddress: dropComp,
-                                    dropLat: dropLat,
-                                    dropLng: dropLng,
-                                  );
-                                  if (locationError != null) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(locationError),
-                                        backgroundColor: Colors.red,
-                                      ),
-                                    );
-                                    return;
-                                  }
-
-                                  await context
-                                      .read<CreateReqCubit>()
-                                      .createInitialRequest(
-                                        uid,
-                                        pickupCity,
-                                        dropCity,
-                                        pickupComp,
-                                        dropComp,
-                                        selectedItemType,
-                                        selectedVehicleType,
-                                        additionalDetailsController.text,
-                                        int.tryParse(weightController.text) ??
-                                            0,
-                                        int.tryParse(
-                                              quantityController.text,
-                                            ) ??
-                                            0,
-                                        pickupLat: pickupLat,
-                                        pickupLng: pickupLng,
-                                        dropLat: dropLat,
-                                        dropLng: dropLng,
-                                      );
-
-                                  if (!context.mounted) return;
-
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => BrokerSelectionPage(
-                                        requiredVehicleType: selectedVehicleType,
+                      // ── 2. VEHICLE TYPE ──
+                      HciCard(
+                        padding: const EdgeInsets.all(15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _SectionLabel('2. VEHICLE TYPE'),
+                            const SizedBox(height: 12),
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: vehicleTypes.length,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: vehicleCols,
+                                crossAxisSpacing: 8,
+                                mainAxisSpacing: 8,
+                                childAspectRatio: 3.1,
+                              ),
+                              itemBuilder: (context, idx) {
+                                final type = vehicleTypes[idx];
+                                final sel = selectedVehicleType == type;
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => setState(
+                                    () => selectedVehicleType = type,
+                                  ),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 140),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: sel ? p.accentSoft : p.inputSurface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: sel ? p.primaryAction : p.border,
+                                        width: sel ? 1.5 : 1,
                                       ),
                                     ),
-                                  );
-                                },
-                          child: isLoading
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      Colors.white,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      type,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.body(
+                                        size: 12,
+                                        weight: FontWeight.w600,
+                                        color: sel ? p.accent : p.textPrimary,
+                                      ),
                                     ),
                                   ),
-                                )
-                              : const Text(
-                                  "Continue",
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // ── 3. CARGO DETAILS ──
+                      HciCard(
+                        padding: const EdgeInsets.all(15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _SectionLabel('3. CARGO DETAILS'),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 7,
+                              runSpacing: 7,
+                              children: itemTypes.map((type) {
+                                final sel = selectedItemType == type;
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () =>
+                                      setState(() => selectedItemType = type),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 13,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: sel ? HciBrand.navy : p.surfaceAlt,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: sel ? HciBrand.navy : p.border,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      type,
+                                      style: AppTextStyles.body(
+                                        size: 11.5,
+                                        weight: FontWeight.w600,
+                                        color: sel
+                                            ? Colors.white
+                                            : p.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _InlineField(
+                                    controller: weightController,
+                                    label: 'Weight (kg)',
+                                    hintText: 'e.g. 14500',
+                                    keyboardType: TextInputType.number,
                                   ),
                                 ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _InlineField(
+                                    controller: quantityController,
+                                    label: 'Quantity',
+                                    hintText: 'Units',
+                                    keyboardType: TextInputType.number,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            HciLabeledField(
+                              label: 'Additional details (optional)',
+                              child: TextField(
+                                controller: additionalDetailsController,
+                                maxLines: 3,
+                                style: AppTextStyles.body(
+                                  size: 13,
+                                  color: p.textPrimary,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText:
+                                      'Any specific instructions or handling notes',
+                                  hintStyle: AppTextStyles.body(
+                                    size: 12.5,
+                                    color: p.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // ── Sticky Bottom CTA matching `.p-surface` bar ──
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: BoxDecoration(
+                color: p.surface,
+                border: Border(top: BorderSide(color: p.border)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: HciResponsiveContainer(
+                  child: BlocBuilder<CreateReqCubit, CreateReqState>(
+                    builder: (context, state) {
+                      final isLoading = state is CreateReqLoadingState;
+                      return HciPrimaryButton(
+                        label: 'Find Best Broker',
+                        icon: Icons.arrow_forward_rounded,
+                        loading: isLoading,
+                        onPressed:
+                            isLoading ? null : () => _submitOrder(context),
                       );
                     },
                   ),
-
-                  const SizedBox(height: 24),
-                ],
+                ),
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
   }
 }
-
-// =====================================================================
-// UI-only helper widgets below, matching the rest of the app's theme.
-// No business logic lives in any of these — onTap/callbacks are passed
-// straight through from the same logic as before.
-// =====================================================================
 
 class _SectionLabel extends StatelessWidget {
   final String text;
@@ -688,12 +592,13 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w800,
-        color: Theme.of(context).colorScheme.onSurface,
+      style: AppTextStyles.display(
+        size: 11.5,
+        weight: FontWeight.w700,
+        color: p.textMuted,
       ),
     );
   }
@@ -720,41 +625,35 @@ class _LocationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final p = HciModulePalette.of(context);
     final bool hasCoordinates = latitude != null &&
         longitude != null &&
         latitude != 0.0 &&
         longitude != 0.0;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(13),
       onTap: onTap,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: theme.cardColor,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
+          color: p.surfaceAlt,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: p.border),
         ),
         child: Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, color: color, size: 20),
+              child: Icon(icon, color: color, size: 19),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 11),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -763,10 +662,10 @@ class _LocationCard extends StatelessWidget {
                     city,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: theme.colorScheme.onSurface,
+                    style: AppTextStyles.display(
+                      size: 13.5,
+                      weight: FontWeight.w700,
+                      color: p.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -774,31 +673,24 @@ class _LocationCard extends StatelessWidget {
                     address,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 2,
-                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                    style: AppTextStyles.body(size: 11.5, color: p.textSecondary),
                   ),
                   if (hasCoordinates) ...[
                     const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        "${latitude!.toStringAsFixed(6)}, ${longitude!.toStringAsFixed(6)}",
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: color,
-                          fontFamily: 'monospace',
-                        ),
+                    Text(
+                      '${latitude!.toStringAsFixed(5)}, ${longitude!.toStringAsFixed(5)}',
+                      style: AppTextStyles.body(
+                        size: 10.5,
+                        weight: FontWeight.w700,
+                        color: p.accent,
+                        tabular: true,
                       ),
                     ),
                   ],
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+            Icon(Icons.map_outlined, size: 18, color: p.accent),
           ],
         ),
       ),
@@ -821,36 +713,21 @@ class _InlineField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    final p = HciModulePalette.of(context);
+    return HciLabeledField(
+      label: label,
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface),
+        style: AppTextStyles.body(
+          size: 13.5,
+          weight: FontWeight.w600,
+          color: p.textPrimary,
+          tabular: true,
+        ),
         decoration: InputDecoration(
-          filled: false,
-          labelText: label,
-          labelStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5),
           hintText: hintText,
-          hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.only(top: 8),
+          hintStyle: AppTextStyles.body(size: 12.5, color: p.textMuted),
         ),
       ),
     );

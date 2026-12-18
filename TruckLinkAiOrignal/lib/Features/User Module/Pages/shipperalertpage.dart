@@ -1,10 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationNavigationService.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 
 class NotificationItem {
   final String id;
@@ -183,168 +184,107 @@ class _ShipperAlertPageState extends State<ShipperAlertPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final String? userUid = _auth.currentUser?.uid;
 
     if (userUid == null || userUid.isEmpty) {
       return Scaffold(
-        backgroundColor: theme.scaffoldBackgroundColor,
-        body: const SafeArea(
-          child: _EmptyState(message: "Please log in to view notifications."),
+        appBar: HciAppBar(
+          title: 'Notifications',
+          showBack: Navigator.canPop(context),
+        ),
+        body: const HciModuleCanvas(
+          child: _EmptyState(message: 'Please log in to view notifications.'),
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
-        child: StreamBuilder<QuerySnapshot>(
-          stream: _notificationStream ?? const Stream.empty(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-              return const NotificationListSkeleton(count: 5);
-            }
+    return StreamBuilder<QuerySnapshot>(
+      stream: _notificationStream ?? const Stream.empty(),
+      builder: (context, snapshot) {
+        final docs = snapshot.data?.docs ?? [];
+        final List<NotificationItem> items = docs.map((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          return NotificationItem(
+            id: doc.id,
+            title: (data['title'] ?? 'Notification').toString(),
+            subtitle: (data['body'] ?? data['subtitle'] ?? '').toString(),
+            time: _formatTimestamp(data['timestamp'] ?? data['created_at']),
+            type: _mapType((data['type'] ?? 'system').toString()),
+            isRead: data['is_read'] == true,
+            data: data,
+          );
+        }).toList();
+        final bool hasUnread = items.any((n) => !n.isRead);
 
-            final docs = snapshot.data?.docs ?? [];
-
-            final List<NotificationItem> items = docs.map((doc) {
-              final data = doc.data() as Map<String, dynamic>;
-              return NotificationItem(
-                id: doc.id,
-                title: (data['title'] ?? 'Notification').toString(),
-                subtitle: (data['body'] ?? data['subtitle'] ?? '').toString(),
-                time: _formatTimestamp(data['timestamp'] ?? data['created_at']),
-                type: _mapType((data['type'] ?? 'system').toString()),
-                isRead: data['is_read'] == true,
-                data: data,
-              );
-            }).toList();
-
-            final bool hasUnread = items.any((n) => !n.isRead);
-
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-                return Column(
-                  children: [
-                    // -------- Header --------
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        15,
-                        horizontalPadding,
-                        10,
+        return Scaffold(
+          appBar: HciAppBar(
+            title: 'Notifications',
+            showBack: Navigator.canPop(context),
+            actions: [
+              if (hasUnread)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: HciHeaderPill(
+                    onTap: () => _markAllAsRead(docs),
+                    child: const Text('Mark Read'),
+                  ),
+                ),
+              if (docs.isNotEmpty)
+                _isClearing
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : HciHeaderPill(
+                        onTap: () => _clearAllNotifications(docs),
+                        child: const Text('Clear'),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              "Notifications",
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: theme.colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              if (hasUnread)
-                                FilledButton.tonalIcon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                                    foregroundColor: Appcolors.primaryBlue,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    minimumSize: const Size(0, 36),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  onPressed: () => _markAllAsRead(docs),
-                                  icon: const Icon(Icons.done_all_rounded, size: 16),
-                                  label: const Text(
-                                    "Mark Read",
-                                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                                  ),
-                                ),
-                              if (docs.isNotEmpty)
-                                _isClearing
-                                    ? const SizedBox(
-                                        width: 24,
-                                        height: 24,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.redAccent,
-                                        ),
-                                      )
-                                    : FilledButton.tonalIcon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: Colors.redAccent.withValues(alpha: 0.12),
-                                          foregroundColor: Colors.redAccent,
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                          minimumSize: const Size(0, 36),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                        ),
-                                        onPressed: () => _clearAllNotifications(docs),
-                                        icon: const Icon(Icons.delete_sweep_outlined, size: 16),
-                                        label: const Text(
-                                          "Clear All",
-                                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                                        ),
-                                      ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // -------- List --------
-                    Expanded(
-                      child: items.isEmpty
-                          ? const _EmptyState()
-                          : ListView.separated(
-                              padding: EdgeInsets.fromLTRB(
-                                horizontalPadding,
-                                5,
-                                horizontalPadding,
-                                24,
-                              ),
-                              itemCount: items.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                return _NotificationCard(
-                                  item: items[index],
-                                  onTap: () {
-                                    if (!items[index].isRead) {
-                                      NotificationService().markAsRead(
-                                        collectionName: "User",
-                                        uid: userUid,
-                                        notificationId: items[index].id,
-                                      );
-                                    }
-                                    if (items[index].data != null) {
-                                      NotificationNavigationService().handleNotificationTap(items[index].data!);
-                                    }
-                                  },
-                                );
+            ],
+          ),
+          body: HciModuleCanvas(
+            child: (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData)
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: NotificationListSkeleton(count: 5),
+                  )
+                : items.isEmpty
+                    ? const _EmptyState()
+                    : HciResponsiveContainer(
+                        child: ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                          itemCount: items.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            return _NotificationCard(
+                              item: items[index],
+                              onTap: () {
+                                if (!items[index].isRead) {
+                                  NotificationService().markAsRead(
+                                    collectionName: 'User',
+                                    uid: userUid,
+                                    notificationId: items[index].id,
+                                  );
+                                }
+                                if (items[index].data != null) {
+                                  NotificationNavigationService()
+                                      .handleNotificationTap(
+                                    items[index].data!,
+                                  );
+                                }
                               },
-                            ),
-                    ),
-                  ],
-                );
-              },
-            );
-          },
-        ),
-      ),
+                            );
+                          },
+                        ),
+                      ),
+          ),
+        );
+      },
     );
   }
 }

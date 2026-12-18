@@ -4,7 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverLocationBloc/driverLocationState.dart';
 
@@ -31,9 +33,13 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     final String orderId = (initialData["order_id"] ?? initialData["orderId"] ?? initialData["id"] ?? initialData["orderNo"] ?? "").toString();
     final String orderNo = (initialData["order_no"] ?? initialData["orderNo"] ?? orderId).toString();
 
+    final p = HciModulePalette.of(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: HciAppBar(
+        title: 'Live Tracking',
+        subtitle: 'Order #$orderNo',
+      ),
+      body: HciModuleCanvas(
         child: StreamBuilder<DocumentSnapshot>(
           // Listen in real-time to Order updates
           stream: orderId.isNotEmpty
@@ -73,91 +79,33 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
             final bool isInTransit = rawStatus == 'in_transit' || rawStatus == 'in_progress' || rawStatus == 'arrived_at_pickup' || rawStatus == 'heading_to_drop';
             final bool isCompleted = rawStatus == 'completed' || rawStatus == 'delivered';
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 18 : width * 0.12;
-
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 15),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      // -------- Header --------
-                      Row(
-                        children: [
-                          BackArrowButton(onTap: () => Navigator.pop(context)),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  "Live Order Tracking",
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  "Order #$orderNo",
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: Colors.grey[600],
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: isCompleted
-                                  ? Appcolors.tertiaryGreen.withValues(alpha: 0.12)
-                                  : isInTransit
-                                      ? Appcolors.primaryBlue.withValues(alpha: 0.12)
-                                      : Colors.amber.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              rawStatus.replaceAll('_', ' ').toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: isCompleted
-                                    ? Appcolors.tertiaryGreen
-                                    : isInTransit
-                                        ? Appcolors.primaryBlue
-                                        : Colors.amber[800],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // -------- Real-Time Interactive Map View --------
-                      Container(
-                        height: isMobile ? 260 : 320,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.06),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                      Expanded(
+                        child: Text(
+                          'Corridor Map',
+                          style: AppTextStyles.display(size: 16, weight: FontWeight.w700, color: p.textPrimary),
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Stack(
+                      ),
+                      HciStatusBadge.fromStatus(rawStatus),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // -------- Real-Time Interactive Map View --------
+                  HciCard(
+                    padding: EdgeInsets.zero,
+                    radius: 18,
+                    child: SizedBox(
+                      height: MediaQuery.of(context).size.width < 600 ? 270 : 340,
+                      width: double.infinity,
+                      child: Stack(
                           children: [
                             FlutterMap(
                               mapController: _mapController,
@@ -303,7 +251,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                 ),
                               ],
                             ),
-                            // Map Control Floating Buttons (Zoom & Recenter)
+                      // -------- Map Control Floating Buttons (Zoom & Recenter) --------
                             Positioned(
                               right: 12,
                               bottom: 12,
@@ -312,8 +260,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                 children: [
                                   FloatingActionButton.small(
                                     heroTag: "tracking_zoom_in_btn",
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: Appcolors.primaryBlue,
+                                    backgroundColor: p.surface,
+                                    foregroundColor: p.accent,
                                     elevation: 3,
                                     onPressed: () {
                                       final currentZoom = _mapController.camera.zoom;
@@ -326,8 +274,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                   const SizedBox(height: 6),
                                   FloatingActionButton.small(
                                     heroTag: "tracking_zoom_out_btn",
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: Appcolors.primaryBlue,
+                                    backgroundColor: p.surface,
+                                    foregroundColor: p.accent,
                                     elevation: 3,
                                     onPressed: () {
                                       final currentZoom = _mapController.camera.zoom;
@@ -340,8 +288,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                   const SizedBox(height: 8),
                                   FloatingActionButton.small(
                                     heroTag: "recenter_btn",
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: Appcolors.primaryBlue,
+                                    backgroundColor: p.surface,
+                                    foregroundColor: p.accent,
                                     elevation: 4,
                                     onPressed: () {
                                       _mapController.move(hasDriverGps && !isCompleted ? driverLocation : pickupLocation, 14);
@@ -359,14 +307,9 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.92),
+                                    color: p.surface.withValues(alpha: 0.94),
                                     borderRadius: BorderRadius.circular(16),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.08),
-                                        blurRadius: 6,
-                                      ),
-                                    ],
+                                    border: Border.all(color: p.border),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -375,17 +318,17 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                         width: 8,
                                         height: 8,
                                         decoration: BoxDecoration(
-                                          color: hasDriverGps ? Appcolors.tertiaryGreen : Colors.amber,
+                                          color: hasDriverGps ? HciBrand.mint : HciBrand.amber,
                                           shape: BoxShape.circle,
                                         ),
                                       ),
-                                      SizedBox(width: 6),
+                                      const SizedBox(width: 6),
                                       Text(
                                         hasDriverGps ? "Live GPS Active" : "Waiting for Driver Signal",
                                         style: TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
-                                          color: hasDriverGps ? Theme.of(context).colorScheme.onSurface : Colors.grey[700],
+                                          color: hasDriverGps ? p.textPrimary : p.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -399,14 +342,9 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.94),
+                                  color: p.surface.withValues(alpha: 0.94),
                                   borderRadius: BorderRadius.circular(12),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.08),
-                                      blurRadius: 6,
-                                    ),
-                                  ],
+                                  border: Border.all(color: p.border),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -422,10 +360,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                             shape: BoxShape.circle,
                                           ),
                                         ),
-                                        SizedBox(width: 4),
+                                        const SizedBox(width: 4),
                                         Text(
                                           "Pickup",
-                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
+                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.textPrimary),
                                         ),
                                       ],
                                     ),
@@ -441,10 +379,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                             shape: BoxShape.circle,
                                           ),
                                         ),
-                                        SizedBox(width: 4),
+                                        const SizedBox(width: 4),
                                         Text(
                                           "Drop-off",
-                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
+                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.textPrimary),
                                         ),
                                       ],
                                     ),
@@ -456,15 +394,15 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                           Container(
                                             width: 10,
                                             height: 10,
-                                            decoration: const BoxDecoration(
-                                              color: Appcolors.primaryBlue,
+                                            decoration: BoxDecoration(
+                                              color: p.accent,
                                               shape: BoxShape.circle,
                                             ),
                                           ),
-                                          SizedBox(width: 4),
+                                          const SizedBox(width: 4),
                                           Text(
                                             "Driver",
-                                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
+                                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.textPrimary),
                                           ),
                                         ],
                                       ),
@@ -476,129 +414,115 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                           ],
                         ),
                       ),
+                    ),
 
-                      const SizedBox(height: 20),
+                    const SizedBox(height: 16),
 
-                      // -------- Driver Info Card --------
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+                    // -------- Driver Info Card --------
+                    HciCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: p.accentSoft,
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(
-                                Icons.badge_outlined,
-                                color: Appcolors.tertiaryGreen,
-                                size: 22,
-                              ),
+                            child: Icon(
+                              Icons.badge_outlined,
+                              color: p.accent,
+                              size: 22,
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    driverName,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                  ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  driverName,
+                                  style: AppTextStyles.display(size: 14.5, weight: FontWeight.w700, color: p.textPrimary),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  "Phone: $driverPhone",
+                                  style: AppTextStyles.body(size: 12, color: p.textSecondary),
+                                ),
+                                if (hasDriverGps) ...[
                                   const SizedBox(height: 2),
                                   Text(
-                                    "Phone: $driverPhone",
-                                    style: TextStyle(fontSize: 12.5, color: Colors.grey[600]),
+                                    "Coords: ${driverLat.toStringAsFixed(4)}°, ${driverLng.toStringAsFixed(4)}°",
+                                    style: AppTextStyles.body(size: 11, color: p.textMuted),
                                   ),
-                                  if (hasDriverGps) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      "Coords: ${driverLat.toStringAsFixed(4)}°, ${driverLng.toStringAsFixed(4)}°",
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.grey[500],
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
                                 ],
-                              ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          HciStatusBadge(
+                            label: hasDriverGps ? 'GPS live' : 'Pending GPS',
+                            tone: hasDriverGps ? HciBadgeTone.ok : HciBadgeTone.warn,
+                            pulseDot: hasDriverGps && !isCompleted,
+                          ),
+                        ],
                       ),
+                    ),
 
-                      SizedBox(height: 22),
+                    const SizedBox(height: 16),
 
-                      // -------- Shipment Progress Timeline --------
-                      Text(
-                        "Shipment Progress",
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
+                    // -------- Shipment Progress Timeline --------
+                    HciCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Shipment Progress",
+                            style: AppTextStyles.display(size: 14.5, weight: FontWeight.w700, color: p.textPrimary),
+                          ),
+                          const SizedBox(height: 14),
+                          _TimelineTile(
+                            title: "Request Created & Pending",
+                            subtitle: "Broker and driver assignment initiated",
+                            isCompleted: true,
+                            isLast: false,
+                          ),
+                          _TimelineTile(
+                            title: "Driver Assigned & Accepted",
+                            subtitle: "$driverName confirmed shipment assignment",
+                            isCompleted: isAccepted || isInTransit || isCompleted,
+                            isLast: false,
+                            highlight: isAccepted,
+                          ),
+                          _TimelineTile(
+                            title: "In Transit to Pickup",
+                            subtitle: "Driver started ride towards $pickupCity",
+                            isCompleted: isInTransit || isCompleted,
+                            isLast: false,
+                            highlight: isInTransit && order['ride_phase'] != 'heading_to_drop',
+                          ),
+                          _TimelineTile(
+                            title: "Cargo Picked Up & On Route",
+                            subtitle: "Travelling to $dropCity",
+                            isCompleted: order['ride_phase'] == 'heading_to_drop' || isCompleted,
+                            isLast: false,
+                            highlight: order['ride_phase'] == 'heading_to_drop' && !isCompleted,
+                          ),
+                          _TimelineTile(
+                            title: "Delivered & Completed",
+                            subtitle: isCompleted ? "Delivery successfully confirmed" : "Awaiting destination drop completion",
+                            isCompleted: isCompleted,
+                            isLast: true,
+                            highlight: isCompleted,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 14),
-
-                      _TimelineTile(
-                        title: "Request Created & Pending",
-                        subtitle: "Broker and driver assignment initiated",
-                        isCompleted: true,
-                        isLast: false,
-                      ),
-                      _TimelineTile(
-                        title: "Driver Assigned & Accepted",
-                        subtitle: "$driverName confirmed shipment assignment",
-                        isCompleted: isAccepted || isInTransit || isCompleted,
-                        isLast: false,
-                        highlight: isAccepted,
-                      ),
-                      _TimelineTile(
-                        title: "In Transit to Pickup",
-                        subtitle: "Driver started ride towards $pickupCity",
-                        isCompleted: isInTransit || isCompleted,
-                        isLast: false,
-                        highlight: isInTransit && order['ride_phase'] != 'heading_to_drop',
-                      ),
-                      _TimelineTile(
-                        title: "Cargo Picked Up & On Route",
-                        subtitle: "Travelling to $dropCity",
-                        isCompleted: order['ride_phase'] == 'heading_to_drop' || isCompleted,
-                        isLast: false,
-                        highlight: order['ride_phase'] == 'heading_to_drop' && !isCompleted,
-                      ),
-                      _TimelineTile(
-                        title: "Delivered & Completed",
-                        subtitle: isCompleted ? "Delivery successfully confirmed" : "Awaiting destination drop completion",
-                        isCompleted: isCompleted,
-                        isLast: true,
-                        highlight: isCompleted,
-                      ),
-
-                      const SizedBox(height: 20),
-                    ],
-                  ),
-                );
-              },
-            );
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              );
           },
         ),
       ),
@@ -623,8 +547,9 @@ class _TimelineTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color activeColor = Appcolors.primaryBlue;
-    final Color inactiveColor = Colors.grey.shade300;
+    final p = HciModulePalette.of(context);
+    final Color activeColor = p.accent;
+    final Color inactiveColor = p.border;
 
     return IntrinsicHeight(
       child: Row(
@@ -636,7 +561,7 @@ class _TimelineTile extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: isCompleted ? activeColor : Colors.white,
+                  color: isCompleted ? activeColor : p.chip,
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: isCompleted ? activeColor : inactiveColor,
@@ -671,33 +596,30 @@ class _TimelineTile extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 24),
+              padding: const EdgeInsets.only(bottom: 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+                    style: AppTextStyles.display(
+                      size: 13.5,
+                      weight: highlight ? FontWeight.w800 : FontWeight.w600,
                       color: highlight
                           ? activeColor
                           : isCompleted
-                              ? Theme.of(context).colorScheme.onSurface
-                              : Colors.grey[500],
+                              ? p.textPrimary
+                              : p.textMuted,
                     ),
                   ),
                   if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       subtitle,
-                      style: TextStyle(
-                        color: Colors.grey[500],
-                        fontSize: 12,
-                      ),
+                      style: AppTextStyles.body(size: 12, color: p.textSecondary),
                     ),
                   ],
                 ],

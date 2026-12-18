@@ -459,7 +459,9 @@
 //   }
 // }
 import 'package:flutter/material.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 
 class BrokerIcomingReqContainer extends StatelessWidget {
   const BrokerIcomingReqContainer({
@@ -498,26 +500,14 @@ class BrokerIcomingReqContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final quoteAction = onSubmitQuote ?? onAccept;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: HciCard(
+        onTap: onTap,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -529,75 +519,34 @@ class BrokerIcomingReqContainer extends StatelessWidget {
                     "Order #$orderNumber",
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
+                    style: AppTextStyles.display(
+                      size: 14,
+                      weight: FontWeight.w800,
+                      color: p.textPrimary,
+                      tabular: true,
                     ),
                   ),
                 ),
                 if (isNew) ...[
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      color: Appcolors.secondaryPurple.withValues(alpha: 0.12),
-                    ),
-                    child: Text(
-                      "New",
-                      style: TextStyle(
-                        color: Appcolors.secondaryPurple,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
-                      ),
-                    ),
+                  const HciStatusBadge(
+                    label: "New Request",
+                    tone: HciBadgeTone.info,
                   ),
                 ],
               ],
             ),
 
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
 
             // -------- Route --------
-            Row(
-              children: [
-                Icon(Icons.circle, size: 7, color: Appcolors.secondaryPurple),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    pickupLocation,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Icon(
-                    Icons.arrow_forward,
-                    size: 13,
-                    color: Colors.grey[400],
-                  ),
-                ),
-                Icon(Icons.location_on, size: 12, color: Colors.grey[500]),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    dropLocation,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
-                  ),
-                ),
-              ],
+            HciRouteTimeline(
+              pickup: pickupLocation,
+              dropoff: dropLocation,
             ),
 
             const SizedBox(height: 10),
-            Divider(height: 1, color: Colors.grey.withValues(alpha: 0.12)),
+            Divider(height: 1, color: p.border),
             const SizedBox(height: 10),
 
             // -------- Item type / weight / required vehicle --------
@@ -628,14 +577,14 @@ class BrokerIcomingReqContainer extends StatelessWidget {
             // -------- Request date --------
             Row(
               children: [
-                Icon(Icons.schedule_rounded, size: 13, color: Colors.grey[500]),
-                const SizedBox(width: 4),
+                Icon(Icons.schedule_rounded, size: 13, color: p.textMuted),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(
                     date,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: TextStyle(color: Colors.grey[600], fontSize: 11.5),
+                    style: AppTextStyles.body(size: 11.5, color: p.textSecondary),
                   ),
                 ),
               ],
@@ -648,19 +597,23 @@ class BrokerIcomingReqContainer extends StatelessWidget {
                   if (onReject != null)
                     Expanded(
                       child: SizedBox(
-                        height: 38,
+                        height: 40,
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.red[700],
-                            side: BorderSide(color: Colors.red.withValues(alpha: 0.4)),
+                            foregroundColor: HciBrand.coral,
+                            side: BorderSide(color: HciBrand.coral.withValues(alpha: 0.45)),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(19),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           onPressed: onReject,
-                          child: const Text(
+                          child: Text(
                             "Reject",
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                            style: AppTextStyles.display(
+                              size: 13,
+                              weight: FontWeight.w700,
+                              color: HciBrand.coral,
+                            ),
                           ),
                         ),
                       ),
@@ -669,21 +622,22 @@ class BrokerIcomingReqContainer extends StatelessWidget {
                   if (quoteAction != null)
                     Expanded(
                       child: SizedBox(
-                        height: 38,
+                        height: 40,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Appcolors.secondaryPurple,
+                            backgroundColor: p.accent,
+                            foregroundColor: Colors.white,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(19),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           onPressed: quoteAction,
-                          child: const Text(
+                          child: Text(
                             "Submit Quote",
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                            style: AppTextStyles.display(
+                              size: 13,
+                              weight: FontWeight.w700,
                               color: Colors.white,
                             ),
                           ),
@@ -713,24 +667,24 @@ class _RequestDetailChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final p = HciModulePalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
-        color: Appcolors.secondaryPurple.withValues(alpha: 0.06),
+        color: p.accentSoft,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: Appcolors.secondaryPurple),
+          Icon(icon, size: 13, color: p.accent),
           const SizedBox(width: 5),
           Text(
             "$label: ",
-            style: TextStyle(
-              fontSize: 11,
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
+            style: AppTextStyles.body(
+              size: 11,
+              color: p.textSecondary,
+              weight: FontWeight.w500,
             ),
           ),
           ConstrainedBox(
@@ -739,10 +693,10 @@ class _RequestDetailChip extends StatelessWidget {
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: theme.colorScheme.onSurface,
-                fontWeight: FontWeight.w700,
+              style: AppTextStyles.display(
+                size: 11.5,
+                color: p.textPrimary,
+                weight: FontWeight.w700,
               ),
             ),
           ),

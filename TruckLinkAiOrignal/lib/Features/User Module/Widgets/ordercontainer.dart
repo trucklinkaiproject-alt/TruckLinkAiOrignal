@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
-import 'package:trucklinkai_orignal/Core/Theme/orderStatusColors.dart';
-
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 
 class OrderContainer extends StatefulWidget {
   const OrderContainer({
@@ -30,32 +30,10 @@ class _OrderContainerState extends State<OrderContainer> {
 
   @override
   Widget build(BuildContext context) {
-    final Color clr = OrderStatusColors.of(context, widget.status);
+    final p = HciModulePalette.of(context);
     final width = MediaQuery.of(context).size.width;
-
     final bool isMobile = width < 600;
-    final bool isTablet = width >= 600 && width < 1000;
 
-    final double containerHeight = isMobile
-        ? 90
-        : isTablet
-        ? 100
-        : 115;
-
-    final double titleSize = isMobile
-        ? 14
-        : isTablet
-        ? 16
-        : 18;
-
-    final double textSize = isMobile
-        ? 12
-        : isTablet
-        ? 14
-        : 16;
-
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final String cleanPickup = widget.pickupLocation.contains(',')
         ? widget.pickupLocation.split(',').last.trim()
         : widget.pickupLocation.trim();
@@ -66,25 +44,22 @@ class _OrderContainerState extends State<OrderContainer> {
     final BorderRadius cardRadius = BorderRadius.circular(14);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12, left: 5, right: 5),
+      padding: const EdgeInsets.only(bottom: 12),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
         width: double.infinity,
-        height: containerHeight,
         decoration: BoxDecoration(
-          color: theme.cardColor,
+          color: p.surface,
           borderRadius: cardRadius,
+          border: Border.all(
+            color: _isHovered ? p.borderStrong : p.border,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(
-                alpha: _isHovered
-                    ? (isDark ? 0.28 : 0.09)
-                    : (isDark ? 0.18 : 0.05),
-              ),
-              spreadRadius: 0,
-              blurRadius: _isHovered ? 10 : 4,
-              offset: Offset(0, _isHovered ? 3 : 2),
+              color: p.shadowColor,
+              blurRadius: _isHovered ? 16 : 12,
+              offset: Offset(0, _isHovered ? 4 : 2),
             ),
           ],
         ),
@@ -95,64 +70,88 @@ class _OrderContainerState extends State<OrderContainer> {
           child: InkWell(
             onTap: widget.onTap,
             onHover: (hovered) {
-              if (_isHovered != hovered) {
-                setState(() => _isHovered = hovered);
-              }
+              if (_isHovered != hovered) setState(() => _isHovered = hovered);
             },
             borderRadius: cardRadius,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    "Order #${widget.orderNumber}",
-                    style: TextStyle(
-                      color: theme.colorScheme.onSurface,
-                      fontSize: titleSize,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
+                      Flexible(
                         child: Text(
-                          "${cleanPickup.isNotEmpty ? cleanPickup : 'Origin'} → ${cleanDrop.isNotEmpty ? cleanDrop : 'Destination'}",
+                          'Order #${widget.orderNumber}',
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontSize: textSize,
-                            fontWeight: FontWeight.w500,
+                          style: AppTextStyles.display(
+                            size: isMobile ? 13 : 14.5,
+                            weight: FontWeight.w700,
+                            color: p.textPrimary,
+                            tabular: true,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isMobile ? 8 : 12,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(6),
-                          color: clr.withValues(alpha: 0.14),
-                        ),
+                      const SizedBox(width: 8),
+                      HciStatusBadge.fromStatus(widget.status),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.route_rounded,
+                        size: 15,
+                        color: p.primaryAction,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
                         child: Text(
-                          widget.status,
-                          style: TextStyle(
-                            color: clr,
-                            fontWeight: FontWeight.bold,
-                            fontSize: isMobile ? 11 : 13,
+                          '${cleanPickup.isNotEmpty ? cleanPickup : 'Origin'} → ${cleanDrop.isNotEmpty ? cleanDrop : 'Destination'}',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.body(
+                            size: isMobile ? 13.5 : 14.5,
+                            weight: FontWeight.w600,
+                            color: p.textPrimary,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  Text(
-                    widget.date,
-                    style: TextStyle(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: textSize,
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.only(top: 8),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: p.border)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
+                          color: p.textMuted,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            widget.date,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.body(
+                              size: 11.5,
+                              color: p.textMuted,
+                              tabular: true,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 17,
+                          color: p.textMuted,
+                        ),
+                      ],
                     ),
                   ),
                 ],

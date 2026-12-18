@@ -3,8 +3,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverOffersBloc/driverOffersCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverOffersBloc/driverOffersState.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
@@ -17,13 +19,14 @@ class DriverOfferDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String orderNo = (offer['order_no'] ?? offer['orderNo'] ?? offer['order_id'] ?? '').toString();
     final String orderId = (offer['order_id'] ?? offer['orderId'] ?? orderNo).toString();
     final String currentDriverUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: HciAppBar(title: 'Trip offer #$orderNo'),
+      body: HciModuleCanvas(
         child: StreamBuilder<DocumentSnapshot>(
           stream: (currentDriverUid.isNotEmpty && orderId.isNotEmpty)
               ? FirebaseFirestore.instance
@@ -65,19 +68,13 @@ class DriverOfferDetailPage extends StatelessWidget {
             final bool isCompleted = rawStatus == 'completed' || rawStatus == 'delivered';
             final bool isCancelled = rawStatus == 'rejected_by_driver' || rawStatus == 'cancelled' || rawStatus == 'rejected';
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 18 : width * 0.12;
-
-                return BlocConsumer<DriverOffersCubit, DriverOffersState>(
+            return BlocConsumer<DriverOffersCubit, DriverOffersState>(
                   listener: (context, state) {
                     if (state is DriverOffersActionSuccessState) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(state.message),
-                          backgroundColor: Appcolors.tertiaryGreen,
+                          backgroundColor: p.accent,
                         ),
                       );
                     }
@@ -86,7 +83,7 @@ class DriverOfferDetailPage extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(state.errorMessage),
-                          backgroundColor: Colors.red[700],
+                          backgroundColor: HciBrand.coral,
                         ),
                       );
                     }
@@ -94,93 +91,35 @@ class DriverOfferDetailPage extends StatelessWidget {
                   builder: (context, state) {
                     return SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        15,
-                        horizontalPadding,
-                        24,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // -------- Header --------
                           Row(
                             children: [
-                              BackArrowButton(onTap: () => Navigator.pop(context)),
-                              const SizedBox(width: 14),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "Order #$orderNo",
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w800,
-                                        color: Theme.of(context).colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      date,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: Colors.grey[600],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: isCompleted
-                                      ? Appcolors.tertiaryGreen.withValues(alpha: 0.12)
-                                      : isInTransit
-                                          ? Appcolors.primaryBlue.withValues(alpha: 0.12)
-                                          : isCancelled
-                                              ? Colors.red.withValues(alpha: 0.12)
-                                              : Colors.amber.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
                                 child: Text(
-                                  rawStatus.replaceAll('_', ' ').toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    color: isCompleted
-                                        ? Appcolors.tertiaryGreen
-                                        : isInTransit
-                                            ? Appcolors.primaryBlue
-                                            : isCancelled
-                                                ? Colors.red[700]
-                                                : Colors.amber[800],
-                                  ),
+                                  date,
+                                  style: AppTextStyles.body(size: 12, color: p.textSecondary),
                                 ),
                               ),
+                              HciStatusBadge.fromStatus(rawStatus),
                             ],
                           ),
-
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 14),
 
                           // -------- Fare Card --------
-                          Container(
-                            width: double.infinity,
+                          HciCard(
                             padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: Appcolors.tertiaryGreen.withValues(alpha: 0.3),
-                              ),
-                            ),
+                            backgroundColor: p.accentSoft,
+                            borderColor: p.accent.withValues(alpha: 0.35),
                             child: Row(
                               children: [
                                 Container(
                                   width: 44,
                                   height: 44,
-                                  decoration: const BoxDecoration(
-                                    color: Appcolors.tertiaryGreen,
+                                  decoration: BoxDecoration(
+                                    color: p.accent,
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(
@@ -195,20 +134,21 @@ class DriverOfferDetailPage extends StatelessWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        "Agreed Fare",
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.grey[700],
+                                        "Driver Payout",
+                                        style: AppTextStyles.body(
+                                          size: 11.5,
+                                          weight: FontWeight.w700,
+                                          color: p.textSecondary,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
                                         "PKR ${fare.toStringAsFixed(0)}",
-                                        style: const TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800,
-                                          color: Appcolors.tertiaryGreen,
+                                        style: AppTextStyles.display(
+                                          size: 22,
+                                          weight: FontWeight.w800,
+                                          color: p.accent,
+                                          tabular: true,
                                         ),
                                       ),
                                     ],
@@ -561,8 +501,6 @@ class DriverOfferDetailPage extends StatelessWidget {
                     );
                   },
                 );
-              },
-            );
           },
         ),
       ),
@@ -618,21 +556,8 @@ class DriverOfferDetailPage extends StatelessWidget {
   }
 
   Widget _detailCard({required IconData icon, required Color iconColor, required Widget child}) {
-    return Builder(
-      builder: (context) => Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    return HciCard(
+      padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -640,7 +565,7 @@ class DriverOfferDetailPage extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
+              color: iconColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: iconColor, size: 20),
@@ -649,7 +574,6 @@ class DriverOfferDetailPage extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
-    ),
     );
   }
 }
@@ -660,12 +584,13 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w800,
-        color: Theme.of(context).colorScheme.onSurface,
+      style: AppTextStyles.display(
+        size: 15,
+        weight: FontWeight.w800,
+        color: p.textPrimary,
       ),
     );
   }

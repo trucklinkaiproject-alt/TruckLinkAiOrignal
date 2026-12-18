@@ -5,8 +5,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/brokerchatpage.dart';
 
 class BrokerChatInboxPage extends StatefulWidget {
@@ -184,16 +186,17 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String currentBrokerId = _auth.currentUser?.uid ?? '';
 
     if (currentBrokerId.isEmpty) {
       return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: const SafeArea(
+        appBar: const HciAppBar(title: 'Messages'),
+        body: HciModuleCanvas(
           child: Center(
             child: Text(
               "Please sign in to view your chats.",
-              style: TextStyle(fontWeight: FontWeight.w600, color: Colors.grey),
+              style: AppTextStyles.body(color: p.textSecondary),
             ),
           ),
         ),
@@ -201,170 +204,117 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
     }
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 20 : width * 0.12;
-
-            return Column(
-              children: [
-                // ── Top Header ──────────────────────────────────────────
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    15,
-                    horizontalPadding,
-                    10,
-                  ),
-                  child: Row(
-                    children: [
-                      BackArrowButton(onTap: () => Navigator.pop(context)),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          "Messages & Inquiries",
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      // Real-time Total Unread Badge Stream
-                      StreamBuilder<QuerySnapshot>(
-                        stream: _firestore
-                            .collection("chats")
-                            .where("participants", arrayContains: currentBrokerId)
-                            .snapshots(),
-                        builder: (context, snap) {
-                          int totalUnread = 0;
-                          if (snap.hasData && snap.data != null) {
-                            for (final doc in snap.data!.docs) {
-                              final d = doc.data() as Map<String, dynamic>;
-                              final u = (d['unreadCount_$currentBrokerId'] as num?)?.toInt() ?? 0;
-                              totalUnread += u;
-                            }
-                          }
-                          if (totalUnread == 0) return const SizedBox.shrink();
-
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Appcolors.secondaryPurple,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              "$totalUnread new",
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
+      appBar: HciAppBar(
+        title: 'Messages',
+        subtitle: 'Shippers & Fleet Drivers',
+        actions: [
+          StreamBuilder<QuerySnapshot>(
+            stream: _firestore
+                .collection("chats")
+                .where("participants", arrayContains: currentBrokerId)
+                .snapshots(),
+            builder: (context, snap) {
+              int totalUnread = 0;
+              if (snap.hasData && snap.data != null) {
+                for (final doc in snap.data!.docs) {
+                  final d = doc.data() as Map<String, dynamic>;
+                  final u = (d['unreadCount_$currentBrokerId'] as num?)?.toInt() ?? 0;
+                  totalUnread += u;
+                }
+              }
+              if (totalUnread == 0) return const SizedBox.shrink();
+              return HciHeaderPill(
+                child: Text(
+                  "$totalUnread new",
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-
-                // ── Search & Filter Section ─────────────────────────────
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    6,
-                    horizontalPadding,
-                    10,
+              );
+            },
+          ),
+        ],
+      ),
+      body: HciModuleCanvas(
+        child: Column(
+          children: [
+            // ── Search & Filter Section ─────────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Column(
+                children: [
+                  HciCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    radius: 14,
+                    child: TextField(
+                      controller: _searchController,
+                      style: AppTextStyles.body(color: p.textPrimary).copyWith(fontWeight: FontWeight.w600),
+                      decoration: InputDecoration(
+                        filled: false,
+                        hintText: "Search conversations or orders...",
+                        hintStyle: AppTextStyles.body(color: p.textMuted),
+                        prefixIcon: Icon(Icons.search_rounded, color: p.textMuted, size: 20),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: Icon(Icons.clear_rounded, size: 18, color: p.textMuted),
+                                onPressed: () => _searchController.clear(),
+                              )
+                            : null,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
                   ),
-                  child: Column(
+                  const SizedBox(height: 10),
+                  Row(
                     children: [
-                      // Search Bar
-                      Container(
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.03),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: TextField(
-                          controller: _searchController,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                          decoration: InputDecoration(
-                            hintText: "Search conversations or orders...",
-                            hintStyle: TextStyle(
-                              color: Colors.grey[400],
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.normal,
-                            ),
-                            prefixIcon: Icon(Icons.search_rounded, color: Colors.grey[400], size: 20),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear_rounded, size: 18),
-                                    onPressed: () => _searchController.clear(),
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Filter Chips
-                      Row(
-                        children: [
-                          _buildFilterChip("All"),
-                          const SizedBox(width: 8),
-                          _buildFilterChip("Users"),
-                          const SizedBox(width: 8),
-                          _buildFilterChip("Drivers"),
-                        ],
-                      ),
+                      _buildFilterChip("All"),
+                      const SizedBox(width: 8),
+                      _buildFilterChip("Users"),
+                      const SizedBox(width: 8),
+                      _buildFilterChip("Drivers"),
                     ],
                   ),
-                ),
+                ],
+              ),
+            ),
 
-                // ── Real-Time Conversation List Stream ──────────────────
-                Expanded(
-                  child: StreamBuilder<QuerySnapshot>(
-                    stream: _firestore
-                        .collection("chats")
-                        .where("participants", arrayContains: currentBrokerId)
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting &&
-                          !snapshot.hasData) {
-                        return const Center(
-                          child: CircularProgressIndicator(color: Appcolors.secondaryPurple),
-                        );
-                      }
+            // ── Real-Time Conversation List Stream ──────────────────
+            Expanded(
+              child: StreamBuilder<QuerySnapshot>(
+                stream: _firestore
+                    .collection("chats")
+                    .where("participants", arrayContains: currentBrokerId)
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting &&
+                      !snapshot.hasData) {
+                    return Center(
+                      child: CircularProgressIndicator(color: p.accent),
+                    );
+                  }
 
-                      if (snapshot.hasError) {
-                        return Center(
-                          child: Text(
-                            "Failed to load conversations: ${snapshot.error}",
-                            style: const TextStyle(color: Colors.redAccent),
-                          ),
-                        );
-                      }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        "Failed to load conversations: ${snapshot.error}",
+                        style: const TextStyle(color: HciBrand.coral),
+                      ),
+                    );
+                  }
 
-                      final docs = snapshot.data?.docs ?? [];
+                  final docs = snapshot.data?.docs ?? [];
 
-                      if (docs.isEmpty) {
-                        return _buildEmptyState(
-                          title: "No conversations yet",
-                          subtitle: "Incoming inquiries and messages from Shippers & Drivers will appear here in real time.",
-                        );
-                      }
+                  if (docs.isEmpty) {
+                    return _buildEmptyState(
+                      title: "No conversations yet",
+                      subtitle: "Incoming inquiries and messages from Shippers & Drivers will appear here in real time.",
+                    );
+                  }
 
                       // Group all conversation documents strictly by other participant ID
                       final Map<String, _BrokerConversationItem> conversationMap = {};
@@ -485,12 +435,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
 
                       return ListView.separated(
                         physics: const BouncingScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          6,
-                          horizontalPadding,
-                          20,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
                         itemCount: sortedConversations.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
@@ -571,15 +516,14 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                     },
                   ),
                 ),
-              ],
-            );
-          },
+          ],
         ),
       ),
     );
   }
 
   Widget _buildFilterChip(String label) {
+    final p = HciModulePalette.of(context);
     final bool isSelected = _selectedFilter == label;
     return InkWell(
       borderRadius: BorderRadius.circular(20),
@@ -588,27 +532,18 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? Appcolors.secondaryPurple : Theme.of(context).cardColor,
+          color: isSelected ? p.accent : p.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? Appcolors.secondaryPurple : Theme.of(context).dividerColor,
+            color: isSelected ? p.accent : p.border,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: Appcolors.secondaryPurple.withValues(alpha: 0.25),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  )
-                ]
-              : [],
         ),
         child: Text(
           label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurfaceVariant,
+          style: AppTextStyles.body(
+            size: 12.5,
+            weight: isSelected ? FontWeight.w700 : FontWeight.w600,
+            color: isSelected ? Colors.white : p.textSecondary,
           ),
         ),
       ),
@@ -629,62 +564,41 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
     required String currentBrokerId,
     required int unreadCount,
   }) {
+    final p = HciModulePalette.of(context);
     final bool isUnread = unreadCount > 0;
     final bool isDriver = participantRole.toLowerCase() == 'driver';
-    final Color roleColor = isDriver ? Appcolors.tertiaryGreen : Appcolors.primaryBlue;
+    final Color roleColor = isDriver ? HciBrand.mint : p.accent;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          try {
-            _firestore.collection('chats').doc(chatId).set({
-              'unreadCount_$currentBrokerId': 0,
-            }, SetOptions(merge: true));
-          } catch (e, stack) {
-            AppLogger.error("Failed to reset unread count", e, stack, "BrokerChatInboxPage");
-          }
+    return HciCard(
+      padding: const EdgeInsets.all(14),
+      borderColor: isUnread ? p.accent.withValues(alpha: 0.4) : p.border,
+      onTap: () {
+        try {
+          _firestore.collection('chats').doc(chatId).set({
+            'unreadCount_$currentBrokerId': 0,
+          }, SetOptions(merge: true));
+        } catch (e, stack) {
+          AppLogger.error("Failed to reset unread count", e, stack, "BrokerChatInboxPage");
+        }
 
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => BrokerChatPage(
-                chatId: chatId,
-                receiverId: participantId,
-                receiverName: participantName,
-                brokerId: participantId,
-                brokerName: participantName,
-                receiverRole: participantRole,
-                orderId: orderId,
-                brokerAvatar: avatarUrl,
-                isBrokerMode: true,
-              ),
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => BrokerChatPage(
+              chatId: chatId,
+              receiverId: participantId,
+              receiverName: participantName,
+              brokerId: participantId,
+              brokerName: participantName,
+              receiverRole: participantRole,
+              orderId: orderId,
+              brokerAvatar: avatarUrl,
+              isBrokerMode: true,
             ),
-          );
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isUnread
-                  ? Appcolors.secondaryPurple.withValues(alpha: 0.35)
-                  : Theme.of(context).dividerColor,
-              width: isUnread ? 1.4 : 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: isUnread
-                    ? Appcolors.secondaryPurple.withValues(alpha: 0.06)
-                    : Colors.black.withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
-          child: Row(
+        );
+      },
+      child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // ── Participant Avatar ──────────────────────────────────
@@ -868,7 +782,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                             decoration: BoxDecoration(
-                              color: Appcolors.secondaryPurple,
+                              color: p.accent,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
@@ -890,12 +804,11 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
               ),
             ],
           ),
-        ),
-      ),
     );
   }
 
   Widget _buildEmptyState({required String title, required String subtitle}) {
+    final p = HciModulePalette.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -906,31 +819,31 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: Appcolors.secondaryPurple.withValues(alpha: 0.1),
+                color: p.accentSoft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.chat_bubble_outline_rounded,
-                size: 40,
-                color: Appcolors.secondaryPurple,
+                size: 38,
+                color: p.accent,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Text(
               title,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: Theme.of(context).colorScheme.onSurface,
+              style: AppTextStyles.display(
+                size: 17,
+                weight: FontWeight.w800,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: Colors.grey[600],
+              style: AppTextStyles.body(
+                size: 13,
+                color: p.textSecondary,
                 height: 1.4,
               ),
             ),

@@ -6,7 +6,9 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerFleetLiveMapPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
@@ -74,12 +76,13 @@ class BrokerDriverDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String driverId = (driverData['driver_id'] ?? driverData['driverId'] ?? driverData['id'] ?? '').toString();
     final String currentBrokerId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: const HciAppBar(title: 'Driver profile'),
+      body: HciModuleCanvas(
         child: StreamBuilder<DocumentSnapshot>(
           stream: FirebaseFirestore.instance.collection("Driver").doc(driverId).snapshots(),
           builder: (context, snapshot) {
@@ -158,292 +161,221 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                 .join()
                 .toUpperCase();
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 20 : width * 0.12;
-
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(horizontalPadding, 15, horizontalPadding, 30),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // -------- Header --------
-                      Row(
-                        children: [
-                          BackArrowButton(onTap: () => Navigator.pop(context)),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              "Driver Profile",
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: statusColor.withValues(alpha: 0.4)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: statusColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  statusLabel,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: statusColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // -------- Profile Identity Card --------
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          borderRadius: BorderRadius.circular(22),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Column(
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // -------- Profile Identity Card --------
+                  HciCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Row(
                           children: [
                             Container(
-                              width: 76,
-                              height: 76,
+                              width: 56,
+                              height: 56,
                               decoration: BoxDecoration(
-                                color: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                                gradient: p.headerGradient,
                                 shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
                               child: Text(
                                 initials.isNotEmpty ? initials : "D",
-                                style: const TextStyle(
-                                  color: Appcolors.secondaryPurple,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 26,
+                                style: AppTextStyles.display(
+                                  size: 20,
+                                  weight: FontWeight.w900,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 14),
-                            Text(
-                              name,
-                              style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              email,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              phone,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey[700],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Action Buttons (Call & Chat)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: SizedBox(
-                                    height: 44,
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: Appcolors.primaryBlue,
-                                        side: BorderSide(color: Appcolors.primaryBlue.withValues(alpha: 0.4)),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(22),
-                                        ),
-                                      ),
-                                      onPressed: () => _callDriver(phone, context),
-                                      icon: const Icon(Icons.call_rounded, size: 18),
-                                      label: const Text(
-                                        "Call",
-                                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                                      ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    style: AppTextStyles.display(
+                                      size: 17,
+                                      weight: FontWeight.w800,
+                                      color: p.textPrimary,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: SizedBox(
-                                    height: 44,
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Appcolors.secondaryPurple,
-                                        elevation: 0,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(22),
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        final String chatId = getDeterministicChatId(currentBrokerId, driverId);
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => BrokerChatPage(
-                                              chatId: chatId,
-                                              receiverId: driverId,
-                                              receiverName: name,
-                                              receiverRole: 'Driver',
-                                              isBrokerMode: true,
-                                            ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '$phone · $vehicleNumber',
+                                    style: AppTextStyles.body(
+                                      size: 12,
+                                      color: p.textSecondary,
+                                      tabular: true,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: statusColor.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 7,
+                                          height: 7,
+                                          decoration: BoxDecoration(
+                                            color: statusColor,
+                                            shape: BoxShape.circle,
                                           ),
-                                        );
-                                      },
-                                      icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 17),
-                                      label: const Text(
-                                        "Chat",
-                                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
-                                      ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          statusLabel,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: statusColor,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 18),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: HciSecondaryButton(
+                                label: 'Call',
+                                icon: Icons.call_rounded,
+                                onPressed: () => _callDriver(phone, context),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: HciPrimaryButton(
+                                label: 'Chat',
+                                icon: Icons.chat_bubble_outline_rounded,
+                                onPressed: () {
+                                  final String chatId = getDeterministicChatId(currentBrokerId, driverId);
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => BrokerChatPage(
+                                        chatId: chatId,
+                                        receiverId: driverId,
+                                        receiverName: name,
+                                        receiverRole: 'Driver',
+                                        isBrokerMode: true,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
 
-                      // -------- Stats Strip --------
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _StatCard(
-                              icon: Icons.star_rounded,
-                              iconColor: Colors.amber[700]!,
-                              value: rating > 0 ? rating.toStringAsFixed(1) : "5.0",
-                              label: "Rating ($reviewsCount)",
-                            ),
+                  // -------- Stats Strip --------
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatCard(
+                          icon: Icons.star_rounded,
+                          iconColor: HciBrand.amber,
+                          value: rating > 0 ? rating.toStringAsFixed(1) : "5.0",
+                          label: "Rating ($reviewsCount)",
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _StatCard(
+                          icon: Icons.check_circle_rounded,
+                          iconColor: HciBrand.mint,
+                          value: completedTrips.toString(),
+                          label: "Completed",
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _StatCard(
+                          icon: Icons.local_shipping_rounded,
+                          iconColor: p.accent,
+                          value: totalTrips.toString(),
+                          label: "Total Trips",
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  // -------- Vehicle Information Card --------
+                  Text(
+                    "Vehicle Details",
+                    style: AppTextStyles.display(
+                      size: 15.5,
+                      weight: FontWeight.w800,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  HciCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        _vehicleInfoRow(Icons.directions_bus_rounded, "Vehicle Type", vehicleType),
+                        Divider(height: 20, thickness: 0.8, color: p.border),
+                        _vehicleInfoRow(Icons.pin_rounded, "Vehicle Registration #", vehicleNumber),
+                        if (trailerCapacity.isNotEmpty) ...[
+                          Divider(height: 20, thickness: 0.8, color: p.border),
+                          _vehicleInfoRow(Icons.scale_rounded, "Load Capacity", "$trailerCapacity kg"),
+                        ],
+                        Divider(height: 20, thickness: 0.8, color: p.border),
+                        _vehicleInfoRow(
+                          Icons.my_location_rounded,
+                          "Live GPS Location",
+                          (liveData['driver_latitude'] is num &&
+                                  liveData['driver_longitude'] is num)
+                              ? "${(liveData['driver_latitude'] as num).toStringAsFixed(5)}, ${(liveData['driver_longitude'] as num).toStringAsFixed(5)}"
+                              : "Awaiting driver live GPS",
+                        ),
+                        if ((liveData['current_address'] ?? '').toString().trim().isNotEmpty) ...[
+                          Divider(height: 20, thickness: 0.8, color: p.border),
+                          _vehicleInfoRow(
+                            Icons.place_outlined,
+                            "Current Address",
+                            liveData['current_address'].toString(),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _StatCard(
-                              icon: Icons.check_circle_rounded,
-                              iconColor: Appcolors.tertiaryGreen,
-                              value: completedTrips.toString(),
-                              label: "Completed",
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _StatCard(
-                              icon: Icons.local_shipping_rounded,
-                              iconColor: Appcolors.primaryBlue,
-                              value: totalTrips.toString(),
-                              label: "Total Trips",
+                        ],
+                        if (liveData['last_location_update'] is Timestamp) ...[
+                          Divider(height: 20, thickness: 0.8, color: p.border),
+                          _vehicleInfoRow(
+                            Icons.access_time_rounded,
+                            "Last GPS Update",
+                            DateFormat('dd MMM yyyy, hh:mm:ss a').format(
+                              (liveData['last_location_update'] as Timestamp).toDate(),
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // -------- Vehicle Information Card --------
-                      Text(
-                        "Vehicle Details",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          children: [
-                            _vehicleInfoRow(Icons.directions_bus_rounded, "Vehicle Type", vehicleType),
-                            const Divider(height: 22, thickness: 0.8),
-                            _vehicleInfoRow(Icons.pin_rounded, "Vehicle Registration #", vehicleNumber),
-                            if (trailerCapacity.isNotEmpty) ...[
-                              const Divider(height: 22, thickness: 0.8),
-                              _vehicleInfoRow(Icons.scale_rounded, "Load Capacity", "$trailerCapacity kg"),
-                            ],
-                            const Divider(height: 22, thickness: 0.8),
-                            _vehicleInfoRow(
-                              Icons.my_location_rounded,
-                              "Live GPS Location",
-                              (liveData['driver_latitude'] is num &&
-                                      liveData['driver_longitude'] is num)
-                                  ? "${(liveData['driver_latitude'] as num).toStringAsFixed(5)}, ${(liveData['driver_longitude'] as num).toStringAsFixed(5)}"
-                                  : "Awaiting driver live GPS",
-                            ),
-                            if ((liveData['current_address'] ?? '').toString().trim().isNotEmpty) ...[
-                              const Divider(height: 22, thickness: 0.8),
-                              _vehicleInfoRow(
-                                Icons.place_outlined,
-                                "Current Address",
-                                liveData['current_address'].toString(),
-                              ),
-                            ],
-                            if (liveData['last_location_update'] is Timestamp) ...[
-                              const Divider(height: 22, thickness: 0.8),
-                              _vehicleInfoRow(
-                                Icons.access_time_rounded,
-                                "Last GPS Update",
-                                DateFormat('dd MMM yyyy, hh:mm:ss a').format(
-                                  (liveData['last_location_update'] as Timestamp).toDate(),
-                                ),
-                              ),
-                            ],
-                            const Divider(height: 22, thickness: 0.8),
-                            _vehicleInfoRow(Icons.badge_outlined, "Driver ID", driverId.isNotEmpty ? driverId : "N/A"),
-                          ],
-                        ),
-                      ),
+                        Divider(height: 20, thickness: 0.8, color: p.border),
+                        _vehicleInfoRow(Icons.badge_outlined, "Driver ID", driverId.isNotEmpty ? driverId : "N/A"),
+                        Divider(height: 20, thickness: 0.8, color: p.border),
+                        _vehicleInfoRow(Icons.email_outlined, "Email", email),
+                      ],
+                    ),
+                  ),
                       if (liveData['driver_latitude'] is num &&
                           liveData['driver_longitude'] is num) ...[
                         const SizedBox(height: 18),
@@ -685,8 +617,6 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                     ],
                   ),
                 );
-              },
-            );
           },
         ),
       ),
@@ -695,32 +625,35 @@ class BrokerDriverDetailsPage extends StatelessWidget {
 
   Widget _vehicleInfoRow(IconData icon, String title, String value) {
     return Builder(
-      builder: (context) => Row(
-        children: [
-          Icon(icon, size: 20, color: Appcolors.secondaryPurple),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
+      builder: (context) {
+        final p = HciModulePalette.of(context);
+        return Row(
+          children: [
+            Icon(icon, size: 19, color: p.accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTextStyles.body(size: 11.5, color: p.textMuted),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: AppTextStyles.display(
+                      size: 13.5,
+                      weight: FontWeight.w700,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }
@@ -740,36 +673,27 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    final p = HciModulePalette.of(context);
+    return HciCard(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
       child: Column(
         children: [
-          Icon(icon, size: 22, color: iconColor),
-          const SizedBox(height: 6),
+          Icon(icon, size: 20, color: iconColor),
+          const SizedBox(height: 5),
           Text(
             value,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: Theme.of(context).colorScheme.onSurface,
+            style: AppTextStyles.display(
+              size: 15,
+              weight: FontWeight.w800,
+              color: p.textPrimary,
+              tabular: true,
             ),
           ),
           const SizedBox(height: 2),
           Text(
             label,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 10.5, color: Colors.grey[500]),
+            style: AppTextStyles.body(size: 10.5, color: p.textMuted),
           ),
         ],
       ),

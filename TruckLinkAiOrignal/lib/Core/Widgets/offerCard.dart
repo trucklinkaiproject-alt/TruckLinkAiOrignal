@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Utils/distanceEtaHelper.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerCubit.dart';
 
@@ -106,23 +107,25 @@ class _OfferCardState extends State<OfferCard> {
     final String brokerId = (widget.brokerId ?? '').trim();
 
     Widget renderEtaRow(String etaText) {
+      final p = HciModulePalette.of(context);
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.grey.shade100,
+          color: p.surfaceAlt,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.border),
         ),
         child: Row(
           children: [
             Icon(
               Icons.schedule_rounded,
-              color: Colors.blue.shade700,
+              color: p.accent,
               size: 18,
             ),
             const SizedBox(width: 8),
             Text(
               "Estimated Arrival",
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 12.5),
+              style: TextStyle(color: p.textSecondary, fontSize: 12.5),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -132,7 +135,7 @@ class _OfferCardState extends State<OfferCard> {
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 12.5,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: p.textPrimary,
                 ),
               ),
             ),
@@ -219,15 +222,16 @@ class _OfferCardState extends State<OfferCard> {
     final String displaySuccess = _successRate ?? "96% Completion Rate";
     final double displayRating = _realRating ?? widget.rating;
 
+    final p = HciModulePalette.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+        color: p.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: p.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: p.shadowColor,
             blurRadius: 15,
             offset: const Offset(0, 6),
           ),
@@ -239,7 +243,7 @@ class _OfferCardState extends State<OfferCard> {
             Container(
               width: 6,
               decoration: BoxDecoration(
-                color: Colors.blue.shade700,
+                color: p.accent,
                 borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(20),
                   bottomLeft: Radius.circular(20),
@@ -349,7 +353,7 @@ class _OfferCardState extends State<OfferCard> {
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.green.shade50,
+                            color: HciBrand.mint.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Column(
@@ -358,15 +362,15 @@ class _OfferCardState extends State<OfferCard> {
                                 "Fare Offer",
                                 style: TextStyle(
                                   fontSize: 10.5,
-                                  color: Colors.grey.shade600,
+                                  color: p.textSecondary,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 "Rs. ${widget.fare}",
-                                style: TextStyle(
-                                  color: Colors.green.shade700,
+                                style: const TextStyle(
+                                  color: HciBrand.mint,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 17,
                                 ),

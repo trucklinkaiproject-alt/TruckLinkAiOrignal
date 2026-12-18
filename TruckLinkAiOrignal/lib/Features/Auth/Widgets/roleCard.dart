@@ -1,5 +1,6 @@
-
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 
 class RoleCard extends StatelessWidget {
   final IconData icon;
@@ -21,37 +22,63 @@ class RoleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
         decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.08) : Colors.white,
+          color: selected ? color.withValues(alpha: 0.10) : p.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? color : Colors.grey.withValues(alpha: 0.25),
-            width: selected ? 1.6 : 1,
+            color: selected ? color : p.border,
+            width: selected ? 1.8 : 1.0,
           ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.12),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           children: [
-            Icon(icon, color: selected ? color : Colors.grey[500], size: 22),
-            const SizedBox(height: 6),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: selected ? color.withValues(alpha: 0.16) : p.chip,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                icon,
+                color: selected ? color : p.textSecondary,
+                size: 18,
+              ),
+            ),
+            const SizedBox(height: 8),
             Text(
               title,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: selected ? color : Colors.black87,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.display(
+                size: 12.5,
+                weight: FontWeight.w700,
+                color: selected ? color : p.textPrimary,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 10.5, color: Colors.grey[600]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.body(size: 10.5, color: p.textMuted),
             ),
           ],
         ),

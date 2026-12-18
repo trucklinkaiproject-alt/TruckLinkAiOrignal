@@ -1,10 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationNavigationService.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 
 class BrokerAlertPage extends StatefulWidget {
   const BrokerAlertPage({super.key});
@@ -97,7 +99,7 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("All notifications cleared."),
-            backgroundColor: Appcolors.secondaryPurple,
+            backgroundColor: HciBrand.indigo,
             duration: Duration(seconds: 2),
           ),
         );
@@ -163,7 +165,7 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
       case 'request':
       case 'new_review':
       case 'review':
-        return Appcolors.secondaryPurple;
+        return HciBrand.indigo;
       case 'driver_accepted':
       case 'driver_offer_accepted':
       case 'driver_at_pickup':
@@ -172,15 +174,15 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
       case 'request_accepted':
       case 'quote_accepted':
       case 'order_completed':
-        return Appcolors.tertiaryGreen;
+        return HciBrand.mint;
       case 'quote_rejected':
       case 'driver_rejected':
       case 'driver_offer_rejected':
-        return Colors.redAccent;
+        return HciBrand.coral;
       case 'ride_started':
       case 'driver_assigned':
       case 'chat':
-        return Appcolors.primaryBlue;
+        return HciBrand.blue;
       default:
         return Colors.blueGrey;
     }
@@ -202,264 +204,180 @@ class _BrokerAlertPageState extends State<BrokerAlertPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String? brokerId = _auth.currentUser?.uid;
 
     if (brokerId == null || brokerId.isEmpty) {
-      return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: const SafeArea(
-          child: _BrokerEmptyAlertState(message: "Please log in to view broker notifications."),
+      return const Scaffold(
+        appBar: HciAppBar(title: 'Alerts'),
+        body: HciModuleCanvas(
+          child: _BrokerEmptyAlertState(
+            message: "Please log in to view broker notifications.",
+          ),
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: StreamBuilder<QuerySnapshot>(
-          stream: _notificationStream ?? const Stream.empty(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-              return const NotificationListSkeleton(count: 5);
-            }
+    return StreamBuilder<QuerySnapshot>(
+      stream: _notificationStream ?? const Stream.empty(),
+      builder: (context, snapshot) {
+        final docs = snapshot.data?.docs ?? [];
+        final bool hasUnread =
+            docs.any((d) => (d.data() as Map<String, dynamic>)['is_read'] != true);
 
-            final docs = snapshot.data?.docs ?? [];
-            final bool hasUnread = docs.any((d) => (d.data() as Map<String, dynamic>)['is_read'] != true);
-
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-                return Column(
-                  children: [
-                    // -------- Header --------
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        15,
-                        horizontalPadding,
-                        10,
-                      ),
-                      child: Row(
-                        children: [
-                          InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => Navigator.pop(context),
-                            child: Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).cardColor,
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.04),
-                                    blurRadius: 6,
-                                  ),
-                                ],
-                              ),
-                              child: Icon(
-                                Icons.arrow_back_ios_new_rounded,
-                                size: 16,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
+        return Scaffold(
+          appBar: HciAppBar(
+            title: 'Alerts',
+            actions: [
+              if (hasUnread)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: HciHeaderPill(
+                    onTap: () => _markAllAsRead(docs),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.done_all_rounded, size: 15, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text(
+                          'Mark Read',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              "Broker Alerts",
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (docs.isNotEmpty)
+                HciHeaderPill(
+                  onTap: _isClearing ? null : () => _clearAllNotifications(docs),
+                  child: _isClearing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
                           ),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              if (hasUnread)
-                                FilledButton.tonalIcon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
-                                    foregroundColor: Appcolors.secondaryPurple,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    minimumSize: const Size(0, 36),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
+                        )
+                      : const Text(
+                          'Clear',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+            ],
+          ),
+          body: HciModuleCanvas(
+            child: (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData)
+                ? const NotificationListSkeleton(count: 5)
+                : docs.isEmpty
+                    ? const _BrokerEmptyAlertState()
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                        itemCount: docs.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final data = docs[index].data() as Map<String, dynamic>;
+                          final String id = docs[index].id;
+                          final String title = (data['title'] ?? 'Broker Notification').toString();
+                          final String subtitle = (data['body'] ?? data['subtitle'] ?? '').toString();
+                          final String time = _formatTimestamp(data['timestamp'] ?? data['created_at']);
+                          final String typeStr = (data['type'] ?? 'system').toString();
+                          final bool isRead = data['is_read'] == true;
+
+                          final Color color = _getColorForType(typeStr);
+                          final IconData icon = _getIconForType(typeStr);
+
+                          return HciCard(
+                            padding: const EdgeInsets.all(14),
+                            borderColor: !isRead ? p.accent.withValues(alpha: 0.45) : p.border,
+                            onTap: () {
+                              if (!isRead) {
+                                NotificationService().markAsRead(
+                                  collectionName: "Broker",
+                                  uid: brokerId,
+                                  notificationId: id,
+                                );
+                              }
+                              NotificationNavigationService().handleNotificationTap(data);
+                            },
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: color.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(11),
                                   ),
-                                  onPressed: () => _markAllAsRead(docs),
-                                  icon: const Icon(Icons.done_all_rounded, size: 16),
-                                  label: const Text(
-                                    "Mark Read",
-                                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                                  ),
+                                  child: Icon(icon, color: color, size: 20),
                                 ),
-                              if (docs.isNotEmpty)
-                                _isClearing
-                                    ? const SizedBox(
-                                        width: 24,
-                                        height: 24,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.redAccent,
-                                        ),
-                                      )
-                                    : FilledButton.tonalIcon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: Colors.redAccent.withValues(alpha: 0.12),
-                                          foregroundColor: Colors.redAccent,
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                          minimumSize: const Size(0, 36),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(10),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              title,
+                                              style: AppTextStyles.display(
+                                                size: 14,
+                                                weight: isRead ? FontWeight.w600 : FontWeight.w800,
+                                                color: p.textPrimary,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                        onPressed: () => _clearAllNotifications(docs),
-                                        icon: const Icon(Icons.delete_sweep_outlined, size: 16),
-                                        label: const Text(
-                                          "Clear All",
-                                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                          if (!isRead)
+                                            Container(
+                                              width: 8,
+                                              height: 8,
+                                              margin: const EdgeInsets.only(left: 8),
+                                              decoration: BoxDecoration(
+                                                color: p.accent,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        subtitle,
+                                        style: AppTextStyles.body(
+                                          size: 12.5,
+                                          color: p.textSecondary,
+                                          height: 1.35,
                                         ),
                                       ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // -------- Notification List --------
-                    Expanded(
-                      child: docs.isEmpty
-                          ? const _BrokerEmptyAlertState()
-                          : ListView.separated(
-                              padding: EdgeInsets.fromLTRB(
-                                horizontalPadding,
-                                6,
-                                horizontalPadding,
-                                24,
-                              ),
-                              itemCount: docs.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                final data = docs[index].data() as Map<String, dynamic>;
-                                final String id = docs[index].id;
-                                final String title = (data['title'] ?? 'Broker Notification').toString();
-                                final String subtitle = (data['body'] ?? data['subtitle'] ?? '').toString();
-                                final String time = _formatTimestamp(data['timestamp'] ?? data['created_at']);
-                                final String typeStr = (data['type'] ?? 'system').toString();
-                                final bool isRead = data['is_read'] == true;
-
-                                final Color color = _getColorForType(typeStr);
-                                final IconData icon = _getIconForType(typeStr);
-
-                                return InkWell(
-                                  borderRadius: BorderRadius.circular(18),
-                                  onTap: () {
-                                    if (!isRead) {
-                                      NotificationService().markAsRead(
-                                        collectionName: "Broker",
-                                        uid: brokerId,
-                                        notificationId: id,
-                                      );
-                                    }
-                                    NotificationNavigationService().handleNotificationTap(data);
-                                  },
-                                  child: Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                    decoration: BoxDecoration(
-                                      color: Theme.of(context).cardColor,
-                                      borderRadius: BorderRadius.circular(18),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.04),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 3),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        time,
+                                        style: AppTextStyles.body(
+                                          size: 11,
+                                          weight: FontWeight.w600,
+                                          color: p.textMuted,
                                         ),
-                                      ],
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Container(
-                                          width: 42,
-                                          height: 42,
-                                          decoration: BoxDecoration(
-                                            color: color.withValues(alpha: 0.12),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Icon(icon, color: color, size: 22),
-                                        ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      title,
-                                                      style: TextStyle(
-                                                        fontSize: 15,
-                                                        fontWeight: isRead ? FontWeight.w600 : FontWeight.w800,
-                                                        color: Theme.of(context).colorScheme.onSurface,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  if (!isRead)
-                                                    Container(
-                                                      width: 8,
-                                                      height: 8,
-                                                      margin: const EdgeInsets.only(left: 8, top: 4),
-                                                      decoration: const BoxDecoration(
-                                                        color: Appcolors.secondaryPurple,
-                                                        shape: BoxShape.circle,
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                subtitle,
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  color: Colors.grey[600],
-                                                  height: 1.35,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              Text(
-                                                time,
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: Colors.grey[400],
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
-                                );
-                              },
+                                ),
+                              ],
                             ),
-                    ),
-                  ],
-                );
-              },
-            );
-          },
-        ),
-      ),
+                          );
+                        },
+                      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -470,6 +388,7 @@ class _BrokerEmptyAlertState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -477,34 +396,34 @@ class _BrokerEmptyAlertState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 84,
-              height: 84,
+              width: 80,
+              height: 80,
               decoration: BoxDecoration(
-                color: Appcolors.secondaryPurple.withValues(alpha: 0.1),
+                color: p.accentSoft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.notifications_none_rounded,
-                size: 38,
-                color: Appcolors.secondaryPurple,
+                size: 36,
+                color: p.accent,
               ),
             ),
             const SizedBox(height: 18),
             Text(
               "No Notifications",
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: Theme.of(context).colorScheme.onSurface,
+              style: AppTextStyles.display(
+                size: 17,
+                weight: FontWeight.w800,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               message ?? "You're all caught up! Real-time alerts on requests, trips, and driver assignments will appear here.",
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: Colors.grey[600],
+              style: AppTextStyles.body(
+                size: 13,
+                color: p.textSecondary,
                 height: 1.4,
               ),
             ),

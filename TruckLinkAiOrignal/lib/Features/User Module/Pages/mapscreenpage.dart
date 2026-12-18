@@ -7,7 +7,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/savedAddressModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
@@ -597,8 +599,11 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                         child: Container(
                           height: 48,
                           decoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(16),
+                            color: HciModulePalette.of(context).surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: HciModulePalette.of(context).border,
+                            ),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.08),
@@ -612,26 +617,28 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                               const SizedBox(width: 14),
                               Icon(
                                 Icons.search_rounded,
-                                size: 21,
-                                color: Colors.grey[600],
+                                size: 20,
+                                color: HciModulePalette.of(context).textMuted,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: TextField(
                                   controller: searchController,
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Theme.of(context).colorScheme.onSurface,
+                                  style: AppTextStyles.body(
+                                    size: 13.5,
+                                    weight: FontWeight.w600,
+                                    color: HciModulePalette.of(context).textPrimary,
                                   ),
                                   decoration: InputDecoration(
-                                    hintText: "Search college, hospital, road, POI...",
-                                    hintStyle: TextStyle(
-                                      color: Colors.grey[400],
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
+                                    filled: false,
+                                    hintText: 'Search college, hospital, road, POI...',
+                                    hintStyle: AppTextStyles.body(
+                                      size: 13,
+                                      color: HciModulePalette.of(context).textMuted,
                                     ),
                                     border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
                                     isCollapsed: true,
                                   ),
                                   onChanged: onSearchTextChanged,
@@ -1117,15 +1124,17 @@ class _RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Container(
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          color: p.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.border),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.08),
@@ -1134,7 +1143,7 @@ class _RoundIconButton extends StatelessWidget {
             ),
           ],
         ),
-        child: Icon(icon, color: Theme.of(context).colorScheme.onSurface, size: 21),
+        child: Icon(icon, color: p.textPrimary, size: 20),
       ),
     );
   }

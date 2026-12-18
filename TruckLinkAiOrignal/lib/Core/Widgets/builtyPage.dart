@@ -4,7 +4,9 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 
 /// Builty (Consignment Note) page.
 /// Fully wired to live Order, Shipper, Broker, and Driver records (Phase 2.15).
@@ -64,81 +66,72 @@ class BuiltyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 22 : width * 0.18;
+      backgroundColor: p.canvasBase,
+      body: HciModuleCanvas(
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final bool isMobile = width < 600;
+              final double horizontalPadding = isMobile ? 22 : width * 0.18;
 
-            return SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: 15,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // -------- Header --------
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      BackArrowButton(
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
-                      ),
+              return SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: 15,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // -------- Header --------
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        BackArrowButton(
+                          onTap: () {
+                            Navigator.pop(context);
+                          },
+                        ),
 
-                      _RoundIconButton(
-                        icon: Icons.file_download_outlined,
-                        onTap: () async {
-                          await downloadBuiltyPdf();
-                        },
-                        filled: true,
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // -------- Document card --------
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(22),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
+                        _RoundIconButton(
+                          icon: Icons.file_download_outlined,
+                          onTap: () async {
+                            await downloadBuiltyPdf();
+                          },
+                          filled: true,
                         ),
                       ],
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // -------- Title --------
-                        Text(
-                          "Builty / Consignment Note",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: Theme.of(context).colorScheme.onSurface,
+
+                    const SizedBox(height: 18),
+
+                    // -------- Document card --------
+                    HciCard(
+                      padding: const EdgeInsets.all(22),
+                      radius: 22,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // -------- Title --------
+                          Text(
+                            "Builty / Consignment Note",
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: p.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          "Doc No: $docNo",
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: Colors.grey[500],
+                          const SizedBox(height: 6),
+                          Text(
+                            "Doc No: $docNo",
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: p.textMuted,
+                            ),
                           ),
-                        ),
 
                         const SizedBox(height: 26),
 
@@ -203,24 +196,26 @@ class BuiltyPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  CustomPaint(
-                                    size: const Size(110, 44),
-                                    painter: _SignaturePainter(),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Container(
-                                    width: 130,
-                                    height: 1,
-                                    color: Colors.grey.withValues(alpha: 0.3),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    "Authorised Signature",
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Colors.grey[600],
+                                    CustomPaint(
+                                      size: const Size(110, 44),
+                                      painter: _SignaturePainter(
+                                        color: p.textPrimary,
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      width: 130,
+                                      height: 1,
+                                      color: p.border,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      "Authorised Signature",
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -237,6 +232,7 @@ class BuiltyPage extends StatelessWidget {
             );
           },
         ),
+      ),
       ),
     );
   }
@@ -951,6 +947,7 @@ class _RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
@@ -958,8 +955,9 @@ class _RoundIconButton extends StatelessWidget {
         width: 42,
         height: 42,
         decoration: BoxDecoration(
-          color: filled ? Appcolors.primaryBlue : Colors.white,
+          color: filled ? p.primaryAction : p.surface,
           borderRadius: BorderRadius.circular(14),
+          border: filled ? null : Border.all(color: p.border),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.06),
@@ -970,7 +968,7 @@ class _RoundIconButton extends StatelessWidget {
         ),
         child: Icon(
           icon,
-          color: filled ? Colors.white : Theme.of(context).colorScheme.onSurface,
+          color: filled ? Colors.white : p.textPrimary,
           size: 20,
         ),
       ),
@@ -1030,10 +1028,13 @@ class _Divider extends StatelessWidget {
 
 /// Simple squiggle painted to stand in for a hand-drawn signature.
 class _SignaturePainter extends CustomPainter {
+  final Color color;
+  _SignaturePainter({this.color = Colors.black87});
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.black87
+      ..color = color
       ..strokeWidth = 2.2
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -1070,7 +1071,8 @@ class _SignaturePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SignaturePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 /// Circular "verified / stamped" badge, standing in for a company stamp.

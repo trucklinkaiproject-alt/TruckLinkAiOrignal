@@ -2,8 +2,11 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/brokerDetailpage.dart';
 
 class BrokerListPage extends StatefulWidget {
@@ -80,12 +83,13 @@ class _BrokerListPageState extends State<BrokerListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final p = HciModulePalette.of(context);
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: HciAppBar(
+        title: 'Verified brokers',
+        showBack: Navigator.canPop(context),
+      ),
+      body: HciModuleCanvas(
         child: StreamBuilder<QuerySnapshot>(
           stream: _brokersStream,
           builder: (context, snapshot) {
@@ -105,133 +109,62 @@ class _BrokerListPageState extends State<BrokerListPage> {
 
             final filteredBrokers = _filterBrokers(rawBrokers);
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-                return Column(
-                  children: [
-                    // -------- Header --------
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        15,
-                        horizontalPadding,
-                        16,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              _BackButton(onTap: () => Navigator.pop(context)),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Text(
-                                  "All Brokers",
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    color: onSurface,
-                                  ),
-                                ),
-                              ),
-                            ],
+            return HciResponsiveContainer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SearchField(
+                          controller: _searchController,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${filteredBrokers.length} verified & available brokers',
+                          style: AppTextStyles.body(
+                            size: 12,
+                            weight: FontWeight.w500,
+                            color: p.textSecondary,
+                            tabular: true,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            "${filteredBrokers.length} verified & available brokers",
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: muted,
-                            ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: filteredBrokers.isEmpty
+                        ? const _EmptyState()
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            itemCount: filteredBrokers.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final brokerData = filteredBrokers[index];
+                              return _BrokerCard(
+                                key: ValueKey('all_broker_${brokerData['id']}'),
+                                brokerData: brokerData,
+                                completedCountsListenable: _completedCountsNotifier,
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => BrokerDetailPage(brokerData: brokerData),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
                           ),
-                        ],
-                      ),
-                    ),
-
-                    // -------- Search --------
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: horizontalPadding,
-                      ),
-                      child: _SearchField(
-                        controller: _searchController,
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // -------- Real-Time Broker list --------
-                    Expanded(
-                      child: filteredBrokers.isEmpty
-                          ? const _EmptyState()
-                          : ListView.separated(
-                              padding: EdgeInsets.fromLTRB(
-                                horizontalPadding,
-                                8,
-                                horizontalPadding,
-                                24,
-                              ),
-                              itemCount: filteredBrokers.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                final brokerData = filteredBrokers[index];
-                                return _BrokerCard(
-                                  key: ValueKey('all_broker_${brokerData['id']}'),
-                                  brokerData: brokerData,
-                                  completedCountsListenable: _completedCountsNotifier,
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => BrokerDetailPage(brokerData: brokerData),
-                                      ),
-                                    );
-                                  },
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                );
-              },
+                  ),
+                ],
+              ),
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-class _BackButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const _BackButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: theme.cardColor,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface, size: 20),
       ),
     );
   }

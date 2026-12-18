@@ -5,6 +5,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/Pages/brokerDriverDetailsPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerFleetLiveMapPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
@@ -61,351 +64,259 @@ class _BrokerDriversNetworkPageState extends State<BrokerDriversNetworkPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-            return BlocBuilder<BrokerDriverNetworkCubit, BrokerDriverNetworkState>(
-              builder: (context, state) {
-                List<Map<String, dynamic>> allDrivers = [];
-                if (state is BrokerDriverNetworkLoadedState) {
-                  allDrivers = state.drivers;
-                }
-
-                // Filter drivers by search query and availability filter
-                final query = _searchController.text.trim().toLowerCase();
-                final filteredDrivers = allDrivers.where((d) {
-                  final name =
-                      (d['driver_name'] ?? d['name'] ?? '').toString().toLowerCase();
-                  final vehicleNum = (d['vehicle_number'] ??
-                          d['vehicle_num'] ??
-                          d['vehicle_type'] ??
-                          '')
-                      .toString()
-                      .toLowerCase();
-                  final matchesQuery = query.isEmpty ||
-                      name.contains(query) ||
-                      vehicleNum.contains(query);
-
-                  final presence = BrokerDriverNetworkCubit.evaluatePresence(d);
-
-                  final matchesFilter = switch (_selectedFilter) {
-                    1 => presence.isEmailVerified &&
-                        presence.isNetworkActive &&
-                        presence.isOnline &&
-                        !presence.isOnTrip,
-                    2 => presence.isOnTrip,
-                    3 => !presence.isOnline && !presence.isOnTrip,
-                    4 => !presence.isEmailVerified || !presence.isNetworkActive,
-                    _ => true,
-                  };
-
-                  return matchesQuery && matchesFilter;
-                }).toList();
-
-                final pendingDrivers = filteredDrivers.where((d) {
-                  final p = BrokerDriverNetworkCubit.evaluatePresence(d);
-                  return !p.isEmailVerified || !p.isNetworkActive;
-                }).toList();
-                final activeDrivers = filteredDrivers.where((d) {
-                  final p = BrokerDriverNetworkCubit.evaluatePresence(d);
-                  return p.isEmailVerified && p.isNetworkActive;
-                }).toList();
-
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // -------- Header --------
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          15,
-                          horizontalPadding,
-                          16,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    "My Drivers",
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                  ),
-                                ),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(14),
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => const BrokerFleetLiveMapPage(),
-                                      ),
-                                    );
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Appcolors.primaryBlue.withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.map_rounded,
-                                          color: Appcolors.primaryBlue,
-                                          size: 17,
-                                        ),
-                                        SizedBox(width: 5),
-                                        Text(
-                                          "Live Map",
-                                          style: TextStyle(
-                                            color: Appcolors.primaryBlue,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(14),
-                                  onTap: _openAddDriverSheet,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Appcolors.secondaryPurple,
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.person_add_alt_1_rounded,
-                                          color: Colors.white,
-                                          size: 17,
-                                        ),
-                                        SizedBox(width: 6),
-                                        Text(
-                                          "Add",
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13.5,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              "${allDrivers.length} drivers in your network",
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // -------- Pending Join Requests --------
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          0,
-                          horizontalPadding,
-                          16,
-                        ),
-                        child: const BrokerDriverRequestsWidget(),
-                      ),
-
-                      // -------- Search --------
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: horizontalPadding,
-                        ),
-                        child: _SearchField(
-                          controller: _searchController,
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      // -------- Filter chips --------
-                      SizedBox(
-                        height: 38,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                          ),
-                          children: [
-                            _FilterChip(
-                              label: "All",
-                              selected: _selectedFilter == 0,
-                              color: Appcolors.secondaryPurple,
-                              onTap: () => setState(() => _selectedFilter = 0),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterChip(
-                              label: "Online",
-                              selected: _selectedFilter == 1,
-                              color: Appcolors.tertiaryGreen,
-                              onTap: () => setState(() => _selectedFilter = 1),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterChip(
-                              label: "On Ride",
-                              selected: _selectedFilter == 2,
-                              color: Colors.orange,
-                              onTap: () => setState(() => _selectedFilter = 2),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterChip(
-                              label: "Offline",
-                              selected: _selectedFilter == 3,
-                              color: Colors.grey,
-                              onTap: () => setState(() => _selectedFilter = 3),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterChip(
-                              label: "Pending",
-                              selected: _selectedFilter == 4,
-                              color: Colors.amber.shade700,
-                              onTap: () => setState(() => _selectedFilter = 4),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      // -------- Driver Network List / Loading / Empty --------
-                      if (state is BrokerDriverNetworkLoadingState) ...[
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 40),
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              color: Appcolors.secondaryPurple,
-                            ),
-                          ),
-                        ),
-                      ] else if (filteredDrivers.isEmpty) ...[
-                        const _EmptyState(),
-                      ] else ...[
-                        if (activeDrivers.isNotEmpty) ...[
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              horizontalPadding,
-                              6,
-                              horizontalPadding,
-                              6,
-                            ),
-                            child: Text(
-                              "Active Network Drivers (${activeDrivers.length})",
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              horizontalPadding,
-                              4,
-                              horizontalPadding,
-                              16,
-                            ),
-                            itemCount: activeDrivers.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              return _NetworkDriverCard(
-                                driver: activeDrivers[index],
-                              );
-                            },
-                          ),
-                        ],
-                        if (pendingDrivers.isNotEmpty) ...[
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              horizontalPadding,
-                              4,
-                              horizontalPadding,
-                              6,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.hourglass_top_rounded,
-                                  size: 15,
-                                  color: Colors.amber[800],
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  "Pending Verification / Approval (${pendingDrivers.length})",
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.amber[800],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              horizontalPadding,
-                              4,
-                              horizontalPadding,
-                              24,
-                            ),
-                            itemCount: pendingDrivers.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              return _NetworkDriverCard(
-                                driver: pendingDrivers[index],
-                              );
-                            },
-                          ),
-                        ],
-                      ],
-                    ],
-                  ),
+      appBar: HciAppBar(
+        title: 'Fleet network',
+        showBack: false,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: HciHeaderPill(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const BrokerFleetLiveMapPage()),
                 );
               },
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.map_rounded, color: Colors.white, size: 15),
+                  SizedBox(width: 4),
+                  Text(
+                    'Map',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          HciHeaderPill(
+            onTap: _openAddDriverSheet,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 15),
+                SizedBox(width: 4),
+                Text(
+                  '+ Add',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      body: HciModuleCanvas(
+        child: BlocBuilder<BrokerDriverNetworkCubit, BrokerDriverNetworkState>(
+          builder: (context, state) {
+            List<Map<String, dynamic>> allDrivers = [];
+            if (state is BrokerDriverNetworkLoadedState) {
+              allDrivers = state.drivers;
+            }
+
+            // Filter drivers by search query and availability filter
+            final query = _searchController.text.trim().toLowerCase();
+            final filteredDrivers = allDrivers.where((d) {
+              final name =
+                  (d['driver_name'] ?? d['name'] ?? '').toString().toLowerCase();
+              final vehicleNum = (d['vehicle_number'] ??
+                      d['vehicle_num'] ??
+                      d['vehicle_type'] ??
+                      '')
+                  .toString()
+                  .toLowerCase();
+              final matchesQuery = query.isEmpty ||
+                  name.contains(query) ||
+                  vehicleNum.contains(query);
+
+              final presence = BrokerDriverNetworkCubit.evaluatePresence(d);
+
+              final matchesFilter = switch (_selectedFilter) {
+                1 => presence.isEmailVerified &&
+                    presence.isNetworkActive &&
+                    presence.isOnline &&
+                    !presence.isOnTrip,
+                2 => presence.isOnTrip,
+                3 => !presence.isOnline && !presence.isOnTrip,
+                4 => !presence.isEmailVerified || !presence.isNetworkActive,
+                _ => true,
+              };
+
+              return matchesQuery && matchesFilter;
+            }).toList();
+
+            final pendingDrivers = filteredDrivers.where((d) {
+              final p = BrokerDriverNetworkCubit.evaluatePresence(d);
+              return !p.isEmailVerified || !p.isNetworkActive;
+            }).toList();
+            final activeDrivers = filteredDrivers.where((d) {
+              final p = BrokerDriverNetworkCubit.evaluatePresence(d);
+              return p.isEmailVerified && p.isNetworkActive;
+            }).toList();
+
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(0, 14, 0, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      "${allDrivers.length} drivers in your network",
+                      style: AppTextStyles.body(size: 12.5, color: p.textSecondary, weight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // -------- Pending Join Requests --------
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: BrokerDriverRequestsWidget(),
+                  ),
+
+                  // -------- Search --------
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: _SearchField(
+                      controller: _searchController,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // -------- Filter chips --------
+                  SizedBox(
+                    height: 38,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      children: [
+                        _FilterChip(
+                          label: "All",
+                          selected: _selectedFilter == 0,
+                          color: p.accent,
+                          onTap: () => setState(() => _selectedFilter = 0),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: "Online",
+                          selected: _selectedFilter == 1,
+                          color: HciBrand.mint,
+                          onTap: () => setState(() => _selectedFilter = 1),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: "On Ride",
+                          selected: _selectedFilter == 2,
+                          color: HciBrand.amber,
+                          onTap: () => setState(() => _selectedFilter = 2),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: "Offline",
+                          selected: _selectedFilter == 3,
+                          color: p.textMuted,
+                          onTap: () => setState(() => _selectedFilter = 3),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: "Pending",
+                          selected: _selectedFilter == 4,
+                          color: HciBrand.amber,
+                          onTap: () => setState(() => _selectedFilter = 4),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // -------- Driver Network List / Loading / Empty --------
+                  if (state is BrokerDriverNetworkLoadingState) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 40),
+                      child: Center(
+                        child: CircularProgressIndicator(color: p.accent),
+                      ),
+                    ),
+                  ] else if (filteredDrivers.isEmpty) ...[
+                    const _EmptyState(),
+                  ] else ...[
+                    if (activeDrivers.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: Text(
+                          "Active Network Drivers (${activeDrivers.length})",
+                          style: AppTextStyles.display(
+                            size: 13.5,
+                            weight: FontWeight.w800,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                      ),
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        itemCount: activeDrivers.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          return _NetworkDriverCard(
+                            driver: activeDrivers[index],
+                          );
+                        },
+                      ),
+                    ],
+                    if (pendingDrivers.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.hourglass_top_rounded,
+                              size: 15,
+                              color: HciBrand.amber,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              "Pending Verification / Approval (${pendingDrivers.length})",
+                              style: AppTextStyles.display(
+                                size: 13.5,
+                                weight: FontWeight.w800,
+                                color: HciBrand.amber,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        itemCount: pendingDrivers.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          return _NetworkDriverCard(
+                            driver: pendingDrivers[index],
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ],
+              ),
             );
           },
         ),

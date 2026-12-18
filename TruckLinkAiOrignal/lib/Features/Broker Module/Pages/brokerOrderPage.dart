@@ -1,8 +1,10 @@
 
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/Pages/orderDetailPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/getBrokerOrderDetail/getBrokerOrderDetailCubit.dart';
@@ -133,100 +135,115 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return BlocProvider.value(
       value: _getBrokerOrderDetailCubit,
       child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: _buildAppBar(context),
-        body: BlocBuilder<GetBrokerOrderDetailCubit, GetBrokerOrderDetailState>(
-          builder: (context, state) {
-            final List<Map<String, dynamic>> allOrders =
-                state is GetBrokerOrderDetailLoadedState
-                    ? _sortedNewestFirst(state.orderDetails)
-                    : const [];
+        appBar: _buildAppBar(context, p),
+        body: HciModuleCanvas(
+          child: BlocBuilder<GetBrokerOrderDetailCubit, GetBrokerOrderDetailState>(
+            builder: (context, state) {
+              final List<Map<String, dynamic>> allOrders =
+                  state is GetBrokerOrderDetailLoadedState
+                      ? _sortedNewestFirst(state.orderDetails)
+                      : const [];
 
-            return Column(
-              children: [
-                const SizedBox(height: 12),
-                _buildTabBar(state is GetBrokerOrderDetailLoadedState ? allOrders : null),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: List.generate(_tabLabels.length, (index) {
-                      return _buildOrderListForTab(state, allOrders, index);
-                    }),
+              return Column(
+                children: [
+                  const SizedBox(height: 12),
+                  _buildTabBar(state is GetBrokerOrderDetailLoadedState ? allOrders : null, p),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: List.generate(_tabLabels.length, (index) {
+                        return _buildOrderListForTab(state, allOrders, index);
+                      }),
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final appBarTheme = Theme.of(context).appBarTheme;
-    return AppBar(
-      backgroundColor: appBarTheme.backgroundColor ?? Theme.of(context).cardColor,
-      automaticallyImplyLeading: false,
-      leading: widget.showBackButton
-          ? IconButton(
-              icon: Icon(Icons.arrow_back_ios_new_rounded, color: colorScheme.onSurface, size: 20),
-              tooltip: 'Back',
-              onPressed: () => Navigator.of(context).maybePop(),
-            )
-          : null,
-      elevation: 0.5,
-      shadowColor: Colors.black.withValues(alpha: 0.05),
-      surfaceTintColor: appBarTheme.surfaceTintColor ?? Theme.of(context).cardColor,
-      title: _isSearching
-          ? TextField(
-              controller: _searchController,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              cursorColor: Appcolors.secondaryPurple,
-              style: TextStyle(color: colorScheme.onSurface, fontSize: 15),
-              decoration: InputDecoration(
-                hintText: "Search by Order Number",
-                hintStyle: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14),
-                border: InputBorder.none,
-                prefixText: "# ",
-                prefixStyle: TextStyle(
-                  color: Appcolors.secondaryPurple,
-                  fontWeight: FontWeight.w700,
+  PreferredSizeWidget _buildAppBar(BuildContext context, HciModulePalette p) {
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(kToolbarHeight),
+      child: Container(
+        decoration: BoxDecoration(gradient: p.headerGradient),
+        child: AppBar(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          automaticallyImplyLeading: false,
+          leading: widget.showBackButton
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 19),
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                )
+              : null,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          title: _isSearching
+              ? TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  cursorColor: Colors.white,
+                  style: AppTextStyles.body(size: 15, color: Colors.white),
+                  decoration: InputDecoration(
+                    filled: false,
+                    hintText: "Search by Order Number",
+                    hintStyle: AppTextStyles.body(
+                      size: 14,
+                      color: Colors.white.withValues(alpha: 0.72),
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    prefixText: "# ",
+                    prefixStyle: AppTextStyles.display(
+                      size: 15,
+                      color: Colors.white,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                )
+              : Text(
+                  "Orders",
+                  style: AppTextStyles.display(
+                    size: 17,
+                    color: Colors.white,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+          centerTitle: false,
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: HciHeaderPill(
+                onTap: _toggleSearch,
+                child: Icon(
+                  _isSearching ? Icons.close_rounded : Icons.search_rounded,
+                  color: Colors.white,
+                  size: 18,
                 ),
               ),
-              onChanged: (value) => setState(() => _searchQuery = value),
-            )
-          : Text(
-              "Order History",
-              style: TextStyle(
-                color: colorScheme.onSurface,
-                fontWeight: FontWeight.w700,
-                fontSize: 18,
-              ),
             ),
-      centerTitle: false,
-      actions: [
-        IconButton(
-          icon: Icon(
-            _isSearching ? Icons.close_rounded : Icons.search,
-            color: colorScheme.onSurface,
-          ),
-          tooltip: _isSearching ? 'Close search' : 'Search by Order Number',
-          onPressed: _toggleSearch,
+          ],
         ),
-        const SizedBox(width: 4),
-      ],
+      ),
     );
   }
 
   /// [orders] is null while loading, which hides the per-tab counts.
-  Widget _buildTabBar(List<Map<String, dynamic>>? orders) {
-    final theme = Theme.of(context);
+  Widget _buildTabBar(List<Map<String, dynamic>>? orders, HciModulePalette p) {
     List<int>? counts;
     if (orders != null) {
       final searched = orders.where(_matchesSearch).toList();
@@ -243,18 +260,12 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
         // bar scrolls there instead of truncating labels.
         final bool scrollable = constraints.maxWidth < 600;
         return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 10),
-          padding: const EdgeInsets.all(3),
+          margin: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: theme.cardColor,
-            borderRadius: BorderRadius.circular(30),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            color: p.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.border),
           ),
           child: TabBar(
             controller: _tabController,
@@ -262,26 +273,19 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
             tabAlignment: scrollable ? TabAlignment.start : TabAlignment.fill,
             labelPadding: const EdgeInsets.symmetric(horizontal: 14),
             indicator: BoxDecoration(
-              color: Appcolors.secondaryPurple,
-              borderRadius: BorderRadius.circular(30),
-              boxShadow: [
-                BoxShadow(
-                  color: Appcolors.secondaryPurple.withValues(alpha: 0.3),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              color: p.accent,
+              borderRadius: BorderRadius.circular(10),
             ),
             indicatorSize: TabBarIndicatorSize.tab,
             labelColor: Colors.white,
-            unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-            labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-            unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12.5),
+            unselectedLabelColor: p.textSecondary,
+            labelStyle: AppTextStyles.display(size: 12, weight: FontWeight.w700),
+            unselectedLabelStyle: AppTextStyles.body(size: 12, weight: FontWeight.w500),
             dividerColor: Colors.transparent,
-            splashBorderRadius: BorderRadius.circular(30),
+            splashBorderRadius: BorderRadius.circular(10),
             tabs: List.generate(_tabLabels.length, (i) {
               final label = counts == null ? _tabLabels[i] : "${_tabLabels[i]} (${counts[i]})";
-              return Tab(height: 38, text: label);
+              return Tab(height: 36, text: label);
             }),
           ),
         );
@@ -311,8 +315,9 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
       return _buildEmptyState(tabIndex);
     }
 
+    final p = HciModulePalette.of(context);
     return RefreshIndicator(
-      color: Appcolors.secondaryPurple,
+      color: p.accent,
       onRefresh: () async => _subscribeToOrders(),
       child: ListView.builder(
         key: PageStorageKey<String>('broker_orders_tab_$tabIndex'),
@@ -329,6 +334,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
   }
 
   Widget _buildErrorState(String error) {
+    final p = HciModulePalette.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -338,22 +344,22 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
             Icon(
               Icons.error_outline_rounded,
               size: 48,
-              color: Colors.red.shade300,
+              color: HciBrand.coral.withValues(alpha: 0.7),
             ),
             const SizedBox(height: 12),
             Text(
               "Couldn't load your orders",
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-                color: Theme.of(context).colorScheme.onSurface,
+              style: AppTextStyles.display(
+                weight: FontWeight.w700,
+                size: 15,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               error,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: AppTextStyles.body(size: 12, color: p.textSecondary),
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
@@ -361,7 +367,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
               icon: const Icon(Icons.refresh, size: 18),
               label: const Text("Retry"),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Appcolors.secondaryPurple,
+                backgroundColor: p.accent,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
@@ -369,7 +375,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
                   vertical: 10,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
             ),
@@ -380,6 +386,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
   }
 
   Widget _buildEmptyState(int tabIndex) {
+    final p = HciModulePalette.of(context);
     final currentLabel = _tabLabels[tabIndex];
     final bool searching = _normalizeOrderQuery(_searchQuery).isNotEmpty;
     return LayoutBuilder(
@@ -393,15 +400,15 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: Appcolors.secondaryPurple.withValues(alpha: 0.08),
+                      color: p.accentSoft,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       searching ? Icons.search_off_rounded : Icons.inventory_2_outlined,
-                      size: 40,
-                      color: Appcolors.secondaryPurple,
+                      size: 38,
+                      color: p.accent,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -412,10 +419,10 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
                             ? "No orders yet"
                             : "No $currentLabel orders"),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: Theme.of(context).colorScheme.onSurface,
+                    style: AppTextStyles.display(
+                      weight: FontWeight.w700,
+                      size: 15,
+                      color: p.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -423,7 +430,7 @@ class _BrokerOrderPageState extends State<BrokerOrderPage>
                     searching
                         ? "Check the Order Number or try another tab"
                         : "Your orders will show up here",
-                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: AppTextStyles.body(size: 12, color: p.textSecondary),
                   ),
                 ],
               ),

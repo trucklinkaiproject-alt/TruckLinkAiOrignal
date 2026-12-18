@@ -1,7 +1,9 @@
 // lib/Features/User Module/Widgets/aiRecommendationCard.dart
 import 'package:flutter/material.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/brokerRecommendationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/brokerMetricRow.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerCubit.dart';
@@ -34,8 +36,8 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
   Widget build(BuildContext context) {
     final rec = widget.recommendation;
     final live = widget.liveBrokerData;
-    final theme = Theme.of(context);
-    final bool isDark = theme.brightness == Brightness.dark;
+    final p = HciModulePalette.of(context);
+    final bool isDark = p.isDark;
 
     // Resolve live Firestore fields over initial ML payload snapshot when present
     final String displayName = live != null
@@ -81,96 +83,143 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
         ? (live['nearestDriverDistanceKm'] as num).toDouble().abs()
         : rec.nearestDriverDistanceKm.abs();
 
-    final Color badgeColor = isDark ? Appcolors.primaryBlue : _cobaltBlue;
-    final Color cardBorder = isDark
-        ? Appcolors.primaryBlue.withValues(alpha: 0.48)
-        : const Color(0xFFC5DBFC);
+    final Color badgeColor = isDark ? HciBrand.indigo : _cobaltBlue;
+    final int matchPct = (rec.recommendationScore * 100).round().clamp(0, 100);
 
     return Padding(
       padding: const EdgeInsets.only(top: 13, bottom: 14),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Material(
-            color: theme.cardColor,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              onTap: widget.onTap,
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(16, 22, 16, 14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: cardBorder, width: 1.3),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Appcolors.primaryBlue
-                          .withValues(alpha: isDark ? 0.14 : 0.06),
-                      blurRadius: 14,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: p.aiCardGradient,
+                stops: const [0.0, 0.54, 1.0],
+              ),
+              border: Border.all(color: p.aiCardBorder, width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: isDark
+                      ? const Color(0x59000000)
+                      : const Color(0x1F2563EB),
+                  blurRadius: 22,
+                  offset: const Offset(0, 8),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    BrokerMetricRow(
-                      name: displayName,
-                      photoUrl: displayPhoto,
-                      rating: displayRating,
-                      totalReviews: displayReviews,
-                      location: displayLocation,
-                      completedOrdersCount: displayCompletedOrders,
-                      isVerified: displayVerified,
-                      distanceKm: displayDistanceKm,
-                      isOffline: false,
-                    ),
-                    const SizedBox(height: 10),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => setState(() => _showDetails = !_showDetails),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _showDetails
-                                  ? Icons.keyboard_arrow_up_rounded
-                                  : Icons.keyboard_arrow_down_rounded,
-                              size: 18,
-                              color: badgeColor,
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                onTap: widget.onTap,
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: BrokerMetricRow(
+                              name: displayName,
+                              photoUrl: displayPhoto,
+                              rating: displayRating,
+                              totalReviews: displayReviews,
+                              location: displayLocation,
+                              completedOrdersCount: displayCompletedOrders,
+                              isVerified: displayVerified,
+                              distanceKm: displayDistanceKm,
+                              isOffline: false,
                             ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
+                          ),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 44,
+                                  height: 44,
+                                  child: CircularProgressIndicator(
+                                    value: matchPct / 100.0,
+                                    strokeWidth: 4,
+                                    backgroundColor: p.border,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      p.primaryAction,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '$matchPct%',
+                                  style: AppTextStyles.display(
+                                    size: 11,
+                                    weight: FontWeight.w800,
+                                    color: p.accent,
+                                    tabular: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () =>
+                            setState(() => _showDetails = !_showDetails),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
                                 _showDetails
-                                    ? 'Hide metrics & score breakdown'
-                                    : 'View metrics & score breakdown',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: badgeColor,
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                size: 18,
+                                color: p.accent,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  _showDetails
+                                      ? 'Hide metrics & score breakdown'
+                                      : 'View metrics & score breakdown',
+                                  style: AppTextStyles.body(
+                                    size: 12,
+                                    weight: FontWeight.w700,
+                                    color: p.accent,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    if (_showDetails)
-                      _buildBreakdownPanel(
-                        context,
-                        rec,
-                        liveActiveDrivers: live != null
-                            ? (live['onlineMatchingDriverCount'] as num?)?.toInt()
-                            : null,
-                        liveRating: displayRating,
-                        liveReviews: displayReviews,
-                        liveDistanceKm: displayDistanceKm,
-                      ),
-                  ],
+                      if (_showDetails)
+                        _buildBreakdownPanel(
+                          context,
+                          rec,
+                          liveActiveDrivers: live != null
+                              ? (live['onlineMatchingDriverCount'] as num?)
+                                  ?.toInt()
+                              : null,
+                          liveRating: displayRating,
+                          liveReviews: displayReviews,
+                          liveDistanceKm: displayDistanceKm,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -183,7 +232,9 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               decoration: BoxDecoration(
-                color: badgeColor,
+                gradient: LinearGradient(
+                  colors: [badgeColor, HciBrand.blue],
+                ),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(

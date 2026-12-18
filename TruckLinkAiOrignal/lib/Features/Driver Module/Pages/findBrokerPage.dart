@@ -1,10 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Models/driverModel.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverTruckDetailsPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverCubit.dart';
@@ -454,90 +456,46 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
     final bool hasConnectedBroker =
         currentDriver != null && (currentDriver.brokerId ?? '').trim().isNotEmpty;
 
+    final p = HciModulePalette.of(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 20 : width * 0.12;
+      appBar: HciAppBar(
+        title: hasConnectedBroker ? "Broker Network" : "Find Broker",
+        subtitle: hasConnectedBroker
+            ? "Manage your broker connection"
+            : "Request to join a broker network",
+      ),
+      body: HciModuleCanvas(
+        child: BlocConsumer<FindBrokerCubit, FindBrokerState>(
+          listener: (context, state) {
+            if (state is FindBrokerSuccessState) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(state.successMessage),
+                  backgroundColor: p.accent,
+                ),
+              );
+            }
 
-            return BlocConsumer<FindBrokerCubit, FindBrokerState>(
-              listener: (context, state) {
-                if (state is FindBrokerSuccessState) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(state.successMessage),
-                      backgroundColor: Appcolors.tertiaryGreen,
-                    ),
-                  );
-                }
+            if (state is FindBrokerErrorState) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(state.errorMessage),
+                  backgroundColor: HciBrand.coral,
+                ),
+              );
+            }
+          },
+          builder: (context, state) {
+            return Column(
+              children: [
+                const SizedBox(height: 12),
 
-                if (state is FindBrokerErrorState) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(state.errorMessage),
-                      backgroundColor: Colors.red[700],
-                    ),
-                  );
-                }
-              },
-              builder: (context, state) {
-                return Column(
-                  children: [
-                    // -------- Header --------
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        15,
-                        horizontalPadding,
-                        12,
-                      ),
-                      child: Row(
-                        children: [
-                          BackArrowButton(onTap: () => Navigator.pop(context)),
-                          SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  hasConnectedBroker ? "Broker Network" : "Find a Broker",
-                                  style: TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  hasConnectedBroker
-                                      ? "Manage your current Broker or leave to join another"
-                                      : "Discover registered Brokers to join network",
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: Colors.grey,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // -------- Current Broker Network Card --------
-                    if (hasConnectedBroker)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          4,
-                          horizontalPadding,
-                          10,
-                        ),
-                        child: Container(
-                          width: double.infinity,
+                // -------- Current Broker Network Card --------
+                if (hasConnectedBroker)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: Container(
+                      width: double.infinity,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: Theme.of(context).cardColor,
@@ -681,60 +639,49 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
 
                     // -------- Search Bar --------
                     Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: horizontalPadding,
-                        vertical: 8,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
                       ),
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (query) {
-                          context.read<FindBrokerCubit>().searchBrokers(query);
-                        },
-                        style: const TextStyle(fontSize: 14.5),
-                        decoration: InputDecoration(
-                          hintText: "Search broker by name...",
-                          hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
-                          prefixIcon: Icon(
-                            Icons.search,
-                            color: Colors.grey[500],
-                            size: 22,
-                          ),
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 18),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    context
-                                        .read<FindBrokerCubit>()
-                                        .searchBrokers('');
-                                  },
-                                )
-                              : null,
-                          filled: true,
-                          fillColor: Theme.of(context).cardColor,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: Colors.grey.withValues(alpha: 0.15),
+                      child: HciCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        radius: 14,
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (query) {
+                            context.read<FindBrokerCubit>().searchBrokers(query);
+                          },
+                          style: AppTextStyles.body(color: p.textPrimary).copyWith(fontWeight: FontWeight.w600),
+                          decoration: InputDecoration(
+                            hintText: "Search broker by name...",
+                            hintStyle: AppTextStyles.body(color: p.textMuted),
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              color: p.textMuted,
+                              size: 20,
                             ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: const BorderSide(
-                              color: Appcolors.secondaryPurple,
-                              width: 1.6,
-                            ),
+                            suffixIcon: _searchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: Icon(Icons.clear, size: 18, color: p.textMuted),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      context
+                                          .read<FindBrokerCubit>()
+                                          .searchBrokers('');
+                                    },
+                                  )
+                                : null,
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                           ),
                         ),
                       ),
                     ),
 
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
 
                     // -------- Broker List --------
                     Expanded(
@@ -742,14 +689,12 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                         context: context,
                         state: state,
                         driver: currentDriver,
-                        horizontalPadding: horizontalPadding,
+                        horizontalPadding: 16,
                       ),
                     ),
                   ],
                 );
               },
-            );
-          },
         ),
       ),
     );

@@ -462,9 +462,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
-import 'package:trucklinkai_orignal/Features/Auth/Widgets/continueButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/shipperbottomnavbar.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqcubit.dart';
@@ -563,527 +563,520 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String brokerId = _brokerId;
     final String currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: StreamBuilder<DocumentSnapshot>(
-          stream: brokerId.isNotEmpty
-              ? FirebaseFirestore.instance
-                  .collection("Broker")
-                  .doc(brokerId)
-                  .snapshots()
-              : const Stream.empty(),
-          builder: (context, brokerSnap) {
-            final liveBrokerData =
-                brokerSnap.hasData && brokerSnap.data?.data() != null
-                    ? brokerSnap.data!.data() as Map<String, dynamic>
-                    : widget.brokerData;
+    return StreamBuilder<DocumentSnapshot>(
+      stream: brokerId.isNotEmpty
+          ? FirebaseFirestore.instance
+              .collection('Broker')
+              .doc(brokerId)
+              .snapshots()
+          : const Stream.empty(),
+      builder: (context, brokerSnap) {
+        final liveBrokerData =
+            brokerSnap.hasData && brokerSnap.data?.data() != null
+                ? brokerSnap.data!.data() as Map<String, dynamic>
+                : widget.brokerData;
 
-            final String brokerName =
-                (liveBrokerData["name"] ?? widget.brokerData["name"] ?? "Broker")
-                    .toString();
-            final String brokerPhone = (liveBrokerData["phone"] ??
-                    widget.brokerData["phone"] ??
-                    "Not specified")
+        final String brokerName =
+            (liveBrokerData['name'] ?? widget.brokerData['name'] ?? 'Broker')
                 .toString();
-            final String brokerEmail = (liveBrokerData["email"] ??
-                    widget.brokerData["email"] ??
-                    "Not specified")
-                .toString();
-            final String brokerLocation = (liveBrokerData["location"] ??
-                    widget.brokerData["location"] ??
-                    "Not specified")
-                .toString();
+        final String brokerPhone = (liveBrokerData['phone'] ??
+                widget.brokerData['phone'] ??
+                'Not specified')
+            .toString();
+        final String brokerEmail = (liveBrokerData['email'] ??
+                widget.brokerData['email'] ??
+                'Not specified')
+            .toString();
+        final String brokerLocation = (liveBrokerData['location'] ??
+                widget.brokerData['location'] ??
+                'Not specified')
+            .toString();
 
-            final double rating = (liveBrokerData["rating"] as num?)?.toDouble() ??
-                (liveBrokerData["overall_rating"] as num?)?.toDouble() ??
-                0.0;
-            final int totalReviews =
-                (liveBrokerData["total_reviews"] as num?)?.toInt() ??
-                    (liveBrokerData["reviews"] as num?)?.toInt() ??
-                    (liveBrokerData["review_count"] as num?)?.toInt() ??
-                    0;
+        final double rating = (liveBrokerData['rating'] as num?)?.toDouble() ??
+            (liveBrokerData['overall_rating'] as num?)?.toDouble() ??
+            0.0;
+        final int totalReviews =
+            (liveBrokerData['total_reviews'] as num?)?.toInt() ??
+                (liveBrokerData['reviews'] as num?)?.toInt() ??
+                (liveBrokerData['review_count'] as num?)?.toInt() ??
+                0;
 
-            final String ratingDisplay = rating > 0
-                ? "$rating (${totalReviews > 0 ? totalReviews : 1} ${totalReviews == 1 ? 'review' : 'reviews'})"
-                : "No reviews yet (0.0)";
+        final String ratingDisplay = rating > 0
+            ? '$rating (${totalReviews > 0 ? totalReviews : 1} ${totalReviews == 1 ? 'review' : 'reviews'})'
+            : 'No reviews yet (0.0)';
 
-            final int totalReqCount =
-                (liveBrokerData["total_requests"] as num?)?.toInt() ?? 0;
-            final int acceptedReqCount =
-                (liveBrokerData["accepted_requests"] as num?)?.toInt() ?? 0;
-            final double computedAccRate = totalReqCount > 0
-                ? ((acceptedReqCount.clamp(0, totalReqCount) / totalReqCount) * 100.0)
-                    .clamp(0.0, 100.0)
-                : ((liveBrokerData["acceptance_rate"] as num?)?.toDouble() ?? 0.0)
-                    .clamp(0.0, 100.0);
-            final String acceptanceDisplay =
-                "${computedAccRate.toStringAsFixed(1)}% ($acceptedReqCount/$totalReqCount)";
+        final int totalReqCount =
+            (liveBrokerData['total_requests'] as num?)?.toInt() ?? 0;
+        final int acceptedReqCount =
+            (liveBrokerData['accepted_requests'] as num?)?.toInt() ?? 0;
+        final double computedAccRate = totalReqCount > 0
+            ? ((acceptedReqCount.clamp(0, totalReqCount) / totalReqCount) * 100.0)
+                .clamp(0.0, 100.0)
+            : ((liveBrokerData['acceptance_rate'] as num?)?.toDouble() ?? 0.0)
+                .clamp(0.0, 100.0);
+        final String acceptanceDisplay =
+            '${computedAccRate.toStringAsFixed(1)}% ($acceptedReqCount/$totalReqCount)';
 
-            final int docCompletedOrders =
-                _resolveCompletedOrdersFromMap(liveBrokerData);
+        final int docCompletedOrders =
+            _resolveCompletedOrdersFromMap(liveBrokerData);
 
-            final bool isOfflineBrokerContext =
-                widget.brokerData['isOfflineContext'] == true ||
-                    liveBrokerData['is_online'] == false ||
-                    (liveBrokerData['availability_status'] ?? '')
-                            .toString()
-                            .toLowerCase()
-                            .trim() ==
-                        'offline' ||
-                    (liveBrokerData['status'] ?? '')
-                            .toString()
-                            .toLowerCase()
-                            .trim() ==
-                        'offline' ||
-                    liveBrokerData['hasMatchingOnRideDriver'] == true;
+        final bool isOfflineBrokerContext =
+            widget.brokerData['isOfflineContext'] == true ||
+                liveBrokerData['is_online'] == false ||
+                (liveBrokerData['availability_status'] ?? '')
+                        .toString()
+                        .toLowerCase()
+                        .trim() ==
+                    'offline' ||
+                (liveBrokerData['status'] ?? '')
+                        .toString()
+                        .toLowerCase()
+                        .trim() ==
+                    'offline' ||
+                liveBrokerData['hasMatchingOnRideDriver'] == true;
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 22 : width * 0.12;
+        final String initials = brokerName
+            .trim()
+            .split(RegExp(r'\s+'))
+            .map((w) => w.isNotEmpty ? w[0] : '')
+            .take(2)
+            .join()
+            .toUpperCase();
 
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: horizontalPadding,
-                      vertical: 15,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // -------- Header --------
-                        Row(
-                          children: [
-                            BackArrowButton(onTap: () => Navigator.pop(context)),
-                            SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                brokerName,
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        SizedBox(height: isMobile ? 22 : 28),
-
-                        // -------- Broker Details --------
-                        const _SectionLabel("Broker Details"),
-                        const SizedBox(height: 10),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.04),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _DetailRow(
-                                icon: Icons.badge_outlined,
-                                label: "Broker ID",
-                                value: brokerId,
-                              ),
-                              _DetailRow(
-                                icon: Icons.location_on_outlined,
-                                label: "Location",
-                                value: brokerLocation,
-                              ),
-                              _DetailRow(
-                                icon: Icons.call_outlined,
-                                label: "Contact No",
-                                value: brokerPhone,
-                              ),
-                              _DetailRow(
-                                icon: Icons.email_outlined,
-                                label: "Email",
-                                value: brokerEmail,
-                              ),
-                              _DetailRow(
-                                icon: Icons.star_rounded,
-                                label: "Ratings",
-                                value: ratingDisplay,
-                              ),
-                              _DetailRow(
-                                icon: Icons.verified_outlined,
-                                label: "Acceptance Rate",
-                                value: acceptanceDisplay,
-                              ),
-                              StreamBuilder<QuerySnapshot>(
-                                stream: _completedOrdersStream,
-                                builder: (context, orderSnap) {
-                                  int liveOrdersCount = 0;
-                                  if (orderSnap.hasData) {
-                                    final Set<String> seenIds = {};
-                                    for (final doc in orderSnap.data!.docs) {
-                                      if (!seenIds.add(doc.id)) continue;
-                                      final d = doc.data() as Map<String, dynamic>;
-                                      final st = (d['status'] ?? '')
-                                          .toString()
-                                          .toLowerCase()
-                                          .trim();
-                                      if (st == 'completed' || st == 'delivered') {
-                                        liveOrdersCount++;
-                                      }
-                                    }
-                                  }
-                                  final int effectiveCompleted =
-                                      liveOrdersCount > docCompletedOrders
-                                          ? liveOrdersCount
-                                          : docCompletedOrders;
-                                  return _DetailRow(
-                                    icon: Icons.check_circle_outline_rounded,
-                                    label: "Completed Orders",
-                                    value: "$effectiveCompleted",
-                                    isLast: true,
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        SizedBox(height: isMobile ? 22 : 28),
-
-                        // -------- Pre-Acceptance Chat with Broker --------
-                        InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () {
-                            final String chatId =
-                                getDeterministicChatId(currentUserId, brokerId);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => BrokerChatPage(
-                                  chatId: chatId,
-                                  brokerId: brokerId,
-                                  brokerName: brokerName,
-                                  receiverId: brokerId,
-                                  receiverName: brokerName,
-                                  receiverRole: 'Broker',
-                                ),
-                              ),
-                            );
-                          },
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Appcolors.secondaryPurple.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
+        return Scaffold(
+          appBar: HciAppBar(title: 'Broker profile', subtitle: brokerName),
+          body: HciModuleCanvas(
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                    child: HciResponsiveContainer(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          HciCard(
+                            padding: const EdgeInsets.all(15),
                             child: Row(
                               children: [
                                 Container(
-                                  width: 44,
-                                  height: 44,
+                                  width: 48,
+                                  height: 48,
                                   decoration: BoxDecoration(
-                                    color: Appcolors.secondaryPurple,
-                                    shape: BoxShape.circle,
+                                    color: HciBrand.navy,
+                                    borderRadius: BorderRadius.circular(13),
                                   ),
-                                  child: const Icon(
-                                    Icons.chat_bubble_outline_rounded,
-                                    color: Colors.white,
-                                    size: 20,
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    initials.isNotEmpty ? initials : 'B',
+                                    style: AppTextStyles.display(
+                                      size: 16,
+                                      weight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
-                                SizedBox(width: 14),
+                                const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        "Chat with Broker",
-                                        style: TextStyle(
-                                          color: Theme.of(context).colorScheme.onSurface,
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w700,
+                                        brokerName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.display(
+                                          size: 15.5,
+                                          weight: FontWeight.w800,
+                                          color: p.textPrimary,
                                         ),
                                       ),
-                                      const SizedBox(height: 3),
+                                      const SizedBox(height: 2),
                                       Text(
-                                        "Discuss your requirements directly before or after acceptance",
-                                        style: TextStyle(
-                                          color: Colors.grey[600],
-                                          fontSize: 11.5,
+                                        brokerLocation,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.body(
+                                          size: 12,
+                                          color: p.textSecondary,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                Icon(
-                                  Icons.arrow_forward_ios,
-                                  color: Appcolors.secondaryPurple,
-                                  size: 16,
+                                HciStatusBadge.fromStatus(
+                                  isOfflineBrokerContext ? 'offline' : 'online',
+                                  customLabel: isOfflineBrokerContext
+                                      ? 'Offline'
+                                      : 'Online',
                                 ),
                               ],
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 12),
 
-                        SizedBox(height: isMobile ? 26 : 32),
+                          StreamBuilder<QuerySnapshot>(
+                            stream: _completedOrdersStream,
+                            builder: (context, orderSnap) {
+                              int liveOrdersCount = 0;
+                              if (orderSnap.hasData) {
+                                final Set<String> seenIds = {};
+                                for (final doc in orderSnap.data!.docs) {
+                                  if (!seenIds.add(doc.id)) continue;
+                                  final d = doc.data() as Map<String, dynamic>;
+                                  final st = (d['status'] ?? '')
+                                      .toString()
+                                      .toLowerCase()
+                                      .trim();
+                                  if (st == 'completed' || st == 'delivered') {
+                                    liveOrdersCount++;
+                                  }
+                                }
+                              }
+                              final int effectiveCompleted =
+                                  liveOrdersCount > docCompletedOrders
+                                      ? liveOrdersCount
+                                      : docCompletedOrders;
 
-                        if (isOfflineBrokerContext) ...[
-                          Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.only(bottom: 14),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Colors.amber.withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  size: 18,
-                                  color: Colors.amber[800],
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    "You can send a request to this broker. They will be able to review your request when they come online.",
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      height: 1.35,
-                                      fontWeight: FontWeight.w500,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface,
+                              return Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: HciKpiTile(
+                                          tone: HciKpiTone.amber,
+                                          label: 'Rating',
+                                          value: rating > 0
+                                              ? '${rating.toStringAsFixed(1)} ★'
+                                              : 'New',
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: HciKpiTile(
+                                          tone: HciKpiTone.mint,
+                                          label: 'Completed Orders',
+                                          value: '$effectiveCompleted',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  HciCard(
+                                    padding: const EdgeInsets.all(15),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _DetailRow(
+                                          icon: Icons.badge_outlined,
+                                          label: 'Broker ID',
+                                          value: brokerId,
+                                        ),
+                                        _DetailRow(
+                                          icon: Icons.location_on_outlined,
+                                          label: 'Location',
+                                          value: brokerLocation,
+                                        ),
+                                        _DetailRow(
+                                          icon: Icons.call_outlined,
+                                          label: 'Contact No',
+                                          value: brokerPhone,
+                                        ),
+                                        _DetailRow(
+                                          icon: Icons.email_outlined,
+                                          label: 'Email',
+                                          value: brokerEmail,
+                                        ),
+                                        _DetailRow(
+                                          icon: Icons.star_rounded,
+                                          label: 'Ratings',
+                                          value: ratingDisplay,
+                                        ),
+                                        _DetailRow(
+                                          icon: Icons.verified_outlined,
+                                          label: 'Acceptance Rate',
+                                          value: acceptanceDisplay,
+                                        ),
+                                        _DetailRow(
+                                          icon: Icons.check_circle_outline_rounded,
+                                          label: 'Completed Orders',
+                                          value: '$effectiveCompleted',
+                                          isLast: true,
+                                        ),
+                                      ],
                                     ),
                                   ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 14),
+
+                          if (isOfflineBrokerContext)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: HciNestedCard(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 18,
+                                      color: HciBrand.amber,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'You can send a request to this broker. They will be able to review your request when they come online.',
+                                        style: AppTextStyles.body(
+                                          size: 12,
+                                          color: p.textSecondary,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                            ),
+
+                          const _SectionLabel('Customer Reviews'),
+                          const SizedBox(height: 10),
+                          StreamBuilder<QuerySnapshot>(
+                            stream: brokerId.isNotEmpty
+                                ? FirebaseFirestore.instance
+                                    .collection('Broker')
+                                    .doc(brokerId)
+                                    .collection('Reviews')
+                                    .orderBy('created_at', descending: true)
+                                    .snapshots()
+                                : const Stream.empty(),
+                            builder: (context, reviewSnap) {
+                              if (reviewSnap.connectionState ==
+                                      ConnectionState.waiting &&
+                                  !reviewSnap.hasData) {
+                                return const Center(
+                                  child: Padding(
+                                    padding: EdgeInsets.all(20),
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                );
+                              }
+                              final docs = reviewSnap.data?.docs ?? [];
+                              if (docs.isEmpty) {
+                                return HciCard(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 22,
+                                    horizontal: 16,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Icon(
+                                        Icons.rate_review_outlined,
+                                        color: p.textMuted,
+                                        size: 30,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'No customer reviews yet',
+                                        style: AppTextStyles.display(
+                                          size: 13.5,
+                                          weight: FontWeight.w700,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Reviews will appear here once verified completed orders are rated.',
+                                        textAlign: TextAlign.center,
+                                        style: AppTextStyles.body(
+                                          size: 12,
+                                          color: p.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                              return ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: docs.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (context, index) {
+                                  final rData = docs[index].data()
+                                      as Map<String, dynamic>;
+                                  final String reviewerId =
+                                      (rData['reviewer_id'] ??
+                                              rData['reviewerId'] ??
+                                              '')
+                                          .toString()
+                                          .trim();
+                                  final String rawName =
+                                      (rData['reviewer_name'] ?? '').toString();
+                                  final rRating =
+                                      (rData['rating'] as num?)?.toDouble() ??
+                                          5.0;
+                                  final rComment =
+                                      (rData['comment'] ?? '').toString();
+
+                                  if (!_isPlaceholderName(rawName, reviewerId)) {
+                                    return _ReviewCard(
+                                      name: rawName.trim(),
+                                      rating:
+                                          '${rRating.toStringAsFixed(1)}/5.0',
+                                      review: rComment.isNotEmpty
+                                          ? rComment
+                                          : 'Great and reliable service.',
+                                    );
+                                  }
+                                  return FutureBuilder<String>(
+                                    future: _resolveReviewerName(
+                                      reviewerId,
+                                      rawName,
+                                    ),
+                                    initialData: _reviewerNameCache[reviewerId],
+                                    builder: (context, nameSnap) {
+                                      return _ReviewCard(
+                                        name: nameSnap.data ?? 'Shipper',
+                                        rating:
+                                            '${rRating.toStringAsFixed(1)}/5.0',
+                                        review: rComment.isNotEmpty
+                                            ? rComment
+                                            : 'Great and reliable service.',
+                                      );
+                                    },
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    border: Border(top: BorderSide(color: p.border)),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: HciResponsiveContainer(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: HciSecondaryButton(
+                              label: 'Message',
+                              icon: Icons.chat_bubble_outline_rounded,
+                              onPressed: () {
+                                final String chatId = getDeterministicChatId(
+                                  currentUserId,
+                                  brokerId,
+                                );
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => BrokerChatPage(
+                                      chatId: chatId,
+                                      brokerId: brokerId,
+                                      brokerName: brokerName,
+                                      receiverId: brokerId,
+                                      receiverName: brokerName,
+                                      receiverRole: 'Broker',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: BlocConsumer<CreateReqCubit, CreateReqState>(
+                              listener: (context, state) {
+                                if (state is CreateReqSuccessState) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(state.successMessage),
+                                      backgroundColor: HciBrand.mint,
+                                      duration: const Duration(seconds: 3),
+                                    ),
+                                  );
+                                  Navigator.pushAndRemoveUntil(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const ShipperBottomNavBar(),
+                                    ),
+                                    (_) => false,
+                                  );
+                                } else if (state is CreateReqPendingSyncState) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(state.message),
+                                      backgroundColor: HciBrand.amber,
+                                      duration: const Duration(seconds: 7),
+                                    ),
+                                  );
+                                  Navigator.pushAndRemoveUntil(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const ShipperBottomNavBar(),
+                                    ),
+                                    (_) => false,
+                                  );
+                                } else if (state is CreateReqErrorState) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(state.errorMessage),
+                                      backgroundColor: HciBrand.coral,
+                                      duration: const Duration(seconds: 4),
+                                    ),
+                                  );
+                                }
+                              },
+                              builder: (context, state) {
+                                final bool loading =
+                                    state is CreateReqLoadingState;
+                                return HciPrimaryButton(
+                                  label: loading
+                                      ? 'Sending Request...'
+                                      : 'Send Request',
+                                  loading: loading,
+                                  onPressed: loading
+                                      ? null
+                                      : () async {
+                                          await context
+                                              .read<CreateReqCubit>()
+                                              .createRequestToBroker(brokerId);
+                                        },
+                                );
+                              },
                             ),
                           ),
                         ],
-
-                        BlocConsumer<CreateReqCubit, CreateReqState>(
-                          listener: (context, state) {
-                            if (state is CreateReqSuccessState) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(state.successMessage),
-                                  backgroundColor: Appcolors.tertiaryGreen,
-                                  duration: const Duration(seconds: 3),
-                                ),
-                              );
-                              Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => const ShipperBottomNavBar(),
-                                ),
-                                (route) => false,
-                              );
-                            } else if (state is CreateReqPendingSyncState) {
-                              // Saved on the device only; NOT submitted yet.
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(state.message),
-                                  backgroundColor: Colors.orange.shade800,
-                                  duration: const Duration(seconds: 7),
-                                ),
-                              );
-                              Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => const ShipperBottomNavBar(),
-                                ),
-                                (route) => false,
-                              );
-                            } else if (state is CreateReqErrorState) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(state.errorMessage),
-                                  backgroundColor: Colors.red.shade700,
-                                  duration: const Duration(seconds: 4),
-                                ),
-                              );
-                            }
-                          },
-                          builder: (context, state) {
-                            final bool loading = state is CreateReqLoadingState;
-
-                            return ContinueButton(
-                              text: loading ? "Sending Request..." : "Send Request",
-                              clr: Appcolors.primaryBlue,
-                              isLoading: loading,
-                              onTap: loading
-                                  ? null
-                                  : () async {
-                                      await context
-                                          .read<CreateReqCubit>()
-                                          .createRequestToBroker(brokerId);
-                                    },
-                            );
-                          },
-                        ),
-
-                        SizedBox(height: isMobile ? 26 : 32),
-
-                        // -------- Real Firebase Reviews Section --------
-                        const _SectionLabel("Customer Reviews"),
-                        const SizedBox(height: 10),
-
-                        StreamBuilder<QuerySnapshot>(
-                          stream: brokerId.isNotEmpty
-                              ? FirebaseFirestore.instance
-                                  .collection("Broker")
-                                  .doc(brokerId)
-                                  .collection("Reviews")
-                                  .orderBy("created_at", descending: true)
-                                  .snapshots()
-                              : const Stream.empty(),
-                          builder: (context, reviewSnap) {
-                            if (reviewSnap.connectionState ==
-                                    ConnectionState.waiting &&
-                                !reviewSnap.hasData) {
-                              return const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(20.0),
-                                  child: CircularProgressIndicator(
-                                      color: Appcolors.secondaryPurple),
-                                ),
-                              );
-                            }
-
-                            final docs = reviewSnap.data?.docs ?? [];
-                            if (docs.isEmpty) {
-                              return Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                    vertical: 24, horizontal: 16),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).cardColor,
-                                  borderRadius: BorderRadius.circular(18),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      Icons.rate_review_outlined,
-                                      color: Colors.grey[400],
-                                      size: 32,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      "No customer reviews yet",
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                        color: Colors.grey[700],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      "Reviews will appear here once verified completed orders are rated.",
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey[500],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-
-                            return ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: docs.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                final rData =
-                                    docs[index].data() as Map<String, dynamic>;
-                                final String reviewerId =
-                                    (rData["reviewer_id"] ??
-                                            rData["reviewerId"] ??
-                                            "")
-                                        .toString()
-                                        .trim();
-                                final String rawName =
-                                    (rData["reviewer_name"] ?? "").toString();
-                                final rRating =
-                                    (rData["rating"] as num?)?.toDouble() ?? 5.0;
-                                final rComment =
-                                    (rData["comment"] ?? "").toString();
-
-                                if (!_isPlaceholderName(rawName, reviewerId)) {
-                                  return _ReviewCard(
-                                    name: rawName.trim(),
-                                    rating: "${rRating.toStringAsFixed(1)}/5.0",
-                                    review: rComment.isNotEmpty
-                                        ? rComment
-                                        : "Great and reliable service.",
-                                  );
-                                }
-
-                                return FutureBuilder<String>(
-                                  future: _resolveReviewerName(
-                                    reviewerId,
-                                    rawName,
-                                  ),
-                                  initialData: _reviewerNameCache[reviewerId],
-                                  builder: (context, nameSnap) {
-                                    final resolvedName = nameSnap.data ?? 'Shipper';
-                                    return _ReviewCard(
-                                      name: resolvedName,
-                                      rating: "${rRating.toStringAsFixed(1)}/5.0",
-                                      review: rComment.isNotEmpty
-                                          ? rComment
-                                          : "Great and reliable service.",
-                                    );
-                                  },
-                                );
-                              },
-                            );
-                          },
-                        ),
-
-                        SizedBox(height: isMobile ? 20 : 30),
-                      ],
+                      ),
                     ),
                   ),
-                );
-              },
-            );
-          },
-        ),
-      ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1120,19 +1113,20 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Padding(
       padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
-              color: Appcolors.primaryBlue.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(9),
+              color: p.accentSoft,
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 15, color: Appcolors.primaryBlue),
+            child: Icon(icon, size: 16, color: p.accent),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1141,19 +1135,19 @@ class _DetailRow extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey[500],
+                  style: AppTextStyles.body(
+                    size: 11,
+                    weight: FontWeight.w600,
+                    color: p.textMuted,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   "$value",
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onSurface,
+                  style: AppTextStyles.body(
+                    size: 13.5,
+                    weight: FontWeight.w600,
+                    color: p.textPrimary,
                   ),
                 ),
               ],
@@ -1178,50 +1172,34 @@ class _ReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    final p = HciModulePalette.of(context);
+    return HciCard(
+      padding: const EdgeInsets.all(14),
+      radius: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text(
-                name,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  name,
+                  style: AppTextStyles.display(size: 13.5, weight: FontWeight.w700, color: p.textPrimary),
                 ),
               ),
               const SizedBox(width: 10),
-              const Icon(Icons.star_rounded, color: Colors.amber, size: 17),
+              const Icon(Icons.star_rounded, color: HciBrand.amber, size: 16),
               const SizedBox(width: 3),
               Text(
                 rating,
-                style: TextStyle(color: Colors.grey[600], fontSize: 11.5),
+                style: AppTextStyles.body(size: 11.5, weight: FontWeight.w600, color: p.textSecondary),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
             review,
-            style: TextStyle(
-              color: Colors.grey[600],
-              fontSize: 12.5,
-              height: 1.4,
-            ),
+            style: AppTextStyles.body(size: 12.5, color: p.textSecondary, height: 1.45),
           ),
         ],
       ),

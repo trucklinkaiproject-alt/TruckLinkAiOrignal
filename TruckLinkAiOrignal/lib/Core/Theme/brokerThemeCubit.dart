@@ -71,7 +71,9 @@ class _BrokerThemeScopeState extends State<BrokerThemeScope> {
     return BlocBuilder<BrokerThemeCubit, ThemeMode>(
       builder: (context, mode) {
         return Theme(
-          data: mode == ThemeMode.dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+          data: mode == ThemeMode.dark
+              ? AppTheme.brokerDarkTheme
+              : AppTheme.brokerLightTheme,
           child: PopScope(
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {

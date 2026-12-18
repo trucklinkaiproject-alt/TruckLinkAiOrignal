@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/bloc/brokerBloc/brokerCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/bloc/brokerAssignDriverBloc/brokerAssignDriverCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker Module/bloc/brokerAssignDriverBloc/brokerAssignDriverState.dart';
@@ -315,6 +317,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String requiredVehicle = (widget.orderData['vehicleType'] ??
             widget.orderData['vehicle_type'] ??
             'Any')
@@ -322,145 +325,93 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
     final String orderNo = (widget.orderData['orderNo'] ?? '').toString();
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 20 : width * 0.12;
+      appBar: HciAppBar(
+        title: orderNo.isNotEmpty ? "Assign Driver (#$orderNo)" : "Assign Driver",
+        subtitle: "Eligible fleet drivers",
+      ),
+      body: HciModuleCanvas(
+        child: BlocConsumer<BrokerAssignDriverCubit, BrokerAssignDriverState>(
+          listener: (listenerContext, state) async {
+            if (state is BrokerAssignDriverSuccessState) {
+              await showDialog(
+                context: listenerContext,
+                barrierDismissible: false,
+                builder: (ctx) => AlertDialog(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  title: const Row(
+                    children: [
+                      Icon(Icons.check_circle_rounded, color: HciBrand.mint),
+                      SizedBox(width: 8),
+                      Expanded(child: Text("Driver Offer Sent", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+                    ],
+                  ),
+                  content: Text(
+                    "${state.message}\n\nStatus is now \"Waiting for Driver Acceptance\".",
+                    style: const TextStyle(fontSize: 13.5),
+                  ),
+                  actions: [
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: p.accent,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text("Back to Order Details"),
+                    ),
+                  ],
+                ),
+              );
+              if (listenerContext.mounted) {
+                Navigator.pop(listenerContext, true);
+              }
+            }
 
-            return BlocConsumer<BrokerAssignDriverCubit, BrokerAssignDriverState>(
-              listener: (listenerContext, state) async {
-                if (state is BrokerAssignDriverSuccessState) {
-                  await showDialog(
-                    context: listenerContext,
-                    barrierDismissible: false,
-                    builder: (ctx) => AlertDialog(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                      title: const Row(
-                        children: [
-                          Icon(Icons.check_circle_rounded, color: Appcolors.tertiaryGreen),
-                          SizedBox(width: 8),
-                          Expanded(child: Text("Driver Offer Sent", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
-                        ],
-                      ),
-                      content: Text(
-                        "${state.message}\n\nStatus is now \"Waiting for Driver Acceptance\".",
-                        style: const TextStyle(fontSize: 13.5),
-                      ),
-                      actions: [
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Appcolors.secondaryPurple,
-                            foregroundColor: Colors.white,
+            if (state is BrokerAssignDriverErrorState && listenerContext.mounted) {
+              ScaffoldMessenger.of(listenerContext).showSnackBar(
+                SnackBar(
+                  content: Text(state.errorMessage),
+                  backgroundColor: HciBrand.coral,
+                ),
+              );
+            }
+          },
+          builder: (context, state) {
+            return Column(
+              children: [
+                // -------- Required Vehicle Badge --------
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  child: HciNestedCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    child: Row(
+                      children: [
+                        Icon(Icons.local_shipping_outlined, color: p.accent, size: 19),
+                        const SizedBox(width: 10),
+                        Text(
+                          "Required Vehicle: ",
+                          style: AppTextStyles.body(size: 13, color: p.textSecondary, weight: FontWeight.w600),
+                        ),
+                        Expanded(
+                          child: Text(
+                            requiredVehicle,
+                            style: AppTextStyles.display(size: 13.5, weight: FontWeight.w800, color: p.accent),
                           ),
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text("Back to Order Details"),
                         ),
                       ],
                     ),
-                  );
-                  if (listenerContext.mounted) {
-                    Navigator.pop(listenerContext, true);
-                  }
-                }
+                  ),
+                ),
 
-                if (state is BrokerAssignDriverErrorState && listenerContext.mounted) {
-                  ScaffoldMessenger.of(listenerContext).showSnackBar(
-                    SnackBar(
-                      content: Text(state.errorMessage),
-                      backgroundColor: Colors.red[700],
-                    ),
-                  );
-                }
-              },
-              builder: (context, state) {
-                return Column(
-                  children: [
-                    // -------- Header --------
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        15,
-                        horizontalPadding,
-                        12,
-                      ),
-                      child: Row(
-                        children: [
-                          BackArrowButton(onTap: () => Navigator.pop(context)),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  orderNo.isNotEmpty ? "Assign Driver (Order #$orderNo)" : "Assign Driver",
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                const Text(
-                                  "Select eligible Driver from your network",
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: Colors.grey,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                const SizedBox(height: 6),
 
-                    // -------- Required Vehicle Badge --------
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: horizontalPadding,
-                        vertical: 6,
-                      ),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Appcolors.secondaryPurple.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Appcolors.secondaryPurple.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.fire_truck_sharp, color: Appcolors.secondaryPurple, size: 20),
-                            const SizedBox(width: 10),
-                            Text(
-                              "Required Vehicle: ",
-                              style: TextStyle(fontSize: 13, color: Colors.grey[700], fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              requiredVehicle,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Appcolors.secondaryPurple),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    // -------- Driver List --------
-                    Expanded(
-                      child: _buildDriverList(
-                        context: context,
-                        state: state,
-                        horizontalPadding: horizontalPadding,
-                      ),
-                    ),
-                  ],
-                );
-              },
+                // -------- Driver List --------
+                Expanded(
+                  child: _buildDriverList(
+                    context: context,
+                    state: state,
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -471,11 +422,11 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
   Widget _buildDriverList({
     required BuildContext context,
     required BrokerAssignDriverState state,
-    required double horizontalPadding,
   }) {
+    final p = HciModulePalette.of(context);
     if (state is BrokerAssignDriverLoadingState) {
-      return const Center(
-        child: CircularProgressIndicator(color: Appcolors.secondaryPurple),
+      return Center(
+        child: CircularProgressIndicator(color: p.accent),
       );
     }
 
@@ -492,22 +443,22 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                 Icon(
                   Icons.no_transfer_rounded,
                   size: 48,
-                  color: Colors.grey[400],
+                  color: p.textMuted,
                 ),
                 const SizedBox(height: 12),
                 Text(
                   "No Matching Network Drivers",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.grey[700],
+                  style: AppTextStyles.display(
+                    size: 16,
+                    weight: FontWeight.w700,
+                    color: p.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   "No driver in your network matches the required vehicle type '${state.requiredVehicleType}'.",
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+                  style: AppTextStyles.body(size: 13, color: p.textSecondary),
                 ),
               ],
             ),
@@ -516,12 +467,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
       }
 
       return ListView.separated(
-        padding: EdgeInsets.fromLTRB(
-          horizontalPadding,
-          8,
-          horizontalPadding,
-          24,
-        ),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         itemCount: drivers.length,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
@@ -576,34 +522,22 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
           final double rating = (driver['driver_rating'] as num?)?.toDouble() ?? 0.0;
           final int completedTrips = (driver['completed_trips'] as num?)?.toInt() ?? 0;
 
-          return Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
+          return HciCard(
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     CircleAvatar(
-                      radius: 24,
-                      backgroundColor: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
+                      radius: 23,
+                      backgroundColor: HciBrand.mint.withValues(alpha: 0.14),
                       child: Text(
                         name.isNotEmpty ? name[0].toUpperCase() : "D",
                         style: const TextStyle(
-                          color: Appcolors.tertiaryGreen,
+                          color: HciBrand.mint,
                           fontWeight: FontWeight.w800,
-                          fontSize: 17,
+                          fontSize: 16,
                         ),
                       ),
                     ),
@@ -617,47 +551,37 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               Expanded(
                                 child: Text(
                                   name,
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(context).colorScheme.onSurface,
+                                  style: AppTextStyles.display(
+                                    size: 15,
+                                    weight: FontWeight.w800,
+                                    color: p.textPrimary,
                                   ),
                                 ),
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  availStatus.toUpperCase(),
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: Appcolors.tertiaryGreen,
-                                  ),
-                                ),
+                              HciStatusBadge(
+                                label: availStatus.toUpperCase(),
+                                tone: HciBadgeTone.ok,
+                                pulseDot: true,
                               ),
                             ],
                           ),
                           const SizedBox(height: 2),
                           Text(
                             "$vehicleType • $vehicleNumber",
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey[700],
+                            style: AppTextStyles.body(
+                              size: 12.5,
+                              weight: FontWeight.w600,
+                              color: p.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             "Phone: $driverPhone${driverEmail.isNotEmpty ? ' • $driverEmail' : ''}",
-                            style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                            style: AppTextStyles.body(size: 11.5, color: p.textMuted),
                           ),
                           Text(
                             "ID: $driverId",
-                            style: TextStyle(fontSize: 10.5, color: Colors.grey[500], fontFamily: 'monospace'),
+                            style: AppTextStyles.body(size: 10.5, color: p.textMuted).copyWith(fontFamily: 'monospace'),
                           ),
                           if (locationDisplay.isNotEmpty) ...[
                             const SizedBox(height: 2),
@@ -665,7 +589,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               "Location: $locationDisplay",
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                              style: AppTextStyles.body(size: 11.5, color: p.textSecondary),
                             ),
                           ],
                         ],
@@ -674,45 +598,46 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Divider(height: 1, color: Colors.grey.withValues(alpha: 0.2)),
+                Divider(height: 1, color: p.border),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Icon(Icons.star_rounded, size: 16, color: Colors.amber[700]),
+                    const Icon(Icons.star_rounded, size: 16, color: HciBrand.amber),
                     const SizedBox(width: 3),
                     Text(
                       rating > 0 ? "$rating ★" : "No rating yet",
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: rating > 0 ? Theme.of(context).colorScheme.onSurface : Colors.grey[600],
+                      style: AppTextStyles.display(
+                        size: 12.5,
+                        weight: FontWeight.w700,
+                        color: rating > 0 ? p.textPrimary : p.textSecondary,
                       ),
                     ),
                     const SizedBox(width: 14),
-                    Icon(Icons.route_outlined, size: 15, color: Colors.grey[500]),
+                    Icon(Icons.route_outlined, size: 15, color: p.textMuted),
                     const SizedBox(width: 4),
                     Text(
                       "$completedTrips trips",
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey[600]),
+                      style: AppTextStyles.body(size: 12.5, color: p.textSecondary),
                     ),
                     const Spacer(),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Appcolors.secondaryPurple,
+                        backgroundColor: p.accent,
+                        foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                       ),
                       onPressed: () {
                         _showFareOfferSheet(context, driver);
                       },
-                      child: const Text(
+                      child: Text(
                         "Select & Offer",
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                        style: AppTextStyles.display(
+                          size: 12.5,
+                          weight: FontWeight.w700,
                           color: Colors.white,
                         ),
                       ),

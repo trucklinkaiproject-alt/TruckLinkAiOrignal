@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/logInPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/transporterHomePage.dart';
@@ -203,91 +204,35 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: AppBar(
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          automaticallyImplyLeading: false,
-          titleSpacing: 16,
-          title: Row(
-            children: [
-              if (!widget.isFirstLogin) ...[
-                BackArrowButton(onTap: () => Navigator.pop(context)),
-                const SizedBox(width: 12),
-              ] else ...[
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.local_shipping_rounded,
-                    color: Appcolors.tertiaryGreen,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        appBar: HciAppBar(
+          title: widget.isFirstLogin ? "Complete Driver Profile" : "Truck Details",
+          subtitle: widget.isFirstLogin
+              ? "Step 2 of 2 • Vehicle Information"
+              : "Update your vehicle & plate details",
+          showBack: !widget.isFirstLogin,
+          actions: [
+            if (widget.isFirstLogin)
+              HciHeaderPill(
+                onTap: _isSaving ? null : _handleLogout,
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
+                    Icon(Icons.logout_rounded, size: 14, color: Colors.white),
+                    SizedBox(width: 4),
                     Text(
-                      widget.isFirstLogin ? "Complete Driver Profile" : "Truck / Vehicle Details",
+                      "Log Out",
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    Text(
-                      widget.isFirstLogin
-                          ? "Step 2 of 2 • Vehicle Information"
-                          : "Update your vehicle & plate details",
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
                       ),
                     ),
                   ],
                 ),
               ),
-              if (widget.isFirstLogin)
-                OutlinedButton.icon(
-                  onPressed: _isSaving ? null : _handleLogout,
-                  icon: Icon(
-                    Icons.logout_rounded,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                  label: Text(
-                    "Log Out",
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.35),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
-        body: SafeArea(
+        body: HciModuleCanvas(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final theme = Theme.of(context);
@@ -539,7 +484,7 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                                       size: 20,
                                     ),
                                     filled: true,
-                                    fillColor: theme.scaffoldBackgroundColor,
+                                    fillColor: HciModulePalette.of(context).inputSurface,
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 16,
                                       vertical: 15,
@@ -621,7 +566,7 @@ class _DriverTruckDetailsPageState extends State<DriverTruckDetailsPage> {
                                       size: 20,
                                     ),
                                     filled: true,
-                                    fillColor: theme.scaffoldBackgroundColor,
+                                    fillColor: HciModulePalette.of(context).inputSurface,
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 16,
                                       vertical: 15,

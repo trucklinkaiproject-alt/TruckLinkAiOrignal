@@ -108,7 +108,7 @@ class TruckLinkApp extends StatelessWidget {
       scrollBehavior: NoScrollbarBehavior(),
       title: "TruckLink AI",
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.authTheme,
       themeMode: ThemeMode.light,
     );
   }

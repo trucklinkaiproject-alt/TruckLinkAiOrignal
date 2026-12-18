@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/notificationService.dart';
-import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -448,12 +450,11 @@ class _BrokerAccentScope extends InheritedWidget {
       oldWidget.isBrokerMode != isBrokerMode;
 }
 
-/// Driver green, Broker purple, or the original indigo for every other chat.
+/// Driver teal-green, Broker indigo, or module accent from HciModulePalette.
 Color _chatAccent(BuildContext context, bool isDriverMode) {
   if (isDriverMode) return Appcolors.tertiaryGreen;
-  return _BrokerAccentScope.of(context)
-      ? Appcolors.secondaryPurple
-      : const Color(0xFF4F46E5);
+  if (_BrokerAccentScope.of(context)) return HciBrand.indigo;
+  return HciModulePalette.of(context).accent;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -520,74 +521,76 @@ class _ChatViewState extends State<_ChatView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final p = HciModulePalette.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: _BrokerAppBar(
         brokerName: widget.brokerName,
         brokerAvatar: widget.brokerAvatar,
         receiverRole: widget.receiverRole,
         isDriverMode: widget.isDriverMode,
       ),
-      body: Column(
-        children: [
-          // ── Message list ──────────────────────────────────────────
-          Expanded(
-            child: BlocConsumer<ChatCubit, ChatState>(
-              listener: (context, state) {
-                if (state is ChatLoaded) _scrollToBottom();
-                if (state is ChatError) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(state.message),
-                      backgroundColor: colorScheme.error,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
-                    ),
-                  );
-                }
-              },
-              builder: (context, state) {
-                if (state is ChatLoading) {
-                  return Center(
-                    child: CircularProgressIndicator(
-                      color: _chatAccent(context, widget.isDriverMode),
-                    ),
-                  );
-                }
-                if (state is ChatLoaded) {
-                  if (state.messages.isEmpty) {
-                    return _EmptyChat(
-                      brokerName: widget.brokerName,
-                      receiverRole: widget.receiverRole,
+      body: HciModuleCanvas(
+        child: Column(
+          children: [
+            // ── Message list ──────────────────────────────────────────
+            Expanded(
+              child: BlocConsumer<ChatCubit, ChatState>(
+                listener: (context, state) {
+                  if (state is ChatLoaded) _scrollToBottom();
+                  if (state is ChatError) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(state.message),
+                        backgroundColor: colorScheme.error,
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                    );
+                  }
+                },
+                builder: (context, state) {
+                  if (state is ChatLoading) {
+                    return Center(
+                      child: CircularProgressIndicator(
+                        color: _chatAccent(context, widget.isDriverMode),
+                      ),
+                    );
+                  }
+                  if (state is ChatLoaded) {
+                    if (state.messages.isEmpty) {
+                      return _EmptyChat(
+                        brokerName: widget.brokerName,
+                        receiverRole: widget.receiverRole,
+                        isDriverMode: widget.isDriverMode,
+                      );
+                    }
+                    return _MessageList(
+                      messages: state.messages,
+                      currentUserId:
+                          context.read<ChatCubit>().currentUserId,
+                      scrollController: _scrollController,
                       isDriverMode: widget.isDriverMode,
                     );
                   }
-                  return _MessageList(
-                    messages: state.messages,
-                    currentUserId:
-                        context.read<ChatCubit>().currentUserId,
-                    scrollController: _scrollController,
-                    isDriverMode: widget.isDriverMode,
-                  );
-                }
-                // ChatError handled via listener; show placeholder.
-                return const SizedBox.shrink();
-              },
+                  // ChatError handled via listener; show placeholder.
+                  return const SizedBox.shrink();
+                },
+              ),
             ),
-          ),
 
-          // ── Input bar ─────────────────────────────────────────────
-          _InputBar(
-            controller: _controller,
-            canSend: _canSend,
-            onSend: _handleSend,
-            isDriverMode: widget.isDriverMode,
-          ),
-        ],
+            // ── Input bar ─────────────────────────────────────────────
+            Divider(height: 1, color: p.border),
+            _InputBar(
+              controller: _controller,
+              canSend: _canSend,
+              onSend: _handleSend,
+              isDriverMode: widget.isDriverMode,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -615,62 +618,67 @@ class _BrokerAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppBar(
-      backgroundColor: Theme.of(context).cardColor,
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      surfaceTintColor: Colors.transparent,
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(1),
-        child: Divider(height: 1, color: Colors.grey.shade200),
-      ),
-      leadingWidth: 40,
-      leading: BackButton(color: Theme.of(context).colorScheme.onSurface),
-      title: Row(
-        children: [
-          _BrokerAvatar(
-            avatarUrl: brokerAvatar,
-            name: brokerName,
-            radius: 18,
-            isDriverMode: isDriverMode,
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                brokerName,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurface,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              Text(
-                receiverRole,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFF6B7280),
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ],
+    final p = HciModulePalette.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        gradient: p.headerGradient,
+        boxShadow: [
+          BoxShadow(
+            color: p.headerGradient.colors.first.withValues(alpha: 0.25),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
-      actions: [
-        IconButton(
-          icon: Icon(
-            Icons.phone_outlined,
-            color: _chatAccent(context, isDriverMode),
-          ),
-          tooltip: 'Call $receiverRole',
-          onPressed: () {
-            // Future calling logic
-          },
+      child: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        leadingWidth: 42,
+        leading: const BackButton(color: Colors.white),
+        titleSpacing: 4,
+        title: Row(
+          children: [
+            _BrokerAvatar(
+              avatarUrl: brokerAvatar,
+              name: brokerName,
+              radius: 17,
+              isDriverMode: isDriverMode,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    brokerName,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.display(size: 15, weight: FontWeight.w700, color: Colors.white),
+                  ),
+                  Text(
+                    receiverRole,
+                    style: AppTextStyles.body(
+                      size: 11,
+                      color: Colors.white.withValues(alpha: 0.78),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: HciHeaderPill(
+              onTap: () {},
+              child: const Icon(Icons.phone_outlined, size: 17, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -741,27 +749,28 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final myColor = _chatAccent(context, isDriverMode);
-    final theirColor = Theme.of(context).cardColor;
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.72,
+          maxWidth: MediaQuery.of(context).size.width * 0.74,
         ),
         decoration: BoxDecoration(
-          color: isMe ? myColor : theirColor,
+          color: isMe ? myColor : p.surface,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(18),
             topRight: const Radius.circular(18),
             bottomLeft: Radius.circular(isMe ? 18 : 4),
             bottomRight: Radius.circular(isMe ? 4 : 18),
           ),
+          border: isMe ? null : Border.all(color: p.border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
+              color: Colors.black.withValues(alpha: p.isDark ? 0.22 : 0.05),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -774,9 +783,9 @@ class _MessageBubble extends StatelessWidget {
           children: [
             Text(
               message.text,
-              style: TextStyle(
-                fontSize: 14.5,
-                color: isMe ? Colors.white : Theme.of(context).colorScheme.onSurface,
+              style: AppTextStyles.body(
+                size: 14,
+                color: isMe ? Colors.white : p.textPrimary,
                 height: 1.4,
               ),
             ),
@@ -788,9 +797,7 @@ class _MessageBubble extends StatelessWidget {
                   DateFormat('h:mm a').format(message.timestamp),
                   style: TextStyle(
                     fontSize: 10.5,
-                    color: isMe
-                        ? Colors.white.withValues(alpha: 0.65)
-                        : const Color(0xFF9CA3AF),
+                    color: isMe ? Colors.white.withValues(alpha: 0.72) : p.textMuted,
                   ),
                 ),
                 if (isMe) ...[
@@ -940,12 +947,13 @@ class _InputBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return BlocBuilder<ChatCubit, ChatState>(
       builder: (context, state) {
         final sending = state is ChatLoaded && state.isSending;
 
         return Container(
-          color: Theme.of(context).cardColor,
+          color: p.surface,
           padding: EdgeInsets.fromLTRB(
             12,
             10,
@@ -959,8 +967,7 @@ class _InputBar extends StatelessWidget {
               children: [
                 // Attachment button
                 IconButton(
-                  icon: const Icon(Icons.attach_file_rounded,
-                      color: Color(0xFF9CA3AF)),
+                  icon: Icon(Icons.attach_file_rounded, color: p.textMuted),
                   onPressed: () {
                     // TODO: handle file/image attachment
                   },
@@ -971,25 +978,25 @@ class _InputBar extends StatelessWidget {
                 Expanded(
                   child: Container(
                     decoration: BoxDecoration(
-                      color: AppTheme.nestedSurface(context),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Theme.of(context).dividerColor),
+                      color: p.chip,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: p.border),
                     ),
                     child: TextField(
                       controller: controller,
                       minLines: 1,
                       maxLines: 5,
                       textCapitalization: TextCapitalization.sentences,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      decoration: const InputDecoration(
-                        hintText: 'Type a message…',
-                        hintStyle: TextStyle(color: Color(0xFF9CA3AF)),
+                      style: AppTextStyles.body(size: 14, color: p.textPrimary),
+                      decoration: InputDecoration(
+                        filled: false,
+                        hintText: 'Write a message…',
+                        hintStyle: AppTextStyles.body(size: 13.5, color: p.textMuted),
                         contentPadding:
-                            EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
                       onSubmitted: (_) => onSend(),
                     ),
@@ -1006,7 +1013,7 @@ class _InputBar extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: canSend
                         ? _chatAccent(context, isDriverMode)
-                        : Theme.of(context).dividerColor,
+                        : p.chip,
                     shape: BoxShape.circle,
                   ),
                   child: sending
@@ -1022,8 +1029,7 @@ class _InputBar extends StatelessWidget {
                           icon: Icon(
                             Icons.send_rounded,
                             size: 20,
-                            color:
-                                canSend ? Colors.white : const Color(0xFF9CA3AF),
+                            color: canSend ? Colors.white : p.textMuted,
                           ),
                           onPressed: canSend ? onSend : null,
                           tooltip: 'Send',

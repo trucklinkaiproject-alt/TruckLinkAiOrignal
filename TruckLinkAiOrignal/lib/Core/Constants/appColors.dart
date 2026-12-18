@@ -1,10 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 
 class Appcolors {
-  static const Color primaryBlue = Color(0xFF0D6EFD);
-  static const Color secondaryPurple = Color.fromARGB(255, 109, 72, 196);
-  static const Color tertiaryGreen = Color.fromARGB(255, 32, 174, 127);
-  static const Color textPrimary = Color(0xFF1A1A1A);
-  static const Color textSecondary = Color(0xFF6C757D);
-  static const Color background = Color(0xFFF8F9FA);
+  // Primary Brand Tokens (HCI Redesign Studio)
+  static const Color navy = HciBrand.navy;
+  static const Color navySecondary = HciBrand.navy2;
+  static const Color primaryBlue = HciBrand.blue;
+  static const Color primaryBlueHover = HciBrand.blueHover;
+  static const Color secondaryPurple = HciBrand.indigo; // Broker Indigo
+  static const Color tertiaryGreen = HciBrand.mint; // Driver Teal/Green
+
+  // Semantic Status Tokens
+  static const Color success = HciBrand.mint;
+  static const Color warning = HciBrand.amber;
+  static const Color danger = HciBrand.coral;
+  static const Color indigo = HciBrand.indigo;
+
+  // Neutral Surface & Text Tokens
+  static const Color textPrimary = Color(0xFF0B192C);
+  static const Color textSecondary = Color(0xFF42546C);
+  static const Color textMuted = Color(0xFF697A92);
+  static const Color background = Color(0xFFF3F6FB);
+  static const Color border = Color(0xFFE4ECF7);
+  static const Color borderStrong = Color(0xFFCBD6E6);
 }

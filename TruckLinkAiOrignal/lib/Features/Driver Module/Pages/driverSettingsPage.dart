@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/roleSelectionPage.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/myReviewsPage.dart';
@@ -11,7 +13,6 @@ import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverTruckDe
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/findBrokerPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverState.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/appBar.dart';
 
 class DriverSettingsPage extends StatelessWidget {
   const DriverSettingsPage({super.key});
@@ -24,125 +25,136 @@ class DriverSettingsPage extends StatelessWidget {
     VoidCallback? onTap,
   }) {
     return Builder(
-      builder: (context) => ListTile(
-        onTap: onTap,
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: isDestructive ? const Color(0xFFFEE2E2) : Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(8),
+      builder: (context) {
+        final p = HciModulePalette.of(context);
+        return ListTile(
+          onTap: onTap,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: isDestructive
+                  ? HciBrand.coral.withValues(alpha: 0.14)
+                  : p.accentSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              icon,
+              color: isDestructive ? HciBrand.coral : p.accent,
+              size: 19,
+            ),
           ),
-          child: Icon(
-            icon,
-            color: isDestructive ? const Color(0xFFEF4444) : Theme.of(context).colorScheme.onSurface,
-            size: 20,
+          title: Text(
+            title,
+            style: AppTextStyles.display(
+              size: 14,
+              weight: FontWeight.w700,
+              color: isDestructive ? HciBrand.coral : p.textPrimary,
+            ),
           ),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 14,
-            color: isDestructive ? const Color(0xFFEF4444) : Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        subtitle: subtitle != null
-            ? Text(
-                subtitle,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-              )
-            : null,
-        trailing: isDestructive
-            ? null
-            : const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
-      ),
+          subtitle: subtitle != null
+              ? Text(
+                  subtitle,
+                  style: AppTextStyles.body(size: 12, color: p.textSecondary),
+                )
+              : null,
+          trailing: isDestructive
+              ? null
+              : Icon(Icons.chevron_right_rounded, color: p.textMuted, size: 20),
+        );
+      },
     );
   }
 
   Widget buildSection(List<Widget> children) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade300),
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return HciCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      radius: 16,
       child: Column(children: children),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
+      appBar: const HciAppBar(title: "Account", showBack: false),
+      body: HciModuleCanvas(
         child: BlocBuilder<DriverCubit, DriverState>(
           builder: (context, state) {
             if (state is! DriverLoadedState) {
-              return const Center(
-                child: CircularProgressIndicator(color: Appcolors.tertiaryGreen),
+              return Center(
+                child: CircularProgressIndicator(color: p.accent),
               );
             }
 
             final driver = state.driver;
             final bool hasTruck = driver.isTruckDetailsComplete;
+            final String initials = driver.name
+                .trim()
+                .split(RegExp(r"\s+"))
+                .map((e) => e.isNotEmpty ? e[0] : "")
+                .take(2)
+                .join()
+                .toUpperCase();
 
             return SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               child: Column(
                 children: [
-                  AppBarContainer(title: "Driver Profile", backArrow: false),
-                  const SizedBox(height: 16),
-
-                  // Profile Header (Matches User / Broker Profile)
-                  Center(
-                    child: Column(
+                  // Profile Header
+                  HciCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 50,
-                          backgroundColor: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                          child: const Icon(
-                            Icons.person,
-                            size: 50,
-                            color: Appcolors.tertiaryGreen,
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            gradient: p.headerGradient,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            initials.isNotEmpty ? initials : "D",
+                            style: AppTextStyles.display(
+                              size: 19,
+                              weight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Text(
-                          driver.name.isNotEmpty ? driver.name : "Driver",
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Text(
-                                'Driver / Transporter',
-                                style: TextStyle(
-                                  color: Appcolors.tertiaryGreen,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                driver.name.isNotEmpty ? driver.name : "Driver",
+                                style: AppTextStyles.display(
+                                  size: 17,
+                                  weight: FontWeight.w800,
+                                  color: p.textPrimary,
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 3),
+                              Text(
+                                '${driver.vehicleType ?? "Vehicle"} · ${driver.vehicleNumber ?? "Plate N/A"} · ${driver.driverRating > 0 ? "${driver.driverRating.toStringAsFixed(1)} ★" : "New"}',
+                                style: AppTextStyles.body(
+                                  size: 12,
+                                  color: p.textSecondary,
+                                  tabular: true,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
 
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 16),
 
-                  // Section 1: unified Personal Information (Name & Phone editable;
-                  // Email & Driver ID read-only — edited via DriverPersonalInfoPage).
                   buildSection([
                     _PersonalInfoCard(
                       name: driver.name,
@@ -158,9 +170,8 @@ class DriverSettingsPage extends StatelessWidget {
                     ),
                   ]),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 14),
 
-                  // Section 2: Vehicle / Truck Details
                   buildSection([
                     buildProfileOption(
                       icon: Icons.local_shipping_outlined,
@@ -175,7 +186,7 @@ class DriverSettingsPage extends StatelessWidget {
                         );
                       },
                     ),
-                    Divider(height: 1, color: Colors.grey.shade300),
+                    Divider(height: 1, color: p.border),
                     buildProfileOption(
                       icon: Icons.pin_outlined,
                       title: 'Truck Number',
@@ -189,7 +200,7 @@ class DriverSettingsPage extends StatelessWidget {
                         );
                       },
                     ),
-                    Divider(height: 1, color: Colors.grey.shade300),
+                    Divider(height: 1, color: p.border),
                     buildProfileOption(
                       icon: Icons.edit_note_rounded,
                       title: hasTruck ? 'Edit Truck Details' : 'Add Truck Details',
@@ -204,9 +215,8 @@ class DriverSettingsPage extends StatelessWidget {
                     ),
                   ]),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 14),
 
-                  // Section 3: Broker Network & Operations
                   buildSection([
                     buildProfileOption(
                       icon: Icons.business_outlined,
@@ -223,7 +233,7 @@ class DriverSettingsPage extends StatelessWidget {
                         );
                       },
                     ),
-                    Divider(height: 1, color: Colors.grey.shade300),
+                    Divider(height: 1, color: p.border),
                     buildProfileOption(
                       icon: Icons.star_rate_rounded,
                       title: 'My Reviews',
@@ -243,7 +253,7 @@ class DriverSettingsPage extends StatelessWidget {
                         );
                       },
                     ),
-                    Divider(height: 1, color: Colors.grey.shade300),
+                    Divider(height: 1, color: p.border),
                     buildProfileOption(
                       icon: Icons.settings_outlined,
                       title: 'Settings',
@@ -257,7 +267,7 @@ class DriverSettingsPage extends StatelessWidget {
                         );
                       },
                     ),
-                    Divider(height: 1, color: Colors.grey.shade300),
+                    Divider(height: 1, color: p.border),
                     buildProfileOption(
                       icon: Icons.help_outline,
                       title: 'Help & Support',
@@ -271,29 +281,25 @@ class DriverSettingsPage extends StatelessWidget {
                     ),
                   ]),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 18),
 
-                  // Section 4: Log Out (Destructive Section matching Broker / User)
-                  buildSection([
-                    buildProfileOption(
-                      icon: Icons.logout,
-                      title: 'Log Out',
-                      isDestructive: true,
-                      onTap: () async {
-                        await context.read<AuthCubit>().logOut(context);
-                        if (context.mounted) {
-                          Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-                            MaterialPageRoute(
-                              builder: (context) => const RoleSelectionPage(),
-                            ),
-                            (_) => false,
-                          );
-                        }
-                      },
-                    ),
-                  ]),
+                  HciDangerButton(
+                    label: 'Sign out',
+                    icon: Icons.logout_rounded,
+                    onPressed: () async {
+                      await context.read<AuthCubit>().logOut(context);
+                      if (context.mounted) {
+                        Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+                          MaterialPageRoute(
+                            builder: (context) => const RoleSelectionPage(),
+                          ),
+                          (_) => false,
+                        );
+                      }
+                    },
+                  ),
 
-                  const SizedBox(height: 36),
+                  const SizedBox(height: 28),
                 ],
               ),
             );
@@ -321,7 +327,7 @@ class _PersonalInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final p = HciModulePalette.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Column(
@@ -332,18 +338,25 @@ class _PersonalInfoCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Personal Information',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: theme.colorScheme.onSurface,
+                  style: AppTextStyles.display(
+                    size: 14.5,
+                    weight: FontWeight.w800,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
               TextButton.icon(
                 onPressed: onEdit,
-                style: TextButton.styleFrom(foregroundColor: Appcolors.tertiaryGreen),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.w700)),
+                style: TextButton.styleFrom(foregroundColor: p.accent),
+                icon: const Icon(Icons.edit_outlined, size: 17),
+                label: Text(
+                  'Edit',
+                  style: AppTextStyles.display(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: p.accent,
+                  ),
+                ),
               ),
             ],
           ),
@@ -364,7 +377,7 @@ class _PersonalInfoCard extends StatelessWidget {
     String value, {
     bool editable = false,
   }) {
-    final theme = Theme.of(context);
+    final p = HciModulePalette.of(context);
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: editable ? onEdit : null,
@@ -372,20 +385,20 @@ class _PersonalInfoCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
+            Icon(icon, size: 19, color: p.textMuted),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                  Text(label, style: AppTextStyles.body(size: 11.5, color: p.textMuted)),
                   const SizedBox(height: 2),
                   Text(
                     value.trim().isNotEmpty ? value : 'Not set',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
+                    style: AppTextStyles.display(
+                      size: 13.5,
+                      weight: FontWeight.w600,
+                      color: p.textPrimary,
                     ),
                   ),
                 ],
@@ -394,10 +407,10 @@ class _PersonalInfoCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 8, right: 8),
               child: editable
-                  ? Icon(Icons.chevron_right, size: 20, color: Colors.grey[500])
+                  ? Icon(Icons.chevron_right_rounded, size: 20, color: p.textMuted)
                   : Tooltip(
                       message: 'Read-only',
-                      child: Icon(Icons.lock_outline, size: 17, color: Colors.grey[500]),
+                      child: Icon(Icons.lock_outline, size: 16, color: p.textMuted),
                     ),
             ),
           ],

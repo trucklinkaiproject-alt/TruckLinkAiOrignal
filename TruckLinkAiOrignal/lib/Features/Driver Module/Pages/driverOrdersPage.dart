@@ -1,8 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/driverOfferDetailPage.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverCubit.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/bloc/driverBloc/driverState.dart';
@@ -111,61 +113,36 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: _buildAppBar(context),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final bool isMobile = width < 600;
-          final double horizontalPadding = isMobile ? 16 : width * 0.10;
-
-          return Column(
-            children: [
-              const SizedBox(height: 14),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                child: _buildTabBar(),
-              ),
-              const SizedBox(height: 14),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: _tabLabels
-                      .map((label) => _buildOrdersTab(label, horizontalPadding))
-                      .toList(),
-                ),
-              ),
-            ],
-          );
-        },
+      appBar: HciAppBar(
+        title: "Trips & offers",
+        showBack: false,
+        actions: [
+          HciHeaderPill(
+            onTap: _loadDriverOffers,
+            child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 17),
+          ),
+        ],
       ),
-    );
-  }
-
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppBar(
-      backgroundColor: theme.appBarTheme.backgroundColor ?? theme.cardColor,
-      automaticallyImplyLeading: false,
-      elevation: 0.5,
-      shadowColor: Colors.black.withValues(alpha: 0.05),
-      surfaceTintColor: theme.appBarTheme.surfaceTintColor ?? theme.cardColor,
-      title: Text(
-        "My Orders",
-        style: TextStyle(
-          color: theme.colorScheme.onSurface,
-          fontWeight: FontWeight.w800,
-          fontSize: 19,
+      body: HciModuleCanvas(
+        child: Column(
+          children: [
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: _buildTabBar(),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: _tabLabels
+                    .map((label) => _buildOrdersTab(label, 16))
+                    .toList(),
+              ),
+            ),
+          ],
         ),
       ),
-      centerTitle: true,
-      actions: [
-        IconButton(
-          icon: Icon(Icons.refresh_rounded, color: theme.colorScheme.onSurface),
-          onPressed: _loadDriverOffers,
-        ),
-        SizedBox(width: 4),
-      ],
     );
   }
 
@@ -234,19 +211,13 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
     required bool scrollable,
     required TabAlignment alignment,
   }) {
-    final theme = Theme.of(context);
+    final p = HciModulePalette.of(context);
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: p.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.border),
       ),
       child: TabBar(
         controller: _tabController,
@@ -254,29 +225,19 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
         tabAlignment: alignment,
         labelPadding: const EdgeInsets.symmetric(horizontal: _tabHorizontalPadding),
         indicator: BoxDecoration(
-          color: Appcolors.tertiaryGreen,
-          borderRadius: BorderRadius.circular(30),
-          boxShadow: [
-            BoxShadow(
-              color: Appcolors.tertiaryGreen.withValues(alpha: 0.3),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          color: p.accent,
+          borderRadius: BorderRadius.circular(10),
         ),
         indicatorSize: TabBarIndicatorSize.tab,
         labelColor: Colors.white,
-        unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-        labelStyle: _tabLabelStyle,
-        unselectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.w600,
-          fontSize: 12.5,
-        ),
+        unselectedLabelColor: p.textSecondary,
+        labelStyle: AppTextStyles.display(size: 12, weight: FontWeight.w700),
+        unselectedLabelStyle: AppTextStyles.body(size: 12, weight: FontWeight.w600),
         dividerColor: Colors.transparent,
-        splashBorderRadius: BorderRadius.circular(30),
+        splashBorderRadius: BorderRadius.circular(10),
         tabs: labels
             .map((label) => Tab(
-                  height: 38,
+                  height: 36,
                   child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.visible),
                 ))
             .toList(),
@@ -312,7 +273,7 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
         }
 
         return RefreshIndicator(
-          color: Appcolors.tertiaryGreen,
+          color: HciModulePalette.of(context).accent,
           onRefresh: () async => _loadDriverOffers(),
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -407,7 +368,7 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
               icon: const Icon(Icons.refresh, size: 18),
               label: const Text("Retry"),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Appcolors.tertiaryGreen,
+                backgroundColor: HciModulePalette.of(context).accent,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
@@ -439,13 +400,13 @@ class _DriverOrdersPageState extends State<DriverOrdersPage>
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Appcolors.tertiaryGreen.withValues(alpha: 0.08),
+                      color: HciModulePalette.of(context).accentSoft,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.inventory_2_outlined,
                       size: 40,
-                      color: Appcolors.tertiaryGreen,
+                      color: HciModulePalette.of(context).accent,
                     ),
                   ),
                   SizedBox(height: 16),

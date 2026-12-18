@@ -71,7 +71,9 @@ class _UserThemeScopeState extends State<UserThemeScope> {
     return BlocBuilder<ThemeCubit, ThemeMode>(
       builder: (context, mode) {
         return Theme(
-          data: mode == ThemeMode.dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+          data: mode == ThemeMode.dark
+              ? AppTheme.shipperDarkTheme
+              : AppTheme.shipperLightTheme,
           child: PopScope(
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {

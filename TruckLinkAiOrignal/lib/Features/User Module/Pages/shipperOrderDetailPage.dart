@@ -3,12 +3,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Services/reviewService.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/builtyPage.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User Module/Pages/orderTrackingPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerchatpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Services/shipperOrderCancellationService.dart';
@@ -284,12 +285,15 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String orderId = (widget.orderDetails['orderId'] ?? widget.orderDetails['id'] ?? widget.orderDetails['orderNo'] ?? '').toString();
     final String userUid = (widget.orderDetails['userUid'] ?? widget.orderDetails['user_uid'] ?? FirebaseAuth.instance.currentUser?.uid ?? '').toString();
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: HciAppBar(
+        title: 'Order #TL-${widget.orderDetails["orderNo"] ?? orderId}',
+      ),
+      body: HciModuleCanvas(
         child: StreamBuilder<DocumentSnapshot>(
           stream: (userUid.isNotEmpty && orderId.isNotEmpty)
               ? FirebaseFirestore.instance
@@ -336,161 +340,66 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
             final String builtyNumber = (orderDetails["builtyNumber"] ?? orderDetails["orderNo"] ?? "BL-992").toString();
             final String builtyStatus = (orderDetails["builtyStatus"] ?? "Issued & Verified").toString();
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final bool isMobile = width < 600;
-                final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-                return SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: horizontalPadding,
-                    vertical: 15,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // -------- Header --------
-                      Row(
-                        children: [
-                          BackArrowButton(onTap: () => Navigator.pop(context)),
-                          const Spacer(),
-                          Text(
-                            "Request Details",
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                          const Spacer(),
-                          const SizedBox(width: 42),
-                        ],
-                      ),
-
-                      SizedBox(height: isMobile ? 24 : 30),
-
-                      // -------- Request ID & Status --------
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  requestId,
-                                  style: TextStyle(
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(context).colorScheme.onSurface,
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // -------- Header Request ID & Status Card --------
+                  HciCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    requestId,
+                                    style: AppTextStyles.display(size: 18, weight: FontWeight.w800, color: p.textPrimary),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  createdAt,
-                                  style: TextStyle(
-                                    color: Colors.grey[500],
-                                    fontSize: 12.5,
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    createdAt,
+                                    style: AppTextStyles.body(size: 12, color: p.textMuted),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: status != "rejected"
-                                  ? Appcolors.tertiaryGreen.withValues(alpha: 0.12)
-                                  : Colors.red.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  status != "rejected"
-                                      ? Icons.check_circle
-                                      : Icons.remove_circle_outline_sharp,
-                                  size: 14,
-                                  color: status != "rejected"
-                                      ? Appcolors.tertiaryGreen
-                                      : Colors.red,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  status,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: status != "rejected"
-                                        ? Appcolors.tertiaryGreen
-                                        : Colors.red,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      SizedBox(height: isMobile ? 18 : 22),
-
-                      if (status != "rejected")
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Theme.of(context).cardColor,
-                              side: BorderSide(
-                                color: Appcolors.primaryBlue.withValues(alpha: 0.3),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(26),
+                                ],
                               ),
                             ),
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => OrderTrackingPage(
-                                    orderStatusDetail: orderDetails,
-                                  ),
-                                ),
-                              );
-                            },
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.local_shipping_outlined,
-                                  color: Appcolors.primaryBlue,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  "Track Driver & Live Map",
-                                  style: TextStyle(
-                                    color: Appcolors.primaryBlue,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14.5,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  color: Appcolors.primaryBlue,
-                                  size: 16,
-                                ),
-                              ],
-                            ),
-                          ),
+                            HciStatusBadge.fromStatus(status),
+                          ],
                         ),
+                        const SizedBox(height: 12),
+                        HciRouteTimeline(
+                          pickup: pickup,
+                          dropoff: drop,
+                        ),
+                      ],
+                    ),
+                  ),
 
-                      SizedBox(height: isMobile ? 24 : 30),
+                  const SizedBox(height: 14),
+
+                  if (status != "rejected")
+                    HciPrimaryButton(
+                      label: "Track Driver & Live Map",
+                      icon: Icons.local_shipping_outlined,
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => OrderTrackingPage(
+                              orderStatusDetail: orderDetails,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+
+                  const SizedBox(height: 18),
 
                       // -------- FutureBuilder for Profiles --------
                       FutureBuilder<Map<String, dynamic>>(
@@ -501,18 +410,18 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               !profileSnapshot.hasData) {
                             return const ShipperOrderProfilesSkeleton();
                           }
-                          final p = profileSnapshot.data ?? {};
-                          final String brokerRealName = p['brokerName'] ?? 'Broker';
-                          final String brokerPhone = p['brokerPhone'] ?? 'N/A';
-                          final String brokerId = p['brokerId'] ?? 'N/A';
-                          final double brokerRating = p['brokerRating'] ?? 4.8;
+                          final prof = profileSnapshot.data ?? {};
+                          final String brokerRealName = prof['brokerName'] ?? 'Broker';
+                          final String brokerPhone = prof['brokerPhone'] ?? 'N/A';
+                          final String brokerId = prof['brokerId'] ?? 'N/A';
+                          final double brokerRating = prof['brokerRating'] ?? 4.8;
 
-                          final String userName = p['userName'] ?? 'Shipper';
-                          final String userId = p['userId'] ?? 'N/A';
+                          final String userName = prof['userName'] ?? 'Shipper';
+                          final String userId = prof['userId'] ?? 'N/A';
 
-                          final String driverName = p['driverName'] ?? '';
-                          final String driverUid = p['driverUid'] ?? '';
-                          final String driverPhone = p['driverPhone'] ?? '';
+                          final String driverName = prof['driverName'] ?? '';
+                          final String driverUid = prof['driverUid'] ?? '';
+                          final String driverPhone = prof['driverPhone'] ?? '';
 
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -520,28 +429,16 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                               // -------- BROKER INFORMATION --------
                               const _SectionLabel("Broker Information"),
                               const SizedBox(height: 10),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(18),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
+                              HciCard(
+                                padding: const EdgeInsets.all(14),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
                                       children: [
                                         CircleAvatar(
-                                          radius: 24,
-                                          backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                                          radius: 22,
+                                          backgroundColor: p.accentSoft,
                                           child: Text(
                                             brokerRealName
                                                 .trim()
@@ -550,42 +447,34 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                                 .take(2)
                                                 .join()
                                                 .toUpperCase(),
-                                            style: const TextStyle(
-                                              color: Appcolors.secondaryPurple,
+                                            style: TextStyle(
+                                              color: p.accent,
                                               fontWeight: FontWeight.w800,
-                                              fontSize: 16,
+                                              fontSize: 15,
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 14),
+                                        const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
                                                 brokerRealName,
-                                                style: TextStyle(
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: Theme.of(context).colorScheme.onSurface,
-                                                ),
+                                                style: AppTextStyles.display(size: 15, weight: FontWeight.w700, color: p.textPrimary),
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
                                                 "Phone: $brokerPhone",
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  color: Colors.grey[700],
-                                                  fontWeight: FontWeight.w600,
-                                                ),
+                                                style: AppTextStyles.body(size: 12, color: p.textSecondary),
                                               ),
                                             ],
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 12),
-                                    Divider(height: 1, color: Colors.grey.withValues(alpha: 0.15)),
+                                    const SizedBox(height: 10),
+                                    Divider(height: 1, color: p.border),
                                     const SizedBox(height: 10),
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -593,11 +482,11 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                         _miniDetail("Broker ID", brokerId),
                                         Row(
                                           children: [
-                                            Icon(Icons.star_rounded, size: 16, color: Colors.amber[600]),
+                                            const Icon(Icons.star_rounded, size: 16, color: HciBrand.amber),
                                             const SizedBox(width: 4),
                                             Text(
                                               brokerRating.toStringAsFixed(1),
-                                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                              style: AppTextStyles.body(size: 12.5, weight: FontWeight.w700, color: p.textPrimary),
                                             ),
                                           ],
                                         ),
@@ -605,96 +494,58 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                     ),
                                     if (brokerId != 'N/A' && brokerId.isNotEmpty) ...[
                                       const SizedBox(height: 12),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        height: 42,
-                                        child: OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: Appcolors.secondaryPurple,
-                                            side: BorderSide(
-                                              color: Appcolors.secondaryPurple.withValues(alpha: 0.4),
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius.circular(21),
-                                            ),
-                                          ),
-                                          onPressed: () {
-                                            final String orderNoStr = (orderDetails["orderNo"] ?? orderId).toString();
-                                            final String chatId = getDeterministicChatId(userUid, brokerId);
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) => BrokerChatPage(
-                                                  chatId: chatId,
-                                                  receiverId: brokerId,
-                                                  receiverName: brokerRealName,
-                                                  receiverRole: 'Broker',
-                                                  orderId: orderNoStr,
-                                                ),
+                                      HciSecondaryButton(
+                                        label: "Chat with Broker",
+                                        icon: Icons.chat_bubble_outline_rounded,
+                                        onPressed: () {
+                                          final String orderNoStr = (orderDetails["orderNo"] ?? orderId).toString();
+                                          final String chatId = getDeterministicChatId(userUid, brokerId);
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => BrokerChatPage(
+                                                chatId: chatId,
+                                                receiverId: brokerId,
+                                                receiverName: brokerRealName,
+                                                receiverRole: 'Broker',
+                                                orderId: orderNoStr,
                                               ),
-                                            );
-                                          },
-                                          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
-                                          label: const Text(
-                                            "Chat with Broker",
-                                            style: TextStyle(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w700,
                                             ),
-                                          ),
-                                        ),
+                                          );
+                                        },
                                       ),
                                     ],
                                   ],
                                 ),
                               ),
 
-                              SizedBox(height: isMobile ? 20 : 24),
+                              const SizedBox(height: 18),
 
                               // -------- USER INFORMATION --------
                               const _SectionLabel("User Information"),
                               const SizedBox(height: 10),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(18),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
+                              HciCard(
+                                padding: const EdgeInsets.all(14),
                                 child: Row(
                                   children: [
                                     CircleAvatar(
                                       radius: 22,
-                                      backgroundColor: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                                      child: const Icon(Icons.person, color: Appcolors.primaryBlue, size: 22),
+                                      backgroundColor: p.accentSoft,
+                                      child: Icon(Icons.person_rounded, color: p.accent, size: 22),
                                     ),
-                                    const SizedBox(width: 14),
+                                    const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             userName,
-                                            style: TextStyle(
-                                              fontSize: 15.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: Theme.of(context).colorScheme.onSurface,
-                                            ),
+                                            style: AppTextStyles.display(size: 15, weight: FontWeight.w700, color: p.textPrimary),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             "User ID: $userId",
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              color: Colors.grey[600],
-                                            ),
+                                            style: AppTextStyles.body(size: 12, color: p.textSecondary),
                                           ),
                                         ],
                                       ),
@@ -705,59 +556,36 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
 
                               // -------- DRIVER INFORMATION (WHEN ASSIGNED) --------
                               if (driverUid.isNotEmpty || driverName.isNotEmpty) ...[
-                                SizedBox(height: isMobile ? 20 : 24),
+                                const SizedBox(height: 18),
                                 const _SectionLabel("Driver Information"),
                                 const SizedBox(height: 10),
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(18),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.04),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 3),
-                                      ),
-                                    ],
-                                  ),
+                                HciCard(
+                                  padding: const EdgeInsets.all(14),
                                   child: Row(
                                     children: [
                                       CircleAvatar(
                                         radius: 22,
-                                        backgroundColor: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                                        child: const Icon(Icons.badge_outlined, color: Appcolors.tertiaryGreen, size: 22),
+                                        backgroundColor: HciBrand.mint.withValues(alpha: 0.14),
+                                        child: const Icon(Icons.badge_outlined, color: HciBrand.mint, size: 22),
                                       ),
-                                      const SizedBox(width: 14),
+                                      const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               driverName.isNotEmpty ? driverName : 'Driver',
-                                              style: TextStyle(
-                                                fontSize: 15.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: Theme.of(context).colorScheme.onSurface,
-                                              ),
+                                              style: AppTextStyles.display(size: 15, weight: FontWeight.w700, color: p.textPrimary),
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
                                               "Driver UID: $driverUid",
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                color: Colors.grey[700],
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                              style: AppTextStyles.body(size: 12, color: p.textSecondary),
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
                                               "Phone: ${driverPhone.isNotEmpty ? driverPhone : 'N/A'}",
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                color: Colors.grey[600],
-                                              ),
+                                              style: AppTextStyles.body(size: 12, color: p.textSecondary),
                                             ),
                                           ],
                                         ),
@@ -766,24 +594,20 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                   ),
                                 ),
                               ],
-                              SizedBox(height: isMobile ? 22 : 26),
+                              const SizedBox(height: 18),
 
                       const _SectionLabel("Route"),
                       const SizedBox(height: 10),
                       _InfoCard(
                         icon: Icons.location_on_outlined,
-                        iconColor: Appcolors.primaryBlue,
+                        iconColor: p.accent,
                         child: Text(
                           "$pickup  ➜  $drop",
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
+                          style: AppTextStyles.body(size: 14, weight: FontWeight.w600, color: p.textPrimary),
                         ),
                       ),
 
-                      SizedBox(height: isMobile ? 22 : 26),
+                      const SizedBox(height: 18),
 
                       const _SectionLabel("Item Details"),
                       const SizedBox(height: 10),
@@ -795,41 +619,27 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                           children: [
                             Text(
                               itemType,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
+                              style: AppTextStyles.display(size: 15, weight: FontWeight.w700, color: p.textPrimary),
                             ),
                             const SizedBox(height: 6),
                             Text(
                               "Weight: $weight kg",
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey[700],
-                              ),
+                              style: AppTextStyles.body(size: 12.5, color: p.textSecondary),
                             ),
                             Text(
                               "Quantity: $quantity",
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey[700],
-                              ),
+                              style: AppTextStyles.body(size: 12.5, color: p.textSecondary),
                             ),
                             const SizedBox(height: 8),
                             Text(
                               description,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: Colors.grey[500],
-                                height: 1.4,
-                              ),
+                              style: AppTextStyles.body(size: 12, color: p.textMuted, height: 1.4),
                             ),
                           ],
                         ),
                       ),
 
-                      SizedBox(height: isMobile ? 30 : 36),
+                      const SizedBox(height: 22),
 
                       ...(() {
                         final String normStatus = status.toLowerCase().trim();
@@ -1071,38 +881,26 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         ];
                       })(),
 
-                      SizedBox(height: isMobile ? 30 : 36),
+                      const SizedBox(height: 20),
 
                       // -------- BUILTY SECTION (STRICT RULE: ONLY DISPLAYED AFTER DRIVER IS ASSIGNED) --------
                       if (status != "rejected" && driverUid.isNotEmpty && driverUid != 'N/A') ...[
                         const _SectionLabel("Builty / Consignment Note"),
                         const SizedBox(height: 10),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.04),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
+                        HciCard(
+                          padding: const EdgeInsets.all(14),
                           child: Row(
                             children: [
                               Container(
                                 width: 44,
                                 height: 44,
                                 decoration: BoxDecoration(
-                                  color: Appcolors.primaryBlue.withValues(alpha: 0.1),
+                                  color: p.accentSoft,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.receipt_long_outlined,
-                                  color: Appcolors.primaryBlue,
+                                  color: p.accent,
                                   size: 22,
                                 ),
                               ),
@@ -1113,11 +911,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                   children: [
                                     Text(
                                       "Builty No. $builtyNumber",
-                                      style: TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: Theme.of(context).colorScheme.onSurface,
-                                      ),
+                                      style: AppTextStyles.display(size: 14.5, weight: FontWeight.w700, color: p.textPrimary),
                                     ),
                                     const SizedBox(height: 3),
                                     Row(
@@ -1133,10 +927,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                         const SizedBox(width: 5),
                                         Text(
                                           builtyStatus,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.grey[600],
-                                          ),
+                                          style: AppTextStyles.body(size: 12, color: p.textSecondary),
                                         ),
                                       ],
                                     ),
@@ -1147,9 +938,9 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                 borderRadius: BorderRadius.circular(12),
                                 onTap: () {
                                   final String effectiveDriver = driverName.isNotEmpty ? driverName : "Assigned Driver";
-                                  final String transportStr = (p['vehicleNumber'] != null && (p['vehicleNumber'] as String).isNotEmpty)
-                                      ? "${p['vehicleType'] ?? 'Truck'} (${p['vehicleNumber']})"
-                                      : (p['vehicleType'] ?? "Truck / Transport");
+                                  final String transportStr = (prof['vehicleNumber'] != null && (prof['vehicleNumber'] as String).isNotEmpty)
+                                      ? "${prof['vehicleType'] ?? 'Truck'} (${prof['vehicleNumber']})"
+                                      : (prof['vehicleType'] ?? "Truck / Transport");
 
                                   Navigator.push(
                                     context,
@@ -1178,7 +969,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                                     vertical: 10,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Appcolors.primaryBlue,
+                                    color: p.accent,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: const Row(
@@ -1205,7 +996,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                             ],
                           ),
                         ),
-                        SizedBox(height: isMobile ? 30 : 36),
+                        const SizedBox(height: 20),
                       ],
 
                       // -------- DELIVERY DURATION & TIMESTAMPS (WHEN COMPLETED) --------
@@ -1433,7 +1224,7 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                         );
                       }),
 
-                      SizedBox(height: isMobile ? 20 : 26),
+                      const SizedBox(height: 18),
                             ],
                           );
                         },
@@ -1441,8 +1232,6 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                     ],
                   ),
                 );
-              },
-            );
           },
         ),
       ),
@@ -1525,13 +1314,9 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
 
                   // Broker Review Section
                   if (!userReviewedBroker && brokerId.isNotEmpty) ...[
-                    Container(
+                    HciNestedCard(
                       padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppTheme.nestedSurface(context),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
-                      ),
+                      radius: 16,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1571,13 +1356,13 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                             maxLines: 2,
                             decoration: InputDecoration(
                               hintText: "Write a brief review for the broker...",
-                              hintStyle: TextStyle(fontSize: 12.5, color: Colors.grey[400]),
+                              hintStyle: TextStyle(fontSize: 12.5, color: HciModulePalette.of(context).textMuted),
                               filled: true,
-                              fillColor: Colors.white,
+                              fillColor: HciModulePalette.of(context).inputSurface,
                               contentPadding: const EdgeInsets.all(12),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
+                                borderSide: BorderSide(color: HciModulePalette.of(context).border),
                               ),
                             ),
                           ),
@@ -1589,13 +1374,9 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
 
                   // Driver Review Section
                   if (!userReviewedDriver && driverId.isNotEmpty) ...[
-                    Container(
+                    HciNestedCard(
                       padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppTheme.nestedSurface(context),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
-                      ),
+                      radius: 16,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1836,20 +1617,8 @@ class _InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    return HciCard(
+      padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1857,7 +1626,7 @@ class _InfoCard extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
+              color: iconColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: iconColor, size: 19),
@@ -1872,16 +1641,19 @@ class _InfoCard extends StatelessWidget {
 
 Widget _miniDetail(String label, String value) {
   return Builder(
-    builder: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface),
-        ),
-      ],
-    ),
+    builder: (context) {
+      final p = HciModulePalette.of(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppTextStyles.body(size: 11, weight: FontWeight.w600, color: p.textMuted)),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: AppTextStyles.display(size: 12, weight: FontWeight.w700, color: p.textPrimary),
+          ),
+        ],
+      );
+    },
   );
 }

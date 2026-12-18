@@ -5,7 +5,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/utils/driverAnalyticsCalculator.dart';
 
 const Color _green = Appcolors.tertiaryGreen;
@@ -140,48 +142,34 @@ class _DriverAnalyticsPageState extends State<DriverAnalyticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: theme.appBarTheme.backgroundColor ?? theme.cardColor,
-        automaticallyImplyLeading: false,
-        elevation: 0.5,
-        shadowColor: Colors.black.withValues(alpha: 0.05),
-        surfaceTintColor: theme.appBarTheme.surfaceTintColor ?? theme.cardColor,
-        centerTitle: true,
-        title: Text(
-          'Analytics',
-          style: TextStyle(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w800,
-            fontSize: 19,
-          ),
-        ),
+      appBar: HciAppBar(
+        title: 'Earnings & stats',
+        showBack: false,
         actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            icon: Icon(Icons.refresh_rounded, color: theme.colorScheme.onSurface),
-            onPressed: _listen,
+          HciHeaderPill(
+            onTap: _listen,
+            child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 17),
           ),
-          const SizedBox(width: 4),
         ],
       ),
-      body: _error != null
-          ? _buildError(_error!)
-          : (!_offersLoaded || !_ordersSettled)
-              ? _AnalyticsFrame(onRefresh: () async => _listen(), builder: _skeleton)
-              : DriverAnalyticsDashboard(
-                  records: DriverAnalyticsCalculator.mergeOrders(
-                    receivedOffers: _offers,
-                    assignedOrders: _orders,
+      body: HciModuleCanvas(
+        child: _error != null
+            ? _buildError(_error!)
+            : (!_offersLoaded || !_ordersSettled)
+                ? _AnalyticsFrame(onRefresh: () async => _listen(), builder: _skeleton)
+                : DriverAnalyticsDashboard(
+                    records: DriverAnalyticsCalculator.mergeOrders(
+                      receivedOffers: _offers,
+                      assignedOrders: _orders,
+                    ),
+                    selected: _selected,
+                    today: _today,
+                    onSelect: _select,
+                    onPickDate: _pickDate,
+                    onRefresh: () async => _listen(),
                   ),
-                  selected: _selected,
-                  today: _today,
-                  onSelect: _select,
-                  onPickDate: _pickDate,
-                  onRefresh: () async => _listen(),
-                ),
+      ),
     );
   }
 
@@ -392,15 +380,14 @@ class DriverAnalyticsDashboard extends StatelessWidget {
 // ══════════════════════════════════════════════════════════════════════════════
 
 BoxDecoration _cardDecoration(BuildContext context) {
-  final theme = Theme.of(context);
-  final dark = theme.brightness == Brightness.dark;
+  final p = HciModulePalette.of(context);
   return BoxDecoration(
-    color: theme.cardColor,
-    borderRadius: BorderRadius.circular(20),
-    border: Border.all(color: dark ? Colors.white10 : const Color(0xFFE7EEEA)),
+    color: p.surface,
+    borderRadius: BorderRadius.circular(18),
+    border: Border.all(color: p.border),
     boxShadow: [
       BoxShadow(
-        color: Colors.black.withValues(alpha: dark ? 0.25 : 0.05),
+        color: Colors.black.withValues(alpha: p.isDark ? 0.25 : 0.05),
         blurRadius: 14,
         offset: const Offset(0, 4),
       ),

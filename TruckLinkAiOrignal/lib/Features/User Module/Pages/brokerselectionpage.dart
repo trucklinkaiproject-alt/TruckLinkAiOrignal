@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/brokerRecommendationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerDetailpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/aiRecommendationCard.dart';
@@ -279,8 +282,7 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
     final bool isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
+      body: HciModuleCanvas(
         child: BlocListener<GetBrokerCubit, GetBrokerState>(
           listener: (context, brokerState) {
             if (brokerState is GetBrokerLoadedState) {
@@ -296,7 +298,8 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
               Expanded(
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 960),
@@ -455,88 +458,92 @@ class _BrokerSelectionPageState extends State<BrokerSelectionPage> {
   }
 
   Widget _buildTopHeader(BuildContext context, bool isDark) {
-    final theme = Theme.of(context);
-    final Color brandBlue = isDark ? Appcolors.primaryBlue : _cobaltBlue;
+    final p = HciModulePalette.of(context);
 
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: isDark
-              ? [
-                  const Color(0xFF0F172A),
-                  const Color(0xFF152238),
-                  const Color(0xFF192B47),
-                ]
-              : [
-                  Colors.white,
-                  const Color(0xFFF3F8FF),
-                  const Color(0xFFE7F0FE),
-                ],
+        gradient: p.headerGradient,
+        border: const Border(
+          bottom: BorderSide(color: Color(0x1FFFFFFF)),
         ),
-        border: Border(
-          bottom: BorderSide(
-            color: theme.dividerColor.withValues(alpha: isDark ? 0.35 : 0.75),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x240D2342),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
-        ),
+        ],
       ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 12, 16, 12),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'Back',
-                  onPressed: () => Navigator.maybePop(context),
-                  icon: Icon(
-                    Icons.arrow_back_rounded,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                Container(
-                  height: 24,
-                  width: 1,
-                  color: theme.dividerColor.withValues(alpha: isDark ? 0.45 : 0.8),
-                ),
-                const SizedBox(width: 12),
-                Icon(
-                  Icons.local_shipping_rounded,
-                  size: 24,
-                  color: brandBlue,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Choose Broker',
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: theme.colorScheme.onSurface,
-                          height: 1.15,
-                        ),
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+              child: Row(
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => Navigator.maybePop(context),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0x24FFFFFF),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Find the best broker for your logistics needs',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      child: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
+                        size: 18,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0x1FFFFFFF),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.local_shipping_rounded,
+                      size: 19,
+                      color: Color(0xFFBAE6FD),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Choose Broker',
+                          style: AppTextStyles.display(
+                            size: 18,
+                            weight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Find the best broker for your logistics needs',
+                          style: AppTextStyles.body(
+                            size: 11.5,
+                            color: Colors.white.withValues(alpha: 0.78),
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

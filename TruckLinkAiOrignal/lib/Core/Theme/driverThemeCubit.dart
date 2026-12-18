@@ -71,7 +71,9 @@ class _DriverThemeScopeState extends State<DriverThemeScope> {
     return BlocBuilder<DriverThemeCubit, ThemeMode>(
       builder: (context, mode) {
         return Theme(
-          data: mode == ThemeMode.dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+          data: mode == ThemeMode.dark
+              ? AppTheme.driverDarkTheme
+              : AppTheme.driverLightTheme,
           child: PopScope(
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {

@@ -2,14 +2,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/roleSelectionPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperPersonalInfoPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperSettingsPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperSupportPage.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/appBar.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/userstate.dart';
 
@@ -81,13 +82,20 @@ class _ShipperProfilePageState extends State<ShipperProfilePage> {
     );
   }
 
-  Widget buildSection(List<Widget> children) {
-    final theme = Theme.of(context);
+  Widget buildSection(BuildContext context, List<Widget> children) {
+    final p = HciModulePalette.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.55)),
-        borderRadius: BorderRadius.circular(14),
+        color: p.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
+        boxShadow: [
+          BoxShadow(
+            color: p.shadowColor,
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(children: children),
     );
@@ -95,187 +103,204 @@ class _ShipperProfilePageState extends State<ShipperProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final p = HciModulePalette.of(context);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: const HciAppBar(title: 'Account', showBack: false),
+      body: HciModuleCanvas(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              AppBarContainer(title: "My Profile", backArrow: false),
-              const SizedBox(height: 16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          child: HciResponsiveContainer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                HciCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                        stream: _userDocStream ?? const Stream.empty(),
+                        builder: (context, snap) {
+                          final uData = snap.data?.data();
+                          final String avatarUrl = (uData?['profile_image_url'] ??
+                                  uData?['profileImage'] ??
+                                  uData?['photoUrl'] ??
+                                  '')
+                              .toString()
+                              .trim();
 
-              // Profile Header
-              Center(
-                child: Column(
-                  children: [
-                    StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                      stream: _userDocStream ?? const Stream.empty(),
-                      builder: (context, snap) {
-                        final uData = snap.data?.data();
-                        final String avatarUrl = (uData?['profile_image_url'] ??
-                                uData?['profileImage'] ??
-                                uData?['photoUrl'] ??
-                                '')
-                            .toString()
-                            .trim();
-
-                        return GestureDetector(
-                          onTap: () {
-                            Navigator.push(
+                          return GestureDetector(
+                            onTap: () => Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (_) => const ShipperPersonalInfoPage()),
-                            );
-                          },
-                          child: Stack(
-                            children: [
-                              CircleAvatar(
-                                radius: 50,
-                                backgroundColor: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                                backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
-                                child: avatarUrl.isEmpty
-                                    ? const Icon(
-                                        Icons.person,
-                                        size: 50,
-                                        color: Appcolors.primaryBlue,
-                                      )
-                                    : null,
+                              MaterialPageRoute(
+                                builder: (_) => const ShipperPersonalInfoPage(),
                               ),
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: Appcolors.primaryBlue,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: theme.scaffoldBackgroundColor, width: 2),
-                                  ),
-                                  child: const Icon(Icons.edit, size: 14, color: Colors.white),
+                            ),
+                            child: Stack(
+                              children: [
+                                CircleAvatar(
+                                  radius: 28,
+                                  backgroundColor: HciBrand.navy,
+                                  backgroundImage: avatarUrl.isNotEmpty
+                                      ? NetworkImage(avatarUrl)
+                                      : null,
+                                  child: avatarUrl.isEmpty
+                                      ? const Icon(
+                                          Icons.person_outline_rounded,
+                                          size: 28,
+                                          color: Colors.white,
+                                        )
+                                      : null,
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-
-                    BlocBuilder<UserCubit, UserState>(
-                      builder: (context, state) {
-                        final name = context.read<UserCubit>().nameFor(state);
-                        return Text(
-                          name.isNotEmpty ? name : "Shipper",
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: onSurface,
-                          ),
-                        );
-                      },
-                    ),
-
-                    const SizedBox(height: 4),
-                    Text('User', style: TextStyle(color: muted)),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 30),
-
-              // First Section
-              buildSection([
-                buildProfileOption(
-                  icon: Icons.person_outline,
-                  title: 'Personal Information',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ShipperPersonalInfoPage()),
-                    );
-                  },
-                ),
-                Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
-                buildProfileOption(
-                  icon: Icons.payment,
-                  title: 'Payment Methods',
-                  subtitle: 'Payment methods will be available soon.',
-                  showChevron: false,
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Payment methods will be available soon.'),
-                        duration: Duration(seconds: 2),
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: p.primaryAction,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: p.surface,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.edit,
+                                      size: 11,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            BlocBuilder<UserCubit, UserState>(
+                              builder: (context, state) {
+                                final name =
+                                    context.read<UserCubit>().nameFor(state);
+                                return Text(
+                                  name.isNotEmpty ? name : 'Shipper',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.display(
+                                    size: 17,
+                                    weight: FontWeight.w800,
+                                    color: p.textPrimary,
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Shipper Account',
+                              style: AppTextStyles.body(
+                                size: 12,
+                                color: p.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const HciStatusBadge(
+                        label: 'Shipper',
+                        tone: HciBadgeTone.info,
+                      ),
+                    ],
+                  ),
                 ),
-                Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
-                buildProfileOption(
-                  icon: Icons.location_on_outlined,
-                  title: 'Saved Addresses',
-                  onTap: () {
-                    Navigator.push(
+                const SizedBox(height: 16),
+
+                buildSection(context, [
+                  buildProfileOption(
+                    icon: Icons.person_outline,
+                    title: 'Personal Information',
+                    onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const SavedAddressesPage()),
-                    );
-                  },
-                ),
-              ]),
-
-              const SizedBox(height: 20),
-
-              // Second Section
-              buildSection([
-                buildProfileOption(
-                  icon: Icons.help_outline,
-                  title: 'Help & Support',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ShipperSupportPage()),
-                    );
-                  },
-                ),
-                Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
-                buildProfileOption(
-                  icon: Icons.settings_outlined,
-                  title: 'Settings',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ShipperSettingsPage()),
-                    );
-                  },
-                ),
-              ]),
-
-              const SizedBox(height: 20),
-
-              // Logout Section
-              buildSection([
-                buildProfileOption(
-                  icon: Icons.logout,
-                  title: 'Log Out',
-                  isDestructive: true,
-                  onTap: () {
-                    context.read<AuthCubit>().logOut(context);
-                    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
                       MaterialPageRoute(
-                        builder: (context) => const RoleSelectionPage(),
+                        builder: (_) => const ShipperPersonalInfoPage(),
+                      ),
+                    ),
+                  ),
+                  Divider(height: 1, color: p.border),
+                  buildProfileOption(
+                    icon: Icons.payment,
+                    title: 'Payment Methods',
+                    subtitle: 'Payment methods will be available soon.',
+                    showChevron: false,
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Payment methods will be available soon.',
+                          ),
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  ),
+                  Divider(height: 1, color: p.border),
+                  buildProfileOption(
+                    icon: Icons.location_on_outlined,
+                    title: 'Saved Addresses',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SavedAddressesPage(),
+                      ),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+
+                buildSection(context, [
+                  buildProfileOption(
+                    icon: Icons.help_outline,
+                    title: 'Help & Support',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ShipperSupportPage(),
+                      ),
+                    ),
+                  ),
+                  Divider(height: 1, color: p.border),
+                  buildProfileOption(
+                    icon: Icons.settings_outlined,
+                    title: 'Settings & Dark Mode',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ShipperSettingsPage(),
+                      ),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 18),
+
+                HciDangerButton(
+                  label: 'Log Out',
+                  icon: Icons.logout_rounded,
+                  onPressed: () {
+                    context.read<AuthCubit>().logOut(context);
+                    Navigator.of(context, rootNavigator: true)
+                        .pushAndRemoveUntil(
+                      MaterialPageRoute(
+                        builder: (_) => const RoleSelectionPage(),
                       ),
                       (_) => false,
                     );
                   },
                 ),
-              ]),
-
-              const SizedBox(height: 48),
-            ],
+              ],
+            ),
           ),
         ),
       ),

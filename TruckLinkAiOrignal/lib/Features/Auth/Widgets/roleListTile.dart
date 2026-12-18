@@ -1,5 +1,6 @@
-
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 
 class RoleListTile extends StatelessWidget {
   final String title;
@@ -8,6 +9,7 @@ class RoleListTile extends StatelessWidget {
   final Color color;
   final VoidCallback? onTap;
   final bool isLoading;
+  final bool selected;
 
   const RoleListTile({
     super.key,
@@ -17,35 +19,44 @@ class RoleListTile extends StatelessWidget {
     required this.color,
     required this.onTap,
     this.isLoading = false,
+    this.selected = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          color: p.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? color : p.border,
+            width: selected ? 1.8 : 1.0,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
+              color: selected
+                  ? color.withValues(alpha: 0.14)
+                  : p.shadowColor,
+              blurRadius: 12,
               offset: const Offset(0, 3),
             ),
           ],
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
+                color: selected ? color.withValues(alpha: 0.14) : p.chip,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon, color: color, size: 22),
@@ -57,35 +68,57 @@ class RoleListTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.black87,
+                    style: AppTextStyles.display(
+                      size: 14.5,
+                      weight: FontWeight.w700,
+                      color: p.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     subtitle,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: Colors.grey[600],
-                      height: 1.3,
+                    style: AppTextStyles.body(
+                      size: 12,
+                      color: p.textSecondary,
+                      height: 1.35,
                     ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 10),
             if (isLoading)
-              Padding(
-                padding: const EdgeInsets.only(left: 10, top: 10),
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+              )
+            else
+              Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? color : p.borderStrong,
+                    width: 2,
                   ),
                 ),
+                child: selected
+                    ? Center(
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      )
+                    : null,
               ),
           ],
         ),

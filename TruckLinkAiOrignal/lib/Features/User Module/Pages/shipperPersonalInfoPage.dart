@@ -5,8 +5,9 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
 
 class ShipperPersonalInfoPage extends StatefulWidget {
@@ -121,7 +122,7 @@ class _ShipperPersonalInfoPageState extends State<ShipperPersonalInfoPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Profile picture updated successfully.'),
-            backgroundColor: Appcolors.tertiaryGreen,
+            backgroundColor: HciBrand.mint,
           ),
         );
       }
@@ -173,7 +174,7 @@ class _ShipperPersonalInfoPageState extends State<ShipperPersonalInfoPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Personal information saved.'),
-            backgroundColor: Appcolors.tertiaryGreen,
+            backgroundColor: HciBrand.mint,
           ),
         );
         Navigator.pop(context, true);
@@ -194,9 +195,7 @@ class _ShipperPersonalInfoPageState extends State<ShipperPersonalInfoPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final p = HciModulePalette.of(context);
 
     ImageProvider? avatarProvider;
     if (_previewBytes != null) {
@@ -206,181 +205,151 @@ class _ShipperPersonalInfoPageState extends State<ShipperPersonalInfoPage> {
     }
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: const HciAppBar(title: 'Personal Information'),
+      body: HciModuleCanvas(
         child: _loading
-            ? const Center(child: CircularProgressIndicator(color: Appcolors.primaryBlue))
-            : LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  final bool isMobile = width < 600;
-                  final double horizontalPadding = isMobile ? 20 : width * 0.14;
-
-                  return SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(horizontalPadding, 15, horizontalPadding, 28),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              BackArrowButton(onTap: () => Navigator.pop(context)),
-                              const SizedBox(width: 14),
-                              Text(
-                                'Personal Information',
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  color: onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 24),
-
-                          // Avatar Upload
-                          Center(
-                            child: Column(
+            ? Center(child: CircularProgressIndicator(color: p.accent))
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      HciCard(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          children: [
+                            Stack(
                               children: [
-                                Stack(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 52,
-                                      backgroundColor: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                                      backgroundImage: avatarProvider,
-                                      child: avatarProvider == null
-                                          ? const Icon(Icons.person, size: 52, color: Appcolors.primaryBlue)
-                                          : null,
-                                    ),
-                                    if (_uploadingPhoto)
-                                      Positioned.fill(
-                                        child: Container(
-                                          decoration: const BoxDecoration(
-                                            color: Colors.black45,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Center(
-                                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                                          ),
-                                        ),
-                                      ),
-                                    Positioned(
-                                      right: 0,
-                                      bottom: 0,
-                                      child: InkWell(
-                                        onTap: _uploadingPhoto ? null : _pickAndUploadPhoto,
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: Appcolors.primaryBlue,
-                                            shape: BoxShape.circle,
-                                            border: Border.all(color: theme.scaffoldBackgroundColor, width: 2.5),
-                                          ),
-                                          child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 18),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                CircleAvatar(
+                                  radius: 50,
+                                  backgroundColor: p.accentSoft,
+                                  backgroundImage: avatarProvider,
+                                  child: avatarProvider == null
+                                      ? Icon(Icons.person_rounded, size: 48, color: p.accent)
+                                      : null,
                                 ),
-                                const SizedBox(height: 10),
-                                TextButton.icon(
-                                  onPressed: _uploadingPhoto ? null : _pickAndUploadPhoto,
-                                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                                  label: Text(_uploadingPhoto ? 'Uploading...' : 'Change Profile Picture'),
+                                if (_uploadingPhoto)
+                                  Positioned.fill(
+                                    child: Container(
+                                      decoration: const BoxDecoration(
+                                        color: Colors.black45,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Center(
+                                        child: CircularProgressIndicator(
+                                          color: Colors.white,
+                                          strokeWidth: 2.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: InkWell(
+                                    onTap: _uploadingPhoto ? null : _pickAndUploadPhoto,
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: p.accent,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: p.surface, width: 2.5),
+                                      ),
+                                      child: const Icon(
+                                        Icons.camera_alt_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                          const SizedBox(height: 20),
-
-                          TextFormField(
-                            controller: _nameCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Full Name',
-                              prefixIcon: Icon(Icons.person_outline),
+                            const SizedBox(height: 10),
+                            TextButton.icon(
+                              onPressed: _uploadingPhoto ? null : _pickAndUploadPhoto,
+                              icon: const Icon(Icons.photo_library_outlined, size: 18),
+                              label: Text(_uploadingPhoto ? 'Uploading...' : 'Change Profile Picture'),
                             ),
-                            validator: (v) {
-                              if (v == null || v.trim().isEmpty) return 'Full name is required';
-                              if (v.trim().length < 2) return 'Enter a valid full name';
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 14),
-
-                          TextFormField(
-                            controller: _phoneCtrl,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                              labelText: 'Phone Number',
-                              prefixIcon: Icon(Icons.phone_outlined),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      HciCard(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TextFormField(
+                              controller: _nameCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Full Name',
+                                prefixIcon: Icon(Icons.person_outline),
+                              ),
+                              validator: (v) {
+                                if (v == null || v.trim().isEmpty) return 'Full name is required';
+                                if (v.trim().length < 2) return 'Enter a valid full name';
+                                return null;
+                              },
                             ),
-                            validator: (v) {
-                              if (v == null || v.trim().isEmpty) return 'Phone number is required';
-                              if (v.trim().length < 7) return 'Enter a valid phone number';
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 14),
-
-                          TextFormField(
-                            controller: _emailCtrl,
-                            readOnly: true,
-                            enabled: false,
-                            decoration: InputDecoration(
-                              labelText: 'Email Address (Read-only)',
-                              prefixIcon: const Icon(Icons.email_outlined),
-                              suffixIcon: Icon(Icons.lock_outline, size: 18, color: muted),
-                            ),
-                          ),
-                          if (_usernameCtrl.text.trim().isNotEmpty) ...[
                             const SizedBox(height: 14),
                             TextFormField(
-                              controller: _usernameCtrl,
+                              controller: _phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                labelText: 'Phone Number',
+                                prefixIcon: Icon(Icons.phone_outlined),
+                              ),
+                              validator: (v) {
+                                if (v == null || v.trim().isEmpty) return 'Phone number is required';
+                                if (v.trim().length < 7) return 'Enter a valid phone number';
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _emailCtrl,
                               readOnly: true,
                               enabled: false,
                               decoration: InputDecoration(
-                                labelText: 'Username (Read-only)',
-                                prefixIcon: const Icon(Icons.alternate_email),
-                                suffixIcon: Icon(Icons.lock_outline, size: 18, color: muted),
+                                labelText: 'Email Address (Read-only)',
+                                prefixIcon: const Icon(Icons.email_outlined),
+                                suffixIcon: Icon(Icons.lock_outline, size: 18, color: p.textMuted),
                               ),
+                            ),
+                            if (_usernameCtrl.text.trim().isNotEmpty) ...[
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _usernameCtrl,
+                                readOnly: true,
+                                enabled: false,
+                                decoration: InputDecoration(
+                                  labelText: 'Username (Read-only)',
+                                  prefixIcon: const Icon(Icons.alternate_email),
+                                  suffixIcon: Icon(Icons.lock_outline, size: 18, color: p.textMuted),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Text(
+                              'Email and account identity fields cannot be modified here for security.',
+                              style: AppTextStyles.body(size: 11.5, color: p.textMuted),
                             ),
                           ],
-                          const SizedBox(height: 8),
-                          Text(
-                            'Email and account identity fields cannot be modified here for security.',
-                            style: TextStyle(fontSize: 11.5, color: muted),
-                          ),
-                          const SizedBox(height: 26),
-
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Appcolors.primaryBlue,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              ),
-                              onPressed: _saving ? null : _saveChanges,
-                              child: _saving
-                                  ? const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
-                                    )
-                                  : const Text(
-                                      'Save Changes',
-                                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
-                                    ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  );
-                },
+                      const SizedBox(height: 20),
+                      HciPrimaryButton(
+                        label: 'Save Changes',
+                        loading: _saving,
+                        onPressed: _saving ? null : _saveChanges,
+                      ),
+                    ],
+                  ),
+                ),
               ),
       ),
     );

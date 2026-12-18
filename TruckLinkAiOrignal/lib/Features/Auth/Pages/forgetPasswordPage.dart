@@ -1,12 +1,11 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authState.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Widgets/pillTextField.dart';
-import 'package:trucklinkai_orignal/Features/Auth/Widgets/selectionLabel.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
@@ -27,12 +26,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return BlocListener<AuthCubit, AuthState>(
       listener: (context, state) {
         if (state is AuthPasswordResetEmailSent) {
           setState(() => _emailSent = true);
         }
-
         if (state is AuthFailure) {
           ScaffoldMessenger.of(
             context,
@@ -40,207 +39,105 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF5F6FA),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final height = constraints.maxHeight;
-
-              final bool isMobile = width < 600;
-
-              final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-              final double badgeSize = (width * 0.2).clamp(72.0, 96.0);
-
-              return SingleChildScrollView(
-                child: Container(
-                  width: double.infinity,
-                  constraints: BoxConstraints(minHeight: height),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: horizontalPadding,
-                    vertical: 15,
+        appBar: const HciAppBar(title: 'Reset password'),
+        body: HciModuleCanvas(
+          maxContentWidth: 480,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: _emailSent ? HciBrand.mintSoft : p.accentSoft,
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // -------- Back button --------
-                      BackArrowButton(onTap: () => Navigator.pop(context)),
-
-                      SizedBox(height: isMobile ? 26 : 34),
-
-                      // -------- Icon badge + copy (centered) --------
-                      Center(
-                        child: Column(
-                          children: [
-                            Container(
-                              width: badgeSize,
-                              height: badgeSize,
-                              decoration: BoxDecoration(
-                                color: Appcolors.primaryBlue.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                _emailSent
-                                    ? Icons.mark_email_read_outlined
-                                    : Icons.lock_reset_outlined,
-                                size: badgeSize * 0.45,
-                                color: Appcolors.primaryBlue,
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            Text(
-                              _emailSent ? "Check your inbox" : "Forgot Password?",
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              _emailSent
-                                  ? "We've sent a password reset link to ${emailController.text}."
-                                  : "Enter your email and we'll send you a link to reset your password.",
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                color: Colors.grey[600],
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      SizedBox(height: isMobile ? 30 : 38),
-                      
-
-                      if (!_emailSent) ...[
-                        const SectionLabel("Email"),
-                        const SizedBox(height: 8),
-                        PillTextField(
-                          controller: emailController,
-                          hintText: "example@gmail.com",
-                          keyboardType: TextInputType.emailAddress,
-                        ),
-                        const SizedBox(height: 24),
-                        BlocBuilder<AuthCubit, AuthState>(
-                          builder: (context, state) {
-                            final isLoading = state is AuthLoading;
-                            return SizedBox(
-                              width: double.infinity,
-                              height: 54,
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Appcolors.primaryBlue,
-                                  disabledBackgroundColor: Appcolors
-                                      .primaryBlue
-                                      .withValues(alpha: 0.6),
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(28),
-                                  ),
-                                ),
-                                onPressed: isLoading
-                                    ? null
-                                    : () {
-                                        if (emailController.text
-                                            .trim()
-                                            .isEmpty) {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                "Please enter your email",
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-                                        context
-                                            .read<AuthCubit>()
-                                            .sendPasswordResetEmail(
-                                              email:
-                                                  emailController.text.trim(),
-                                            );
-                                      },
-                                child: isLoading
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.4,
-                                          valueColor:
-                                              AlwaysStoppedAnimation<Color>(
-                                                Colors.white,
-                                              ),
-                                        ),
-                                      )
-                                    : const Text(
-                                        "Send Reset Link",
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                              ),
-                            );
-                          },
-                        ),
-                      ] else ...[
-                        SizedBox(
-                          width: double.infinity,
-                          height: 54,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Appcolors.primaryBlue,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(28),
-                              ),
-                            ),
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text(
-                              "Back to Login",
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Center(
-                          child: TextButton(
-                            style: TextButton.styleFrom(
-                              overlayColor: Colors.transparent,
-                              foregroundColor: Appcolors.primaryBlue,
-                            ),
-                            onPressed: () {
-                              context.read<AuthCubit>().sendPasswordResetEmail(
-                                email: emailController.text.trim(),
-                              );
-                            },
-                            child: const Text(
-                              "Resend link",
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                  child: Icon(
+                    _emailSent
+                        ? Icons.mark_email_read_outlined
+                        : Icons.vpn_key_outlined,
+                    color: _emailSent ? HciBrand.mint : p.accent,
+                    size: 26,
                   ),
                 ),
-              );
-            },
+                const SizedBox(height: 18),
+                Text(
+                  _emailSent ? 'Check your inbox' : 'Forgot your password?',
+                  style: AppTextStyles.display(
+                    size: 20,
+                    weight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _emailSent
+                      ? 'We sent a password reset link to ${emailController.text.trim()}.'
+                      : "Enter the email linked to your account and we'll send a reset link.",
+                  style: AppTextStyles.body(
+                    size: 13,
+                    color: p.textSecondary,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                if (!_emailSent) ...[
+                  HciCard(
+                    padding: const EdgeInsets.all(16),
+                    child: HciLabeledField(
+                      label: 'Email address',
+                      child: PillTextField(
+                        controller: emailController,
+                        hintText: 'ali.raza@example.pk',
+                        keyboardType: TextInputType.emailAddress,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  BlocBuilder<AuthCubit, AuthState>(
+                    builder: (context, state) {
+                      final isLoading = state is AuthLoading;
+                      return HciPrimaryButton(
+                        label: 'Send reset link',
+                        loading: isLoading,
+                        onPressed: isLoading
+                            ? null
+                            : () {
+                                if (emailController.text.trim().isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Please enter your email'),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                context
+                                    .read<AuthCubit>()
+                                    .sendPasswordResetEmail(
+                                      email: emailController.text.trim(),
+                                    );
+                              },
+                      );
+                    },
+                  ),
+                ] else ...[
+                  HciPrimaryButton(
+                    label: 'Back to Sign In',
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  const SizedBox(height: 10),
+                  HciSecondaryButton(
+                    label: 'Resend link',
+                    onPressed: () =>
+                        context.read<AuthCubit>().sendPasswordResetEmail(
+                              email: emailController.text.trim(),
+                            ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

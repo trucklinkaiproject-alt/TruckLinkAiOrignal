@@ -1,10 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/appSkeleton.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Services/brokerStatsService.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerAlertPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerChatInboxPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerOrderPage.dart';
@@ -66,11 +68,11 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String currentBrokerId =
         FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       floatingActionButton: StreamBuilder<QuerySnapshot>(
         stream: _chatStream ?? const Stream.empty(),
         builder: (context, chatSnap) {
@@ -87,7 +89,8 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
           }
 
           return FloatingActionButton.extended(
-            backgroundColor: Appcolors.secondaryPurple,
+            backgroundColor: p.accent,
+            foregroundColor: Colors.white,
             elevation: 4,
             onPressed: () {
               Navigator.push(
@@ -110,7 +113,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 5, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.redAccent,
+                        color: HciBrand.coral,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       constraints:
@@ -130,68 +133,50 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
             ),
             label: Text(
               totalUnreadChats > 0 ? "Chat ($totalUnreadChats)" : "Messages",
-              style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w700),
+              style: AppTextStyles.display(
+                size: 13,
+                weight: FontWeight.w700,
+                color: Colors.white,
+              ),
             ),
           );
         },
       ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final bool isMobile = width < 600;
-            final double horizontalPadding = isMobile ? 20 : width * 0.12;
-
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                16,
-                horizontalPadding,
-                24,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // -------- Dashboard Top Header --------
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Appcolors.secondaryPurple,
-                          Appcolors.secondaryPurple.withValues(alpha: 0.85),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(22),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Appcolors.secondaryPurple.withValues(alpha: 0.3),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
+      body: HciModuleCanvas(
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            // -------- HCI Header --------
+            SliverToBoxAdapter(
+              child: Container(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  MediaQuery.of(context).padding.top + 12,
+                  16,
+                  16,
+                ),
+                decoration: BoxDecoration(
+                  gradient: p.headerGradient,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
                         Container(
-                          width: 48,
-                          height: 48,
+                          width: 42,
+                          height: 42,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(16),
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(13),
                           ),
                           child: const Icon(
-                            Icons.dashboard_rounded,
+                            Icons.hub_rounded,
                             color: Colors.white,
-                            size: 26,
+                            size: 22,
                           ),
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,80 +187,66 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                       ? state.userData
                                       : "Broker";
                                   return Text(
-                                    "Hello, $name 👋",
+                                    name ?? "Broker",
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: AppTextStyles.display(
+                                      size: 17,
+                                      weight: FontWeight.w800,
                                       color: Colors.white,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
                                     ),
                                   );
                                 },
                               ),
-                              const SizedBox(height: 3),
-                              const Text(
+                              Text(
                                 "Broker Command Center",
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
+                                style: AppTextStyles.body(
+                                  size: 11.5,
+                                  color: Colors.white.withValues(alpha: 0.78),
                                 ),
                               ),
                             ],
                           ),
                         ),
 
-                        // Notification Bell with Real Unread Badge
+                        // Notification Bell
                         StreamBuilder<QuerySnapshot>(
                           stream: _notifStream ?? const Stream.empty(),
                           builder: (context, notifSnap) {
                             final unreadCount =
                                 notifSnap.data?.docs.length ?? 0;
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                      builder: (_) => const BrokerAlertPage()),
-                                );
-                              },
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                margin: const EdgeInsets.only(right: 8),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: HciHeaderPill(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) => const BrokerAlertPage()),
+                                  );
+                                },
                                 child: Stack(
-                                  alignment: Alignment.center,
+                                  clipBehavior: Clip.none,
                                   children: [
                                     const Icon(
                                       Icons.notifications_none_rounded,
                                       color: Colors.white,
-                                      size: 22,
+                                      size: 19,
                                     ),
                                     if (unreadCount > 0)
                                       Positioned(
-                                        top: 6,
-                                        right: 6,
+                                        top: -4,
+                                        right: -5,
                                         child: Container(
-                                          padding: const EdgeInsets.all(3),
+                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                                           decoration: const BoxDecoration(
-                                            color: Colors.redAccent,
+                                            color: HciBrand.coral,
                                             shape: BoxShape.circle,
                                           ),
-                                          constraints: const BoxConstraints(
-                                              minWidth: 16, minHeight: 16),
                                           child: Text(
-                                            unreadCount > 9
-                                                ? '9+'
-                                                : '$unreadCount',
-                                            textAlign: TextAlign.center,
+                                            unreadCount > 9 ? '9+' : '$unreadCount',
                                             style: const TextStyle(
                                               color: Colors.white,
-                                              fontSize: 9.5,
+                                              fontSize: 8.5,
                                               fontWeight: FontWeight.w800,
                                             ),
                                           ),
@@ -312,7 +283,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                             : "You are now Offline",
                                       ),
                                       backgroundColor: newStatus == 'online'
-                                          ? Appcolors.tertiaryGreen
+                                          ? HciBrand.mint
                                           : Colors.grey[800],
                                       duration: const Duration(seconds: 2),
                                       behavior: SnackBarBehavior.floating,
@@ -320,66 +291,27 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                   );
                                 }
                               },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 250),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isOnline
-                                      ? Appcolors.tertiaryGreen
-                                      : Colors.grey[700],
-                                  borderRadius: BorderRadius.circular(20),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: (isOnline
-                                              ? Appcolors.tertiaryGreen
-                                              : Colors.black)
-                                          .withValues(alpha: 0.25),
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: isOnline ? Colors.white : Colors.grey[400],
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isOnline ? "Online" : "Offline",
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(
-                                      Icons.swap_horiz_rounded,
-                                      color: Colors.white70,
-                                      size: 13,
-                                    ),
-                                  ],
-                                ),
+                              child: HciStatusBadge(
+                                label: isOnline ? "Online" : "Offline",
+                                tone: isOnline ? HciBadgeTone.ok : HciBadgeTone.neutral,
+                                pulseDot: isOnline,
                               ),
                             );
                           },
                         ),
                       ],
                     ),
-                  ),
+                  ],
+                ),
+              ),
+            ),
 
-                  SizedBox(height: isMobile ? 22 : 28),
-
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                   // -------- Live Real-Time Firebase Metrics --------
                   StreamBuilder<QuerySnapshot>(
                     stream: _incomingRequestsStream ?? const Stream.empty(),
@@ -429,10 +361,14 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                         }
                       }
 
+                      final bool isWaiting =
+                          snapshot.connectionState == ConnectionState.waiting &&
+                          !snapshot.hasData;
+
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Stat Cards Row with fixed flexible layout (0 pixel overflow)
+                          // Stat Cards Row (preserves ShimmerBox when loading)
                           Row(
                             children: [
                               Expanded(
@@ -440,11 +376,8 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                   value: newRequestsCount.toString(),
                                   label: "New Requests",
                                   icon: Icons.mark_email_unread_rounded,
-                                  color: Appcolors.secondaryPurple,
-                                  isLoading:
-                                      snapshot.connectionState ==
-                                          ConnectionState.waiting &&
-                                      !snapshot.hasData,
+                                  tone: HciKpiTone.amber,
+                                  isLoading: isWaiting,
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -453,11 +386,8 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                   value: activeOrdersCount.toString(),
                                   label: "Active Orders",
                                   icon: Icons.local_shipping_rounded,
-                                  color: Colors.orange,
-                                  isLoading:
-                                      snapshot.connectionState ==
-                                          ConnectionState.waiting &&
-                                      !snapshot.hasData,
+                                  tone: HciKpiTone.blue,
+                                  isLoading: isWaiting,
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -466,33 +396,28 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                   value: completedOrdersCount.toString(),
                                   label: "Completed",
                                   icon: Icons.check_circle_rounded,
-                                  color: Appcolors.tertiaryGreen,
-                                  isLoading:
-                                      snapshot.connectionState ==
-                                          ConnectionState.waiting &&
-                                      !snapshot.hasData,
+                                  tone: HciKpiTone.mint,
+                                  isLoading: isWaiting,
                                 ),
                               ),
                             ],
                           ),
 
-                          SizedBox(height: isMobile ? 24 : 30),
+                          const SizedBox(height: 22),
 
                           // -------- Incoming Requests Feed --------
                           Row(
                             children: [
                               Text(
-                                "New Requests",
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                                "Needs Action",
+                                style: AppTextStyles.display(
+                                  size: 16,
+                                  weight: FontWeight.w800,
+                                  color: p.textPrimary,
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              if (snapshot.connectionState ==
-                                      ConnectionState.waiting &&
-                                  !snapshot.hasData)
+                              if (isWaiting)
                                 const ShimmerBox(
                                   width: 64,
                                   height: 20,
@@ -500,25 +425,10 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                       BorderRadius.all(Radius.circular(12)),
                                 )
                               else
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
+                                HciStatusBadge(
+                                  label: "${pendingList.length} Pending",
+                                  tone: HciBadgeTone.info,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: Appcolors.secondaryPurple
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  "${pendingList.length} Pending",
-                                  style: TextStyle(
-                                    color: Appcolors.secondaryPurple,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
                               const Spacer(),
                               InkWell(
                                 onTap: () {
@@ -533,77 +443,71 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                   );
                                 },
                                 child: Text(
-                                  "View All",
-                                  style: TextStyle(
-                                    color: Appcolors.secondaryPurple,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
+                                  "See all",
+                                  style: AppTextStyles.display(
+                                    size: 12.5,
+                                    weight: FontWeight.w700,
+                                    color: p.accent,
                                   ),
                                 ),
                               ),
                             ],
                           ),
 
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
 
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting &&
-                              !snapshot.hasData)
+                          if (isWaiting)
                             const Padding(
                               padding: EdgeInsets.symmetric(vertical: 8),
                               child: BrokerIncomingReqListSkeleton(count: 3),
                             )
                           else if (pendingList.isEmpty)
-                            Container(
-                              width: double.infinity,
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 36),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).cardColor,
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: Theme.of(context).dividerColor,
+                            HciCard(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 34),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: p.accentSoft,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        Icons.inbox_outlined,
+                                        size: 34,
+                                        color: p.accent,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      "No Pending Requests",
+                                      style: AppTextStyles.display(
+                                        size: 15,
+                                        weight: FontWeight.w700,
+                                        color: p.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      "Incoming requests from shippers will appear here in real time",
+                                      textAlign: TextAlign.center,
+                                      style: AppTextStyles.body(
+                                        size: 12,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: Appcolors.secondaryPurple
-                                          .withValues(alpha: 0.08),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.inbox_outlined,
-                                      size: 36,
-                                      color: Appcolors.secondaryPurple,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    "No Pending Requests",
-                                    style: TextStyle(
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    "Incoming requests from shippers will appear here in real time",
-                                    style: TextStyle(
-                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
                               ),
                             )
                           else
                             ListView.builder(
                               shrinkWrap: true,
+                              padding: EdgeInsets.zero,
                               physics: const NeverScrollableScrollPhysics(),
                               itemCount: pendingList.length,
                               itemBuilder: (context, index) {
@@ -662,7 +566,7 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                                         SnackBar(
                                           content: Text(
                                               "Request #${request['orderNo'] ?? ''} Rejected"),
-                                          backgroundColor: Colors.redAccent,
+                                          backgroundColor: HciBrand.coral,
                                         ),
                                       );
                                     }
@@ -675,9 +579,10 @@ class _BrokerHomePageState extends State<BrokerHomePage> {
                     },
                   ),
                 ],
+                ),
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
@@ -688,75 +593,52 @@ class _StatCard extends StatelessWidget {
   final String value;
   final String label;
   final IconData icon;
-  final Color color;
+  final HciKpiTone tone;
   final bool isLoading;
 
   const _StatCard({
     required this.value,
     required this.label,
     required this.icon,
-    required this.color,
+    required this.tone,
     this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 100),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    final p = HciModulePalette.of(context);
+    if (!isLoading) {
+      return HciKpiTile(
+        tone: tone,
+        label: label,
+        value: value,
+        icon: icon,
+        centered: true,
+      );
+    }
+    return HciCard(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+      radius: 14,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 17),
+          Icon(icon, color: p.accent, size: 17),
+          const SizedBox(height: 8),
+          const ShimmerBox(
+            width: 30,
+            height: 20,
+            borderRadius: BorderRadius.all(Radius.circular(6)),
           ),
           const SizedBox(height: 6),
-          if (isLoading)
-            const ShimmerBox(
-              width: 30,
-              height: 19,
-              borderRadius: BorderRadius.all(Radius.circular(6)),
-            )
-          else
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 19,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ),
-          const SizedBox(height: 2),
           Text(
             label,
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 10.5,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            style: AppTextStyles.body(
+              size: 10.5,
+              weight: FontWeight.w600,
+              color: p.textSecondary,
             ),
           ),
         ],

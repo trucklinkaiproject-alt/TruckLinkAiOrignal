@@ -6,7 +6,9 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkCubit.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/bloc/brokerDriverNetworkBloc/brokerDriverNetworkState.dart';
 
@@ -126,13 +128,29 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String currentBrokerId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      appBar: const HciAppBar(
+        title: 'Fleet Live Map',
+        subtitle: 'Active GPS telemetry',
+        actions: [
+          HciStatusBadge(
+            label: 'LIVE',
+            tone: HciBadgeTone.ok,
+            pulseDot: true,
+          ),
+        ],
+      ),
+      body: HciModuleCanvas(
         child: currentBrokerId.isEmpty
-            ? const Center(child: Text('Please log in as a Broker to view live tracking.'))
+            ? Center(
+                child: Text(
+                  'Please log in as a Broker to view live tracking.',
+                  style: AppTextStyles.body(color: p.textSecondary),
+                ),
+              )
             : BlocBuilder<BrokerDriverNetworkCubit, BrokerDriverNetworkState>(
                 bloc: _networkCubit,
                 builder: (context, state) {
@@ -178,59 +196,21 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
 
                   return Column(
                     children: [
-                      // Header
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                        child: Row(
-                          children: [
-                            BackArrowButton(onTap: () => Navigator.pop(context)),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Live Fleet GPS Tracking',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${liveDrivers.length} of ${fleet.length} fleet drivers sharing live GPS',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Appcolors.tertiaryGreen.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.sensors_rounded, size: 14, color: Appcolors.tertiaryGreen),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'LIVE',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: Appcolors.tertiaryGreen,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                      // Fleet summary strip
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: p.surface,
+                          border: Border(bottom: BorderSide(color: p.border)),
+                        ),
+                        child: Text(
+                          '${liveDrivers.length} of ${fleet.length} fleet drivers sharing live GPS',
+                          style: AppTextStyles.body(
+                            size: 12,
+                            color: p.textSecondary,
+                            weight: FontWeight.w600,
+                          ),
                         ),
                       ),
 
@@ -314,28 +294,18 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                                 top: 16,
                                 left: 16,
                                 right: 16,
-                                child: Container(
+                                child: HciCard(
                                   padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context).cardColor,
-                                    borderRadius: BorderRadius.circular(14),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.08),
-                                        blurRadius: 10,
-                                      ),
-                                    ],
-                                  ),
                                   child: Text(
                                     state is BrokerDriverNetworkErrorState
                                         ? 'Could not load your fleet right now. Please try again.'
                                         : fleet.isEmpty
                                             ? 'No drivers assigned to your broker network yet.'
                                             : 'No drivers are online and sharing live GPS right now.',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: Theme.of(context).colorScheme.onSurface,
+                                    style: AppTextStyles.body(
+                                      size: 13,
+                                      weight: FontWeight.w600,
+                                      color: p.textPrimary,
                                     ),
                                   ),
                                 ),
@@ -389,6 +359,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final String name = (driver['driver_name'] ?? driver['name'] ?? 'Driver').toString();
     final String vehicleType = (driver['vehicle_type'] ?? driver['vehicleType'] ?? 'Vehicle N/A').toString();
     final String vehicleNumber = (driver['vehicle_number'] ?? driver['vehicleNumber'] ?? '').toString();
@@ -400,15 +371,9 @@ class _SelectedDriverLiveBar extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+        color: p.surface,
+        border: Border(top: BorderSide(color: p.border)),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, -3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -426,10 +391,10 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                           child: Text(
                             name,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: Theme.of(context).colorScheme.onSurface,
+                            style: AppTextStyles.display(
+                              size: 16,
+                              weight: FontWeight.w800,
+                              color: p.textPrimary,
                             ),
                           ),
                         ),
@@ -437,7 +402,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                           decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.12),
+                            color: statusColor.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
@@ -454,7 +419,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       vehicleNumber.isNotEmpty ? '$vehicleType • $vehicleNumber' : vehicleType,
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey[600], fontWeight: FontWeight.w600),
+                      style: AppTextStyles.body(size: 12.5, color: p.textSecondary, weight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -462,7 +427,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
               if (lat != null && lng != null)
                 IconButton(
                   onPressed: onRecenter,
-                  icon: const Icon(Icons.my_location_rounded, color: Appcolors.primaryBlue),
+                  icon: Icon(Icons.my_location_rounded, color: p.accent),
                   tooltip: 'Center on driver',
                 ),
             ],
@@ -473,7 +438,7 @@ class _SelectedDriverLiveBar extends StatelessWidget {
               Icon(
                 isSharingLiveGps ? Icons.place_outlined : Icons.location_off_outlined,
                 size: 15,
-                color: Colors.grey[600],
+                color: p.textMuted,
               ),
               const SizedBox(width: 5),
               Expanded(
@@ -485,10 +450,10 @@ class _SelectedDriverLiveBar extends StatelessWidget {
                           : (lat != null && lng != null
                               ? '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'
                               : 'GPS awaiting fix')),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onSurface,
+                  style: AppTextStyles.body(
+                    size: 12.5,
+                    weight: FontWeight.w600,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
@@ -501,11 +466,11 @@ class _SelectedDriverLiveBar extends StatelessWidget {
               if (lat != null && lng != null)
                 Text(
                   'GPS: ${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}',
-                  style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
+                  style: AppTextStyles.body(size: 11.5, color: p.textMuted),
                 ),
               Text(
                 isSharingLiveGps ? 'Updated: $lastUpdateLabel' : 'Last GPS: $lastUpdateLabel',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.grey[600]),
+                style: AppTextStyles.body(size: 11.5, weight: FontWeight.w600, color: p.textSecondary),
               ),
             ],
           ),

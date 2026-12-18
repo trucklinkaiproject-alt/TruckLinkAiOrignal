@@ -1,14 +1,13 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
-import 'package:trucklinkai_orignal/Core/Widgets/backArrowButton.dart';
+import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
+import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
 import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authState.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/logInPage.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/verifyEmailPage.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Widgets/pillTextField.dart';
-import 'package:trucklinkai_orignal/Features/Auth/Widgets/selectionLabel.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -25,7 +24,6 @@ class _SignUpPageState extends State<SignUpPage> {
   final TextEditingController confirmPasswordController =
       TextEditingController();
 
- 
   bool obscurePassword = true;
   bool obscureConfirmPassword = true;
 
@@ -39,26 +37,81 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
+  void _submitSignUp(BuildContext context) {
+    final name = nameController.text;
+    final email = emailController.text;
+    final phone = phoneController.text;
+    final password = passwordController.text;
+    final confirm = confirmPasswordController.text;
+
+    if (email.isEmpty ||
+        password.isEmpty ||
+        name.isEmpty ||
+        phone.isEmpty ||
+        confirm.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please fill in all fields')));
+      return;
+    }
+    if (password != confirm) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Passwords do not match')));
+      return;
+    }
+    if (password.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password must be at least 8 characters long'),
+        ),
+      );
+      return;
+    }
+    if (!RegExp(r'^[\w\.-]+@[\w\.-]+\.\w{2,}$').hasMatch(email.trim())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid email address')),
+      );
+      return;
+    }
+    if (!RegExp(r'^03[0-9]{9}$').hasMatch(phone)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a valid 11-digit phone number starting with 03'),
+        ),
+      );
+      return;
+    }
+    context.read<AuthCubit>().signUp(
+      name: name,
+      email: email,
+      phone: phone,
+      password: password,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
+    final selectedRole = context.watch<AuthCubit>().selectedRole;
+    final roleBadge = selectedRole.isEmpty ? 'User' : selectedRole;
+
     return BlocListener<AuthCubit, AuthState>(
       listener: (context, state) {
         if (state is AuthSuccess) {
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(const SnackBar(content: Text("Signup Successful")));
-
+          ).showSnackBar(const SnackBar(content: Text('Signup Successful')));
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => LogInPage()),
+            MaterialPageRoute(builder: (_) => const LogInPage()),
           );
         }
-
         if (state is AuthEmailNotVerified) {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => VerifyEmailPage(
+              builder: (_) => VerifyEmailPage(
                 email: state.email.isNotEmpty
                     ? state.email
                     : emailController.text.trim(),
@@ -66,7 +119,6 @@ class _SignUpPageState extends State<SignUpPage> {
             ),
           );
         }
-
         if (state is AuthFailure) {
           ScaffoldMessenger.of(
             context,
@@ -74,326 +126,171 @@ class _SignUpPageState extends State<SignUpPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF5F6FA),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final height = constraints.maxHeight;
-
-              final bool isMobile = width < 600;
-
-              final double horizontalPadding = isMobile ? 22 : width * 0.12;
-
-              final double logoSize = (width * 0.16).clamp(64.0, 84.0);
-
-              final double titleFont = (width * 0.07).clamp(22.0, 28.0);
-
-              final double headingFont = (width * 0.045).clamp(15.0, 18.0);
-
-              return SingleChildScrollView(
-                child: Container(
-                  width: double.infinity,
-                  constraints: BoxConstraints(minHeight: height),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: horizontalPadding,
-                    vertical: 15,
+        appBar: const HciAppBar(title: 'Create account'),
+        body: HciModuleCanvas(
+          maxContentWidth: 520,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                HciNestedCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                     
-                      BackArrowButton(onTap: () => Navigator.pop(context)),
-
-                      SizedBox(height: isMobile ? 20 : 28),
-
-                     
-                      Center(
-                        child: Column(
-                          children: [
-                            SizedBox(
-                              width: logoSize,
-                              height: logoSize,
-                              child: Image.asset(
-                                "assets/Images/TruckLink AI.png",
-                                fit: BoxFit.contain,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              "TruckLink AI",
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: titleFont,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              "Create an account to get started",
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: headingFont,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                          ],
+                      Text(
+                        'Account type',
+                        style: AppTextStyles.body(
+                          size: 12.5,
+                          color: p.textSecondary,
                         ),
                       ),
-
-                      SizedBox(height: isMobile ? 26 : 34),
-
-                      
-                      const SectionLabel("Name"),
-                      const SizedBox(height: 8),
-                      PillTextField(
-                        controller: nameController,
-                        hintText: "Jhon",
+                      HciStatusBadge(
+                        label: roleBadge,
+                        tone: roleBadge == 'Broker'
+                            ? HciBadgeTone.indigo
+                            : roleBadge == 'Driver'
+                                ? HciBadgeTone.ok
+                                : HciBadgeTone.info,
                       ),
-
-                      const SizedBox(height: 16),
-
-                      
-                      const SectionLabel("Email"),
-                      const SizedBox(height: 8),
-                      PillTextField(
-                        controller: emailController,
-                        hintText: "example@gmail.com",
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-
-                      const SizedBox(height: 16),
-
-                     
-                      const SectionLabel("Phone Number"),
-                      const SizedBox(height: 8),
-                      PillTextField(
-                        controller: phoneController,
-                        hintText: "03XXXXXXXXX",
-                        keyboardType: TextInputType.phone,
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      const SectionLabel("Password"),
-                      const SizedBox(height: 8),
-                      PillTextField(
-                        controller: passwordController,
-                        hintText: "********",
-                        obscureText: obscurePassword,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            obscurePassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            color: Colors.grey,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              obscurePassword = !obscurePassword;
-                            });
-                          },
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-                      const SectionLabel("Confirm Password"),
-                      const SizedBox(height: 8),
-                      PillTextField(
-                        controller: confirmPasswordController,
-                        hintText: "********",
-                        obscureText: obscureConfirmPassword,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            obscureConfirmPassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            color: Colors.grey,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              obscureConfirmPassword =
-                                  !obscureConfirmPassword;
-                            });
-                          },
-                        ),
-                      ),
-
-                      SizedBox(height: isMobile ? 26 : 32),
-
-                     
-                      BlocBuilder<AuthCubit, AuthState>(
-                        builder: (context, state) {
-                          final bool loading = state is AuthLoading;
-                          return SizedBox(
-                            width: double.infinity,
-                            height: 54,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Appcolors.primaryBlue,
-                                disabledBackgroundColor:
-                                    Appcolors.primaryBlue.withValues(alpha: 0.6),
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(28),
-                                ),
-                              ),
-                              onPressed: loading
-                                  ? null
-                                  : () {
-                                      if (emailController.text.isNotEmpty &&
-                                          passwordController
-                                              .text
-                                              .isNotEmpty &&
-                                          nameController.text.isNotEmpty &&
-                                          phoneController.text.isNotEmpty &&
-                                          confirmPasswordController
-                                              .text
-                                              .isNotEmpty) {
-                                        if (passwordController.text ==
-                                            confirmPasswordController.text) {
-                                          if (passwordController.text.length < 8) {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  "Password must be at least 8 characters long",
-                                                ),
-                                              ),
-                                            );
-                                            return;
-                                          }
-                                          if (!RegExp(
-                                            r'^[\w\.-]+@[\w\.-]+\.\w{2,}$',
-                                          ).hasMatch(emailController.text.trim())) {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  "Please enter a valid email address",
-                                                ),
-                                              ),
-                                            );
-                                            return;
-                                          }
-                                          if (!RegExp(
-                                            r'^03[0-9]{9}$',
-                                          ).hasMatch(phoneController.text)) {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  "Please enter a valid 11-digit phone number starting with 03",
-                                                ),
-                                              ),
-                                            );
-                                            return;
-                                          }
-                                          context.read<AuthCubit>().signUp(
-                                            name: nameController.text,
-                                            email: emailController.text,
-                                            phone: phoneController.text,
-                                            password:
-                                                passwordController.text,
-                                          );
-                                        } else {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                "Passwords do not match",
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      } else {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              "Please fill in all fields",
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                              child: loading
-                                  ? const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.4,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                          Colors.white,
-                                        ),
-                                      ),
-                                    )
-                                  : const Text(
-                                      "Sign Up",
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                            ),
-                          );
-                        },
-                      ),
-
-                      SizedBox(height: isMobile ? 18 : 24),
-
-                    
-                      Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              "Already have an account? ",
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.grey,
-                              ),
-                            ),
-                            GestureDetector(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => LogInPage(),
-                                  ),
-                                );
-                              },
-                              child: Text(
-                                "Log In",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Appcolors.primaryBlue,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 10),
                     ],
                   ),
                 ),
-              );
-            },
+                const SizedBox(height: 14),
+                HciCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      HciLabeledField(
+                        label: 'Full name',
+                        child: PillTextField(
+                          controller: nameController,
+                          hintText: 'e.g., Hassan Tariq',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      HciLabeledField(
+                        label: 'Email address',
+                        child: PillTextField(
+                          controller: emailController,
+                          hintText: 'example@gmail.com',
+                          keyboardType: TextInputType.emailAddress,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      HciLabeledField(
+                        label: 'Phone number',
+                        child: PillTextField(
+                          controller: phoneController,
+                          hintText: '03XXXXXXXXX',
+                          keyboardType: TextInputType.phone,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      HciLabeledField(
+                        label: 'Password',
+                        helperText:
+                            'At least 8 characters with letters and numbers.',
+                        child: PillTextField(
+                          controller: passwordController,
+                          hintText: '••••••••',
+                          obscureText: obscurePassword,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              obscurePassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              color: p.textMuted,
+                              size: 19,
+                            ),
+                            onPressed: () => setState(
+                              () => obscurePassword = !obscurePassword,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      HciLabeledField(
+                        label: 'Confirm password',
+                        child: PillTextField(
+                          controller: confirmPasswordController,
+                          hintText: '••••••••',
+                          obscureText: obscureConfirmPassword,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              obscureConfirmPassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              color: p.textMuted,
+                              size: 19,
+                            ),
+                            onPressed: () => setState(
+                              () => obscureConfirmPassword =
+                                  !obscureConfirmPassword,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                BlocBuilder<AuthCubit, AuthState>(
+                  builder: (context, state) {
+                    final loading = state is AuthLoading;
+                    return HciPrimaryButton(
+                      label: 'Create account',
+                      loading: loading,
+                      onPressed: loading ? null : () => _submitSignUp(context),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'By continuing, you agree to our Terms of Service and Privacy Policy.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.body(
+                    size: 11,
+                    color: p.textMuted,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Already have an account? ',
+                      style: AppTextStyles.body(
+                        size: 13,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const LogInPage()),
+                      ),
+                      child: Text(
+                        'Sign in',
+                        style: AppTextStyles.body(
+                          size: 13,
+                          weight: FontWeight.w700,
+                          color: p.accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 }
-
