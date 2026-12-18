@@ -285,8 +285,8 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                             ),
 
                             if (isLoading)
-                              const Center(
-                                child: CircularProgressIndicator(color: Appcolors.secondaryPurple),
+                              Center(
+                                child: CircularProgressIndicator(color: p.accent),
                               ),
 
                             if (state is BrokerDriverNetworkErrorState || (!isLoading && liveDrivers.isEmpty))
@@ -314,7 +314,7 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                         ),
                       ),
 
-                      // Selected Driver Details Bottom Bar
+                      // Selected Driver Details Bottom Bar (when tapped) + HTML 3-Col Summary Bar
                       if (selectedDriver != null)
                         _SelectedDriverLiveBar(
                           driver: selectedDriver.data,
@@ -331,6 +331,101 @@ class _BrokerFleetLiveMapPageState extends State<BrokerFleetLiveMapPage> {
                             }
                           },
                         ),
+                      Builder(
+                        builder: (_) {
+                          final int onlineCount = liveDrivers
+                              .where((d) => !d.presence.isOnTrip)
+                              .length;
+                          final int onTripCount = liveDrivers
+                              .where((d) => d.presence.isOnTrip)
+                              .length;
+                          final int offlineCount =
+                              (fleet.length - liveDrivers.length).clamp(0, 9999);
+                          return Container(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              border: Border(top: BorderSide(color: p.border)),
+                            ),
+                            child: SafeArea(
+                              top: false,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '$onlineCount',
+                                          style: AppTextStyles.display(
+                                            size: 15,
+                                            weight: FontWeight.w800,
+                                            color: HciBrand.mint,
+                                            tabular: true,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Online',
+                                          style: AppTextStyles.body(
+                                            size: 10.5,
+                                            color: p.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '$onTripCount',
+                                          style: AppTextStyles.display(
+                                            size: 15,
+                                            weight: FontWeight.w800,
+                                            color: HciBrand.blue,
+                                            tabular: true,
+                                          ),
+                                        ),
+                                        Text(
+                                          'On Trip',
+                                          style: AppTextStyles.body(
+                                            size: 10.5,
+                                            color: p.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '$offlineCount',
+                                          style: AppTextStyles.display(
+                                            size: 15,
+                                            weight: FontWeight.w800,
+                                            color: p.textSecondary,
+                                            tabular: true,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Offline',
+                                          style: AppTextStyles.body(
+                                            size: 10.5,
+                                            color: p.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   );
                 },

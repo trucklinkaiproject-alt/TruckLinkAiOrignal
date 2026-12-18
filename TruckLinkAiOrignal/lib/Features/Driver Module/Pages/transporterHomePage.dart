@@ -75,81 +75,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
     return DriverThemeScope(
       child: Builder(
         builder: (context) {
-          final p = HciModulePalette.of(context);
           return Scaffold(
-            floatingActionButton: StreamBuilder<QuerySnapshot>(
-              stream: _chatStream ?? const Stream.empty(),
-              builder: (context, chatSnap) {
-                int totalUnreadChats = 0;
-                if (chatSnap.hasData && chatSnap.data != null) {
-                  for (var doc in chatSnap.data!.docs) {
-                    final data = doc.data() as Map<String, dynamic>;
-                    final int unread =
-                        (data['unreadCount_$currentDriverUid'] as num?)?.toInt() ?? 0;
-                    if (unread > 0) {
-                      totalUnreadChats += unread;
-                    }
-                  }
-                }
-
-                return FloatingActionButton.extended(
-                  backgroundColor: p.accent,
-                  foregroundColor: Colors.white,
-                  elevation: 4,
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const UserChatInboxPage(isDriverMode: true),
-                      ),
-                    );
-                  },
-                  icon: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      const Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      if (totalUnreadChats > 0)
-                        Positioned(
-                          top: -6,
-                          right: -8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: HciBrand.coral,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            constraints: const BoxConstraints(
-                              minWidth: 16,
-                              minHeight: 16,
-                            ),
-                            child: Text(
-                              totalUnreadChats > 99 ? '99+' : '$totalUnreadChats',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  label: Text(
-                    totalUnreadChats > 0 ? "Chats ($totalUnreadChats)" : "Chats",
-                    style: AppTextStyles.display(
-                      size: 13,
-                      weight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                );
-              },
-            ),
             body: BlocListener<DriverCubit, DriverState>(
               listener: (context, state) {
                 if (state is DriverLoadedState) {
@@ -180,8 +106,9 @@ class _TransporterHomePageState extends State<TransporterHomePage>
               child: IndexedStack(
                 index: _selectedIndex,
                 children: [
-                  _buildHomeDashboard(context),
+                  _buildHomeDashboard(context, currentDriverUid),
                   const DriverOrdersPage(),
+                  const FindBrokerPage(),
                   const DriverAnalyticsPage(),
                   const DriverSettingsPage(),
                 ],
@@ -197,14 +124,19 @@ class _TransporterHomePageState extends State<TransporterHomePage>
                   label: 'Home',
                 ),
                 HciNavItem(
-                  icon: Icons.assignment_outlined,
-                  activeIcon: Icons.assignment_rounded,
-                  label: 'Orders',
+                  icon: Icons.route_outlined,
+                  activeIcon: Icons.route_rounded,
+                  label: 'Trips',
                 ),
                 HciNavItem(
-                  icon: Icons.insights_outlined,
-                  activeIcon: Icons.insights_rounded,
-                  label: 'Analytics',
+                  icon: Icons.apartment_outlined,
+                  activeIcon: Icons.apartment_rounded,
+                  label: 'Brokers',
+                ),
+                HciNavItem(
+                  icon: Icons.bar_chart_outlined,
+                  activeIcon: Icons.bar_chart_rounded,
+                  label: 'Stats',
                 ),
                 HciNavItem(
                   icon: Icons.person_outline_rounded,
@@ -219,7 +151,7 @@ class _TransporterHomePageState extends State<TransporterHomePage>
     );
   }
 
-  Widget _buildHomeDashboard(BuildContext context) {
+  Widget _buildHomeDashboard(BuildContext context, String currentDriverUid) {
     final p = HciModulePalette.of(context);
     return HciModuleCanvas(
       child: BlocBuilder<DriverCubit, DriverState>(
@@ -285,252 +217,369 @@ class _TransporterHomePageState extends State<TransporterHomePage>
                 },
                 builder: (context, offersState) {
                   final activeRide = context.read<DriverOffersCubit>().activeRide;
+                  final allOffers = offersState is DriverOffersLoadedState
+                      ? offersState.offers
+                      : const <Map<String, dynamic>>[];
+                  final completedOffers = allOffers.where((o) {
+                    final s = (o['status'] ?? '').toString().toLowerCase();
+                    return s == 'completed' || s == 'delivered';
+                  }).toList();
+                  double totalEarned = 0;
+                  for (final o in completedOffers) {
+                    final f = o['fare'];
+                    if (f is num) {
+                      totalEarned += f.toDouble();
+                    } else if (f != null) {
+                      totalEarned +=
+                          double.tryParse(f.toString().replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0;
+                    }
+                  }
                   final bool isOnline = driver.isOnline;
 
-                  return CustomScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    slivers: [
-                      // -------- HCI Dark-Teal Header --------
-                      SliverToBoxAdapter(
-                        child: Container(
-                          padding: EdgeInsets.fromLTRB(
-                            16,
-                            MediaQuery.of(context).padding.top + 12,
-                            16,
-                            16,
-                          ),
-                          decoration: BoxDecoration(gradient: p.headerGradient),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                child: const Icon(
-                                  Icons.local_shipping_rounded,
-                                  color: Colors.white,
-                                  size: 22,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      driver.name.isNotEmpty
-                                          ? driver.name
-                                          : "Driver hub",
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTextStyles.display(
-                                        size: 17,
-                                        weight: FontWeight.w800,
+                  return Column(
+                    children: [
+                      // -------- Clean HTML AppBar --------
+                      HciAppBar(
+                        title: driver.name.isNotEmpty ? driver.name : 'Driver hub',
+                        showBack: false,
+                        actions: [
+                          StreamBuilder<QuerySnapshot>(
+                            stream: _chatStream ?? const Stream.empty(),
+                            builder: (context, chatSnap) {
+                              int unread = 0;
+                              if (chatSnap.hasData && chatSnap.data != null) {
+                                for (final doc in chatSnap.data!.docs) {
+                                  final d = doc.data() as Map<String, dynamic>;
+                                  unread +=
+                                      (d['unreadCount_$currentDriverUid'] as num?)?.toInt() ?? 0;
+                                }
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: HciHeaderPill(
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const UserChatInboxPage(isDriverMode: true),
+                                    ),
+                                  ),
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      const Icon(
+                                        Icons.chat_bubble_outline_rounded,
                                         color: Colors.white,
+                                        size: 16,
                                       ),
-                                    ),
-                                    Text(
-                                      activeRide != null
-                                          ? "Active Ride in Progress"
-                                          : "Driver Hub · Live Telemetry",
-                                      style: AppTextStyles.body(
-                                        size: 11.5,
-                                        color: Colors.white.withValues(alpha: 0.8),
-                                      ),
-                                    ),
-                                  ],
+                                      if (unread > 0)
+                                        Positioned(
+                                          top: -3,
+                                          right: -4,
+                                          child: Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: const BoxDecoration(
+                                              color: HciBrand.coral,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              if (activeRide != null)
-                                const HciStatusBadge(
-                                  label: "On Ride",
-                                  tone: HciBadgeTone.warn,
-                                  pulseDot: true,
-                                )
-                              else
-                                HciStatusBadge(
-                                  label: isOnline ? "GPS Active" : "Offline",
-                                  tone: isOnline ? HciBadgeTone.ok : HciBadgeTone.neutral,
-                                  pulseDot: isOnline,
-                                ),
-                            ],
+                              );
+                            },
                           ),
-                        ),
+                          if (activeRide != null)
+                            const HciStatusBadge(
+                              label: 'On Ride',
+                              tone: HciBadgeTone.warn,
+                              pulseDot: true,
+                            )
+                          else
+                            HciStatusBadge(
+                              label: isOnline ? 'GPS Active' : 'Offline',
+                              tone: isOnline ? HciBadgeTone.ok : HciBadgeTone.neutral,
+                              pulseDot: isOnline,
+                            ),
+                        ],
                       ),
 
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
-                        sliver: SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Cab-ergonomic Online / Offline switch when not on active ride
-                              if (activeRide == null) ...[
-                                HciCard(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Expanded(
+                        child: SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                          child: HciResponsiveContainer(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Cab-ergonomic Online / Offline switch when not on active ride
+                                if (activeRide == null) ...[
+                                  HciCard(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                isOnline ? 'You are Online' : 'You are Offline',
+                                                style: AppTextStyles.display(
+                                                  size: 14.5,
+                                                  weight: FontWeight.w800,
+                                                  color: p.textPrimary,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                isOnline
+                                                    ? 'Visible to brokers · live GPS active'
+                                                    : 'Go online to receive trip offers',
+                                                style: AppTextStyles.body(
+                                                  size: 12,
+                                                  color: p.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Switch.adaptive(
+                                          value: isOnline,
+                                          activeTrackColor: p.accent,
+                                          onChanged: (_) async {
+                                            final newStatus = isOnline ? 'offline' : 'online';
+                                            final ok = await context
+                                                .read<DriverCubit>()
+                                                .updateDriverAvailability(newStatus);
+                                            if (!ok && context.mounted && !isOnline) {
+                                              final msg = DriverLocationService()
+                                                  .currentSnapshot
+                                                  .statusMessage;
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(
+                                                  content: Text(msg),
+                                                  backgroundColor: Colors.orange.shade800,
+                                                ),
+                                              );
+                                            }
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+
+                                // ── Dark Teal Hero Card / Active Ride matching HTML `driver_home` ──
+                                if (activeRide != null) ...[
+                                  _ActiveRideCard(
+                                    ride: activeRide,
+                                    driver: driver,
+                                  ),
+                                  const SizedBox(height: 14),
+                                ] else ...[
+                                  HciHeroCard(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Text(
-                                              isOnline ? 'You are Online' : 'You are Offline',
-                                              style: AppTextStyles.display(
-                                                size: 14.5,
-                                                weight: FontWeight.w800,
-                                                color: p.textPrimary,
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0x24FFFFFF),
+                                                borderRadius: BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: const Color(0x33FFFFFF),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                isOnline ? 'READY FOR DISPATCH' : 'STANDBY',
+                                                style: AppTextStyles.display(
+                                                  size: 10,
+                                                  weight: FontWeight.w700,
+                                                  color: Colors.white,
+                                                ),
                                               ),
                                             ),
-                                            const SizedBox(height: 2),
                                             Text(
-                                              isOnline
-                                                  ? 'Visible to brokers · live GPS active'
-                                                  : 'Go online to receive trip offers',
-                                              style: AppTextStyles.body(
-                                                size: 12,
-                                                color: p.textSecondary,
+                                              driver.vehicleNumber ?? 'Plate N/A',
+                                              style: AppTextStyles.display(
+                                                size: 12.5,
+                                                weight: FontWeight.w700,
+                                                color: const Color(0xFF99F6E4),
+                                                tabular: true,
                                               ),
                                             ),
                                           ],
                                         ),
-                                      ),
-                                      Switch.adaptive(
-                                        value: isOnline,
-                                        activeTrackColor: p.accent,
-                                        onChanged: (_) async {
-                                          final newStatus = isOnline ? 'offline' : 'online';
-                                          final ok = await context
-                                              .read<DriverCubit>()
-                                              .updateDriverAvailability(newStatus);
-                                          if (!ok && context.mounted && !isOnline) {
-                                            final msg = DriverLocationService()
-                                                .currentSnapshot
-                                                .statusMessage;
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(
-                                                content: Text(msg),
-                                                backgroundColor: Colors.orange.shade800,
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          '${driver.vehicleType ?? "Vehicle"} · ${isOnline ? "Receiving offers" : "Offline"}',
+                                          style: AppTextStyles.display(
+                                            size: 16.5,
+                                            weight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          state.brokerName != null && state.brokerName!.isNotEmpty
+                                              ? 'Fleet Partner: ${state.brokerName}'
+                                              : 'Connect with a verified broker to receive trip offers.',
+                                          style: AppTextStyles.body(
+                                            size: 12,
+                                            color: const Color(0xD9E0F2FE),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Material(
+                                          color: HciBrand.mint,
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(12),
+                                            onTap: () => setState(() => _selectedIndex = 1),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(vertical: 11),
+                                              child: Center(
+                                                child: Text(
+                                                  'Browse Trips & Offers',
+                                                  style: AppTextStyles.display(
+                                                    size: 13.5,
+                                                    weight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
                                               ),
-                                            );
-                                          }
-                                        },
-                                      ),
-                                    ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
+                                  const SizedBox(height: 14),
+                                ],
+
+                                // ── 2-Col KPI Row matching HTML `driver_home` ──
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: HciKpiTile(
+                                        tone: HciKpiTone.mint,
+                                        label: 'Total earned',
+                                        value: 'PKR ${totalEarned.toStringAsFixed(0)}',
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: HciKpiTile(
+                                        tone: HciKpiTone.blue,
+                                        label: 'Completed',
+                                        value: '${completedOffers.length} trips',
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 16),
-                              ],
 
-                              // =======================================================
-                              // 1. ACTIVE RIDE SECTION
-                              // =======================================================
-                              if (activeRide != null) ...[
-                                _ActiveRideCard(
-                                  ride: activeRide,
-                                  driver: driver,
-                                ),
-                                const SizedBox(height: 18),
-                              ],
-
-                              // =======================================================
-                              // 2. DRIVER PROFILE & BROKER NETWORK SECTION
-                              // =======================================================
-                              if (activeRide == null) ...[
-                                _DriverProfileCard(
-                                  driver: driver,
-                                  locationStatus: state.locationStatus,
-                                ),
-                                const SizedBox(height: 18),
-
-                                Text(
-                                  "Broker Network Status",
-                                  style: AppTextStyles.display(
-                                    size: 15,
-                                    weight: FontWeight.w800,
-                                    color: p.textPrimary,
+                                // ── Driver Identity & GPS Card (preserves DriverIdentityLocationSection tests) ──
+                                if (activeRide == null) ...[
+                                  _DriverProfileCard(
+                                    driver: driver,
+                                    locationStatus: state.locationStatus,
                                   ),
-                                ),
-                                const SizedBox(height: 10),
+                                  const SizedBox(height: 18),
 
-                                Builder(
-                                  builder: (_) {
-                                    switch (state.relationshipStatus) {
-                                      case DriverBrokerRelationshipStatus.noBroker:
-                                        return _NoBrokerStateWidget(
-                                          isTruckDetailsComplete: driver.isTruckDetailsComplete,
-                                          onFindBroker: () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) => const FindBrokerPage(),
-                                              ),
-                                            );
-                                          },
-                                          onAddTruckDetails: () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) => const DriverTruckDetailsPage(),
-                                              ),
-                                            );
-                                          },
-                                        );
-                                      case DriverBrokerRelationshipStatus.requestPending:
-                                        return _RequestPendingStateWidget(
-                                          brokerId: state.targetBrokerId ?? "Pending",
-                                          brokerName: state.targetBrokerName,
-                                        );
-                                      case DriverBrokerRelationshipStatus.requestRejected:
-                                        return _RequestRejectedStateWidget(
-                                          brokerName: state.targetBrokerName,
-                                          onFindBroker: () {
-                                            if (!driver.isTruckDetailsComplete) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                const SnackBar(
-                                                  content: Text("Please complete your truck details before joining a Broker."),
-                                                  backgroundColor: HciBrand.coral,
+                                  Text(
+                                    "Broker Network Status",
+                                    style: AppTextStyles.display(
+                                      size: 15,
+                                      weight: FontWeight.w800,
+                                      color: p.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+
+                                  Builder(
+                                    builder: (_) {
+                                      switch (state.relationshipStatus) {
+                                        case DriverBrokerRelationshipStatus.noBroker:
+                                          return _NoBrokerStateWidget(
+                                            isTruckDetailsComplete: driver.isTruckDetailsComplete,
+                                            onFindBroker: () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) => const FindBrokerPage(),
                                                 ),
                                               );
+                                            },
+                                            onAddTruckDetails: () {
                                               Navigator.push(
                                                 context,
                                                 MaterialPageRoute(
                                                   builder: (_) => const DriverTruckDetailsPage(),
                                                 ),
                                               );
-                                              return;
-                                            }
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) => const FindBrokerPage(),
-                                              ),
-                                            );
-                                          },
-                                        );
-                                      case DriverBrokerRelationshipStatus.connected:
-                                        return _ConnectedBrokerStateWidget(
-                                          brokerId: driver.brokerId ?? state.targetBrokerId ?? "",
-                                          brokerName: state.brokerName ?? state.targetBrokerName,
-                                        );
-                                    }
-                                  },
-                                ),
+                                            },
+                                          );
+                                        case DriverBrokerRelationshipStatus.requestPending:
+                                          return _RequestPendingStateWidget(
+                                            brokerId: state.targetBrokerId ?? "Pending",
+                                            brokerName: state.targetBrokerName,
+                                          );
+                                        case DriverBrokerRelationshipStatus.requestRejected:
+                                          return _RequestRejectedStateWidget(
+                                            brokerName: state.targetBrokerName,
+                                            onFindBroker: () {
+                                              if (!driver.isTruckDetailsComplete) {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text("Please complete your truck details before joining a Broker."),
+                                                    backgroundColor: HciBrand.coral,
+                                                  ),
+                                                );
+                                                Navigator.push(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (_) => const DriverTruckDetailsPage(),
+                                                  ),
+                                                );
+                                                return;
+                                              }
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) => const FindBrokerPage(),
+                                                ),
+                                              );
+                                            },
+                                          );
+                                        case DriverBrokerRelationshipStatus.connected:
+                                          return _ConnectedBrokerStateWidget(
+                                            brokerId: driver.brokerId ?? state.targetBrokerId ?? "",
+                                            brokerName: state.brokerName ?? state.targetBrokerName,
+                                          );
+                                      }
+                                    },
+                                  ),
 
-                                const SizedBox(height: 18),
+                                  const SizedBox(height: 18),
 
-                                // =======================================================
-                                // 3. INCOMING REQUESTS SECTION
-                                // =======================================================
-                                _IncomingRequestsSection(
-                                  offers: offersState is DriverOffersLoadedState ? offersState.offers : [],
-                                  driverId: driver.driverId,
-                                ),
+                                  _IncomingRequestsSection(
+                                    offers: offersState is DriverOffersLoadedState ? offersState.offers : [],
+                                    driverId: driver.driverId,
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -754,39 +803,27 @@ class _ActiveRideCard extends StatelessWidget {
             children: [
               if (brokerId.isNotEmpty)
                 Expanded(
-                  child: SizedBox(
-                    height: 44,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Appcolors.secondaryPurple,
-                        side: BorderSide(color: Appcolors.secondaryPurple.withValues(alpha: 0.3)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                      ),
-                      onPressed: () {
-                        final String driverUid = driver.driverId;
-                        final String chatId = getDeterministicChatId(driverUid, brokerId);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => BrokerChatPage(
-                              chatId: chatId,
-                              receiverId: brokerId,
-                              receiverName: brokerName,
-                              receiverRole: 'Broker',
-                              orderId: orderNo,
-                              isDriverMode: true,
-                            ),
+                  child: HciSecondaryButton(
+                    label: "Chat Broker",
+                    icon: Icons.chat_bubble_outline_rounded,
+                    height: 42,
+                    onPressed: () {
+                      final String driverUid = driver.driverId;
+                      final String chatId = getDeterministicChatId(driverUid, brokerId);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BrokerChatPage(
+                            chatId: chatId,
+                            receiverId: brokerId,
+                            receiverName: brokerName,
+                            receiverRole: 'Broker',
+                            orderId: orderNo,
+                            isDriverMode: true,
                           ),
-                        );
-                      },
-                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                      label: const Text(
-                        "Chat Broker",
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               if (brokerId.isNotEmpty) const SizedBox(width: 10),
@@ -1602,17 +1639,11 @@ class _NoBrokerStateWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
+    final p = HciModulePalette.of(context);
+    final Color toneColor = isTruckDetailsComplete ? HciBrand.amber : HciBrand.coral;
+    return HciCard(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isTruckDetailsComplete ? const Color(0xFFFFF8E1) : const Color(0xFFFFEBEE),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isTruckDetailsComplete ? Colors.amber.withValues(alpha: 0.4) : Colors.red.withValues(alpha: 0.4),
-          width: 1.2,
-        ),
-      ),
+      borderColor: toneColor.withValues(alpha: 0.45),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1622,23 +1653,23 @@ class _NoBrokerStateWidget extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: isTruckDetailsComplete ? Colors.amber.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
+                  color: toneColor.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   isTruckDetailsComplete ? Icons.warning_amber_rounded : Icons.local_shipping_outlined,
-                  color: isTruckDetailsComplete ? Colors.amber : Colors.red[700],
+                  color: toneColor,
                   size: 22,
                 ),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   isTruckDetailsComplete ? "No Connected Broker" : "Complete Your Truck Details",
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: Theme.of(context).colorScheme.onSurface,
+                  style: AppTextStyles.display(
+                    size: 15,
+                    weight: FontWeight.w800,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
@@ -1649,39 +1680,17 @@ class _NoBrokerStateWidget extends StatelessWidget {
             isTruckDetailsComplete
                 ? "You are currently not connected to any Broker network. Connect with a Broker to receive direct job assignments."
                 : "Please complete your truck details before joining a Broker network.",
-            style: TextStyle(
-              fontSize: 13,
-              color: Colors.grey[800],
+            style: AppTextStyles.body(
+              size: 13,
+              color: p.textSecondary,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isTruckDetailsComplete ? Appcolors.primaryBlue : Appcolors.tertiaryGreen,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(23),
-                ),
-              ),
-              onPressed: isTruckDetailsComplete ? onFindBroker : onAddTruckDetails,
-              icon: Icon(
-                isTruckDetailsComplete ? Icons.search_rounded : Icons.add_circle_outline,
-                color: Colors.white,
-                size: 18,
-              ),
-              label: Text(
-                isTruckDetailsComplete ? "Find a Broker" : "Add Truck Details",
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-            ),
+          HciPrimaryButton(
+            label: isTruckDetailsComplete ? "Find a Broker" : "Add Truck Details",
+            icon: isTruckDetailsComplete ? Icons.search_rounded : Icons.add_circle_outline,
+            onPressed: isTruckDetailsComplete ? onFindBroker : onAddTruckDetails,
           ),
         ],
       ),

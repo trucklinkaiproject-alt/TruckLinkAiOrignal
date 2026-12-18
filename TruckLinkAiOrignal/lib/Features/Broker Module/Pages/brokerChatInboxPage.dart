@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Services/appLogger.dart';
 import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
@@ -207,6 +206,7 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
       appBar: HciAppBar(
         title: 'Messages',
         subtitle: 'Shippers & Fleet Drivers',
+        showBack: Navigator.canPop(context),
         actions: [
           StreamBuilder<QuerySnapshot>(
             stream: _firestore
@@ -435,9 +435,9 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
 
                       return ListView.separated(
                         physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+                        padding: EdgeInsets.zero,
                         itemCount: sortedConversations.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => Divider(height: 1, color: p.border),
                         itemBuilder: (context, index) {
                           final conv = sortedConversations[index];
 
@@ -569,108 +569,65 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
     final bool isDriver = participantRole.toLowerCase() == 'driver';
     final Color roleColor = isDriver ? HciBrand.mint : p.accent;
 
-    return HciCard(
-      padding: const EdgeInsets.all(14),
-      borderColor: isUnread ? p.accent.withValues(alpha: 0.4) : p.border,
-      onTap: () {
-        try {
-          _firestore.collection('chats').doc(chatId).set({
-            'unreadCount_$currentBrokerId': 0,
-          }, SetOptions(merge: true));
-        } catch (e, stack) {
-          AppLogger.error("Failed to reset unread count", e, stack, "BrokerChatInboxPage");
-        }
+    final initials = participantName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .map((w) => w.isNotEmpty ? w[0] : '')
+        .take(2)
+        .join()
+        .toUpperCase();
 
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => BrokerChatPage(
-              chatId: chatId,
-              receiverId: participantId,
-              receiverName: participantName,
-              brokerId: participantId,
-              brokerName: participantName,
-              receiverRole: participantRole,
-              orderId: orderId,
-              brokerAvatar: avatarUrl,
-              isBrokerMode: true,
-            ),
-          ),
-        );
-      },
-      child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // ── Participant Avatar ──────────────────────────────────
-              Stack(
-                children: [
-                  Container(
-                    width: 50,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: roleColor.withValues(alpha: 0.12),
-                      border: Border.all(
-                        color: roleColor.withValues(alpha: 0.3),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(25),
-                      child: avatarUrl != null && avatarUrl.isNotEmpty
-                          ? CachedNetworkImage(
-                              imageUrl: avatarUrl,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, _, _) => Center(
-                                child: Text(
-                                  participantName.isNotEmpty
-                                      ? participantName[0].toUpperCase()
-                                      : "U",
-                                  style: TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                    color: roleColor,
-                                  ),
-                                ),
-                              ),
-                            )
-                          : Center(
-                              child: Text(
-                                participantName.isNotEmpty
-                                    ? participantName[0].toUpperCase()
-                                    : "U",
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                  color: roleColor,
-                                ),
-                              ),
-                            ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      width: 15,
-                      height: 15,
-                      decoration: BoxDecoration(
-                        color: roleColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                      child: Icon(
-                        isDriver ? Icons.local_shipping_rounded : Icons.person_rounded,
-                        color: Colors.white,
-                        size: 8,
-                      ),
-                    ),
-                  ),
-                ],
+    return Material(
+      color: p.surface,
+      child: InkWell(
+        onTap: () {
+          try {
+            _firestore.collection('chats').doc(chatId).set({
+              'unreadCount_$currentBrokerId': 0,
+            }, SetOptions(merge: true));
+          } catch (e, stack) {
+            AppLogger.error("Failed to reset unread count", e, stack, "BrokerChatInboxPage");
+          }
+
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => BrokerChatPage(
+                chatId: chatId,
+                receiverId: participantId,
+                receiverName: participantName,
+                brokerId: participantId,
+                brokerName: participantName,
+                receiverRole: participantRole,
+                orderId: orderId,
+                brokerAvatar: avatarUrl,
+                isBrokerMode: true,
               ),
-              const SizedBox(width: 13),
-
-              // ── Middle: Name, Role/Order Tag, Latest Message ─────────
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: HciBrand.navy,
+                backgroundImage: (avatarUrl != null && avatarUrl.isNotEmpty)
+                    ? CachedNetworkImageProvider(avatarUrl)
+                    : null,
+                child: (avatarUrl == null || avatarUrl.isEmpty)
+                    ? Text(
+                        initials.isNotEmpty ? initials : 'U',
+                        style: AppTextStyles.display(
+                          size: 12.5,
+                          weight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -679,99 +636,43 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                       children: [
                         Expanded(
                           child: Text(
-                            participantName,
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: isUnread ? FontWeight.w800 : FontWeight.w700,
-                              color: Theme.of(context).colorScheme.onSurface,
+                            '$participantName (${participantRole == 'Customer' ? 'Shipper' : participantRole})',
+                            style: AppTextStyles.display(
+                              size: 13.5,
+                              weight: isUnread ? FontWeight.w700 : FontWeight.w600,
+                              color: p.textPrimary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        // Timestamp
+                        const SizedBox(width: 8),
                         Text(
                           _formatChatTimestamp(lastMessageTime),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
-                            color: isUnread ? Appcolors.secondaryPurple : Colors.grey[500],
+                          style: AppTextStyles.body(
+                            size: 10.5,
+                            weight: isUnread ? FontWeight.w700 : FontWeight.w500,
+                            color: isUnread ? roleColor : p.textMuted,
+                            tabular: true,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 3),
-
-                    // Role & Order Chip Row
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: roleColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            // Shippers are presented as "User" in the Broker inbox.
-                            participantRole == 'Customer' ? 'User' : participantRole,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: roleColor,
-                            ),
-                          ),
-                        ),
-                        if (orderId.isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.grey.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              "Order #$orderId",
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey[700],
-                              ),
-                            ),
-                          ),
-                        ] else ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              "Direct Inquiry",
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFFB45309),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-
-                    // Latest message preview
                     Row(
                       children: [
                         Expanded(
                           child: Text(
-                            lastSenderId == currentBrokerId
-                                ? "You: $lastMessage"
-                                : lastMessage,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
-                              color: isUnread ? Theme.of(context).colorScheme.onSurface : Theme.of(context).colorScheme.onSurfaceVariant,
+                            [
+                              if (orderId.isNotEmpty) '#$orderId',
+                              lastSenderId == currentBrokerId
+                                  ? 'You: $lastMessage'
+                                  : lastMessage,
+                            ].join(' · '),
+                            style: AppTextStyles.body(
+                              size: 12,
+                              weight: isUnread ? FontWeight.w600 : FontWeight.w400,
+                              color: isUnread ? p.textPrimary : p.textSecondary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -780,20 +681,20 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
                         if (isUnread) ...[
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            width: 20,
+                            height: 20,
                             decoration: BoxDecoration(
                               color: p.accent,
-                              borderRadius: BorderRadius.circular(10),
+                              shape: BoxShape.circle,
                             ),
-                            constraints: const BoxConstraints(minWidth: 20, minHeight: 18),
+                            alignment: Alignment.center,
                             child: Text(
-                              "$unreadCount",
+                              unreadCount > 9 ? '9+' : '$unreadCount',
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
                               ),
-                              textAlign: TextAlign.center,
                             ),
                           ),
                         ],
@@ -804,6 +705,8 @@ class _BrokerChatInboxPageState extends State<BrokerChatInboxPage> {
               ),
             ],
           ),
+        ),
+      ),
     );
   }
 

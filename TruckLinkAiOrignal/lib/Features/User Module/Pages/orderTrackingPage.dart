@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
@@ -78,451 +78,406 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
             final bool isAccepted = rawStatus == 'accepted_by_driver' || rawStatus == 'accepted';
             final bool isInTransit = rawStatus == 'in_transit' || rawStatus == 'in_progress' || rawStatus == 'arrived_at_pickup' || rawStatus == 'heading_to_drop';
             final bool isCompleted = rawStatus == 'completed' || rawStatus == 'delivered';
+            final String vehicleLabel = (order["vehicleType"] ?? order["vehicle_type"] ?? "Truck").toString();
+            final String vehicleNum = (order["vehicleNumber"] ?? order["vehicle_number"] ?? "").toString();
 
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            final double remKm = hasDriverGps
+                ? const Distance().as(LengthUnit.Kilometer, driverLocation, dropLocation)
+                : const Distance().as(LengthUnit.Kilometer, pickupLocation, dropLocation);
+
+            void openTimelineSheet() {
+              showModalBottomSheet(
+                context: context,
+                backgroundColor: p.surface,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                ),
+                builder: (sheetCtx) => Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 38,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: p.borderStrong,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Shipment Progress',
+                          style: AppTextStyles.display(size: 16, weight: FontWeight.w800, color: p.textPrimary),
+                        ),
+                        const SizedBox(height: 14),
+                        _TimelineTile(
+                          title: 'Request Created & Pending',
+                          subtitle: 'Broker and driver assignment initiated',
+                          isCompleted: true,
+                          isLast: false,
+                        ),
+                        _TimelineTile(
+                          title: 'Driver Assigned & Accepted',
+                          subtitle: '$driverName confirmed shipment assignment',
+                          isCompleted: isAccepted || isInTransit || isCompleted,
+                          isLast: false,
+                          highlight: isAccepted,
+                        ),
+                        _TimelineTile(
+                          title: 'In Transit to Pickup',
+                          subtitle: 'Driver started ride towards $pickupCity',
+                          isCompleted: isInTransit || isCompleted,
+                          isLast: false,
+                          highlight: isInTransit && order['ride_phase'] != 'heading_to_drop',
+                        ),
+                        _TimelineTile(
+                          title: 'Cargo Picked Up & On Route',
+                          subtitle: 'Travelling to $dropCity',
+                          isCompleted: order['ride_phase'] == 'heading_to_drop' || isCompleted,
+                          isLast: false,
+                          highlight: order['ride_phase'] == 'heading_to_drop' && !isCompleted,
+                        ),
+                        _TimelineTile(
+                          title: 'Delivered & Completed',
+                          subtitle: isCompleted ? 'Delivery successfully confirmed' : 'Awaiting destination drop completion',
+                          isCompleted: isCompleted,
+                          isLast: true,
+                          highlight: isCompleted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Column(
+              children: [
+                // ── Full-bleed Map matching HTML `shipper_tracking` ──
+                Expanded(
+                  child: Stack(
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Corridor Map',
-                          style: AppTextStyles.display(size: 16, weight: FontWeight.w700, color: p.textPrimary),
+                      FlutterMap(
+                        mapController: _mapController,
+                        options: MapOptions(
+                          initialCenter: driverLocation,
+                          initialZoom: 13.0,
+                          minZoom: 4.5,
+                          maxZoom: 18.5,
+                          cameraConstraint: CameraConstraint.containCenter(
+                            bounds: LatLngBounds(
+                              const LatLng(-85.0, -180.0),
+                              const LatLng(85.0, 180.0),
+                            ),
+                          ),
+                          interactionOptions: const InteractionOptions(
+                            flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                          ),
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.trucklinkai.app',
+                            maxNativeZoom: 18,
+                            maxZoom: 19,
+                            minZoom: 1,
+                            keepBuffer: 1,
+                            panBuffer: 0,
+                            errorTileCallback: (tile, error, stackTrace) {
+                              debugPrint('Tracking tile error: $error');
+                            },
+                          ),
+                          const SimpleAttributionWidget(
+                            source: Text('© OpenStreetMap contributors'),
+                          ),
+                          BlocBuilder<DriverLocationCubit, DriverLocationState>(
+                            builder: (context, locState) {
+                              final double? effectiveLat = driverLat ?? locState.latitude;
+                              final double? effectiveLng = driverLng ?? locState.longitude;
+                              final bool showDriverMarker = effectiveLat != null &&
+                                  effectiveLng != null &&
+                                  (effectiveLat != 0.0 || effectiveLng != 0.0) &&
+                                  !isCompleted;
+                              final LatLng effectiveDriverLocation = showDriverMarker
+                                  ? LatLng(effectiveLat, effectiveLng)
+                                  : driverLocation;
+
+                              return Stack(
+                                children: [
+                                  PolylineLayer(
+                                    polylines: [
+                                      Polyline(
+                                        points: showDriverMarker
+                                            ? [pickupLocation, effectiveDriverLocation, dropLocation]
+                                            : [pickupLocation, dropLocation],
+                                        strokeWidth: 4.0,
+                                        color: HciBrand.blue.withValues(alpha: 0.85),
+                                      ),
+                                    ],
+                                  ),
+                                  MarkerLayer(
+                                    markers: [
+                                      Marker(
+                                        point: pickupLocation,
+                                        width: 40,
+                                        height: 40,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: HciBrand.navy,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: Colors.white, width: 2.5),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.2),
+                                                blurRadius: 6,
+                                              ),
+                                            ],
+                                          ),
+                                          child: const Icon(Icons.store_rounded, color: Colors.white, size: 20),
+                                        ),
+                                      ),
+                                      Marker(
+                                        point: dropLocation,
+                                        width: 40,
+                                        height: 40,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: HciBrand.blue,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: Colors.white, width: 2.5),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.2),
+                                                blurRadius: 6,
+                                              ),
+                                            ],
+                                          ),
+                                          child: const Icon(Icons.location_on_rounded, color: Colors.white, size: 20),
+                                        ),
+                                      ),
+                                      if (showDriverMarker)
+                                        Marker(
+                                          point: effectiveDriverLocation,
+                                          width: 46,
+                                          height: 46,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: HciBrand.mint,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(color: Colors.white, width: 3),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: HciBrand.mint.withValues(alpha: 0.45),
+                                                  blurRadius: 10,
+                                                  spreadRadius: 2,
+                                                ),
+                                              ],
+                                            ),
+                                            child: const Icon(Icons.local_shipping_rounded, color: Colors.white, size: 22),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        right: 12,
+                        bottom: 12,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FloatingActionButton.small(
+                              heroTag: 'tracking_zoom_in_btn',
+                              backgroundColor: p.surface,
+                              foregroundColor: p.accent,
+                              elevation: 3,
+                              onPressed: () {
+                                final z = _mapController.camera.zoom;
+                                if (z < 18.5) {
+                                  _mapController.move(_mapController.camera.center, (z + 1.0).clamp(4.5, 18.5));
+                                }
+                              },
+                              child: const Icon(Icons.add, size: 18),
+                            ),
+                            const SizedBox(height: 6),
+                            FloatingActionButton.small(
+                              heroTag: 'tracking_zoom_out_btn',
+                              backgroundColor: p.surface,
+                              foregroundColor: p.accent,
+                              elevation: 3,
+                              onPressed: () {
+                                final z = _mapController.camera.zoom;
+                                if (z > 4.5) {
+                                  _mapController.move(_mapController.camera.center, (z - 1.0).clamp(4.5, 18.5));
+                                }
+                              },
+                              child: const Icon(Icons.remove, size: 18),
+                            ),
+                            const SizedBox(height: 6),
+                            FloatingActionButton.small(
+                              heroTag: 'recenter_btn',
+                              backgroundColor: p.surface,
+                              foregroundColor: p.accent,
+                              elevation: 3,
+                              onPressed: () {
+                                _mapController.move(hasDriverGps && !isCompleted ? driverLocation : pickupLocation, 14);
+                              },
+                              child: const Icon(Icons.my_location_rounded, size: 18),
+                            ),
+                          ],
                         ),
                       ),
-                      HciStatusBadge.fromStatus(rawStatus),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                ),
 
-                  // -------- Real-Time Interactive Map View --------
-                  HciCard(
-                    padding: EdgeInsets.zero,
-                    radius: 18,
-                    child: SizedBox(
-                      height: MediaQuery.of(context).size.width < 600 ? 270 : 340,
-                      width: double.infinity,
-                      child: Stack(
-                          children: [
-                            FlutterMap(
-                              mapController: _mapController,
-                              options: MapOptions(
-                                initialCenter: driverLocation,
-                                initialZoom: 13.0,
-                                minZoom: 4.5,
-                                maxZoom: 18.5,
-                                cameraConstraint: CameraConstraint.containCenter(
-                                  bounds: LatLngBounds(
-                                    const LatLng(-85.0, -180.0),
-                                    const LatLng(85.0, 180.0),
-                                  ),
-                                ),
-                                interactionOptions: const InteractionOptions(
-                                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                // ── Docked Bottom Tracking Panel matching HTML lines 1484-1502 ──
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    border: Border(top: BorderSide(color: p.border)),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: HciResponsiveContainer(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isCompleted
+                                          ? 'DELIVERED · COMPLETED'
+                                          : isInTransit
+                                              ? 'IN TRANSIT · ON ROUTE'
+                                              : 'DISPATCH · ACTIVE',
+                                      style: AppTextStyles.display(
+                                        size: 11,
+                                        weight: FontWeight.w700,
+                                        color: p.accent,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text.rich(
+                                      TextSpan(
+                                        children: [
+                                          TextSpan(
+                                            text: '$pickupCity → $dropCity ',
+                                            style: AppTextStyles.display(
+                                              size: 15,
+                                              weight: FontWeight.w800,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                          if (!isCompleted)
+                                            TextSpan(
+                                              text: '(${remKm.toStringAsFixed(0)} km)',
+                                              style: AppTextStyles.body(
+                                                size: 12,
+                                                color: p.textMuted,
+                                                tabular: true,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
                                 ),
                               ),
+                              const SizedBox(width: 8),
+                              HciStatusBadge(
+                                label: hasDriverGps ? 'GPS live' : 'Pending GPS',
+                                tone: hasDriverGps ? HciBadgeTone.ok : HciBadgeTone.warn,
+                                pulseDot: hasDriverGps && !isCompleted,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.only(top: 12),
+                            decoration: BoxDecoration(
+                              border: Border(top: BorderSide(color: p.border)),
+                            ),
+                            child: Row(
                               children: [
-                                TileLayer(
-                                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                  userAgentPackageName: "com.trucklinkai.app",
-                                  maxNativeZoom: 18,
-                                  maxZoom: 19,
-                                  minZoom: 1,
-                                  keepBuffer: 1,
-                                  panBuffer: 0,
-                                  errorTileCallback: (tile, error, stackTrace) {
-                                    debugPrint("Tracking tile error: $error");
-                                  },
-                                ),
-                                const SimpleAttributionWidget(
-                                  source: Text('© OpenStreetMap contributors'),
-                                ),
-
-                                BlocBuilder<DriverLocationCubit, DriverLocationState>(
-                                  builder: (context, locState) {
-                                    final double? effectiveLat = driverLat ?? locState.latitude;
-                                    final double? effectiveLng = driverLng ?? locState.longitude;
-                                    final bool showDriverMarker = effectiveLat != null &&
-                                        effectiveLng != null &&
-                                        (effectiveLat != 0.0 || effectiveLng != 0.0) &&
-                                        !isCompleted;
-                                    final LatLng effectiveDriverLocation = showDriverMarker
-                                        ? LatLng(effectiveLat, effectiveLng)
-                                        : driverLocation;
-
-                                    return Stack(
-                                      children: [
-                                        PolylineLayer(
-                                          polylines: [
-                                            Polyline(
-                                              points: showDriverMarker
-                                                  ? [pickupLocation, effectiveDriverLocation, dropLocation]
-                                                  : [pickupLocation, dropLocation],
-                                              strokeWidth: 3.0,
-                                              color: Appcolors.primaryBlue.withValues(alpha: 0.65),
-                                              pattern: const StrokePattern.dotted(),
-                                            ),
-                                          ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        driverName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.display(
+                                          size: 13.5,
+                                          weight: FontWeight.w700,
+                                          color: p.textPrimary,
                                         ),
-                                        MarkerLayer(
-                                          markers: [
-                                            // Pickup Marker
-                                            Marker(
-                                              point: pickupLocation,
-                                              width: 44,
-                                              height: 44,
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  color: Appcolors.tertiaryGreen,
-                                                  shape: BoxShape.circle,
-                                                  border: Border.all(color: Colors.white, width: 2.5),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: Colors.black.withValues(alpha: 0.2),
-                                                      blurRadius: 6,
-                                                    ),
-                                                  ],
-                                                ),
-                                                child: const Icon(
-                                                  Icons.store_rounded,
-                                                  color: Colors.white,
-                                                  size: 22,
-                                                ),
-                                              ),
-                                            ),
-                                            // Drop Marker
-                                            Marker(
-                                              point: dropLocation,
-                                              width: 44,
-                                              height: 44,
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  color: Colors.redAccent,
-                                                  shape: BoxShape.circle,
-                                                  border: Border.all(color: Colors.white, width: 2.5),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: Colors.black.withValues(alpha: 0.2),
-                                                      blurRadius: 6,
-                                                    ),
-                                                  ],
-                                                ),
-                                                child: const Icon(
-                                                  Icons.location_on,
-                                                  color: Colors.white,
-                                                  size: 24,
-                                                ),
-                                              ),
-                                            ),
-                                            // Driver Live GPS Marker
-                                            if (showDriverMarker)
-                                              Marker(
-                                                point: effectiveDriverLocation,
-                                                width: 50,
-                                                height: 50,
-                                                child: Container(
-                                                  decoration: BoxDecoration(
-                                                    color: Appcolors.primaryBlue,
-                                                    shape: BoxShape.circle,
-                                                    border: Border.all(color: Colors.white, width: 3),
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: Appcolors.primaryBlue.withValues(alpha: 0.4),
-                                                        blurRadius: 10,
-                                                        spreadRadius: 2,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  child: const Icon(
-                                                    Icons.local_shipping,
-                                                    color: Colors.white,
-                                                    size: 26,
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
+                                      ),
+                                      Text(
+                                        vehicleNum.isNotEmpty
+                                            ? '$vehicleLabel · $vehicleNum'
+                                            : vehicleLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.body(
+                                          size: 11.5,
+                                          color: p.textMuted,
                                         ),
-                                      ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                HciSecondaryButton(
+                                  label: 'Timeline',
+                                  fullWidth: false,
+                                  height: 38,
+                                  onPressed: openTimelineSheet,
+                                ),
+                                const SizedBox(width: 8),
+                                HciPrimaryButton(
+                                  label: 'Contact',
+                                  icon: Icons.phone_outlined,
+                                  fullWidth: false,
+                                  height: 38,
+                                  onPressed: () {
+                                    Clipboard.setData(ClipboardData(text: driverPhone));
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Driver contact copied: $driverPhone'),
+                                        backgroundColor: p.accent,
+                                      ),
                                     );
                                   },
                                 ),
                               ],
                             ),
-                      // -------- Map Control Floating Buttons (Zoom & Recenter) --------
-                            Positioned(
-                              right: 12,
-                              bottom: 12,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  FloatingActionButton.small(
-                                    heroTag: "tracking_zoom_in_btn",
-                                    backgroundColor: p.surface,
-                                    foregroundColor: p.accent,
-                                    elevation: 3,
-                                    onPressed: () {
-                                      final currentZoom = _mapController.camera.zoom;
-                                      if (currentZoom < 18.5) {
-                                        _mapController.move(_mapController.camera.center, (currentZoom + 1.0).clamp(4.5, 18.5));
-                                      }
-                                    },
-                                    child: const Icon(Icons.add, size: 18),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  FloatingActionButton.small(
-                                    heroTag: "tracking_zoom_out_btn",
-                                    backgroundColor: p.surface,
-                                    foregroundColor: p.accent,
-                                    elevation: 3,
-                                    onPressed: () {
-                                      final currentZoom = _mapController.camera.zoom;
-                                      if (currentZoom > 4.5) {
-                                        _mapController.move(_mapController.camera.center, (currentZoom - 1.0).clamp(4.5, 18.5));
-                                      }
-                                    },
-                                    child: const Icon(Icons.remove, size: 18),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  FloatingActionButton.small(
-                                    heroTag: "recenter_btn",
-                                    backgroundColor: p.surface,
-                                    foregroundColor: p.accent,
-                                    elevation: 4,
-                                    onPressed: () {
-                                      _mapController.move(hasDriverGps && !isCompleted ? driverLocation : pickupLocation, 14);
-                                    },
-                                    child: const Icon(Icons.my_location_rounded),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // Real-time GPS status tag (hidden once completed)
-                            if (!isCompleted)
-                              Positioned(
-                                top: 12,
-                                left: 12,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: p.surface.withValues(alpha: 0.94),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: p.border),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: hasDriverGps ? HciBrand.mint : HciBrand.amber,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        hasDriverGps ? "Live GPS Active" : "Waiting for Driver Signal",
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: hasDriverGps ? p.textPrimary : p.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            // Map Legend for Marker Clarity
-                            Positioned(
-                              bottom: 12,
-                              left: 12,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: p.surface.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: p.border),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 10,
-                                          height: 10,
-                                          decoration: const BoxDecoration(
-                                            color: Appcolors.tertiaryGreen,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          "Pickup",
-                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.textPrimary),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 10,
-                                          height: 10,
-                                          decoration: const BoxDecoration(
-                                            color: Colors.redAccent,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          "Drop-off",
-                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.textPrimary),
-                                        ),
-                                      ],
-                                    ),
-                                    if (hasDriverGps && !isCompleted) ...[
-                                      const SizedBox(width: 10),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 10,
-                                            height: 10,
-                                            decoration: BoxDecoration(
-                                              color: p.accent,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            "Driver",
-                                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.textPrimary),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // -------- Driver Info Card --------
-                    HciCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: p.accentSoft,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              Icons.badge_outlined,
-                              color: p.accent,
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  driverName,
-                                  style: AppTextStyles.display(size: 14.5, weight: FontWeight.w700, color: p.textPrimary),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  "Phone: $driverPhone",
-                                  style: AppTextStyles.body(size: 12, color: p.textSecondary),
-                                ),
-                                if (hasDriverGps) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    "Coords: ${driverLat.toStringAsFixed(4)}°, ${driverLng.toStringAsFixed(4)}°",
-                                    style: AppTextStyles.body(size: 11, color: p.textMuted),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          HciStatusBadge(
-                            label: hasDriverGps ? 'GPS live' : 'Pending GPS',
-                            tone: hasDriverGps ? HciBadgeTone.ok : HciBadgeTone.warn,
-                            pulseDot: hasDriverGps && !isCompleted,
                           ),
                         ],
                       ),
                     ),
-
-                    const SizedBox(height: 16),
-
-                    // -------- Shipment Progress Timeline --------
-                    HciCard(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Shipment Progress",
-                            style: AppTextStyles.display(size: 14.5, weight: FontWeight.w700, color: p.textPrimary),
-                          ),
-                          const SizedBox(height: 14),
-                          _TimelineTile(
-                            title: "Request Created & Pending",
-                            subtitle: "Broker and driver assignment initiated",
-                            isCompleted: true,
-                            isLast: false,
-                          ),
-                          _TimelineTile(
-                            title: "Driver Assigned & Accepted",
-                            subtitle: "$driverName confirmed shipment assignment",
-                            isCompleted: isAccepted || isInTransit || isCompleted,
-                            isLast: false,
-                            highlight: isAccepted,
-                          ),
-                          _TimelineTile(
-                            title: "In Transit to Pickup",
-                            subtitle: "Driver started ride towards $pickupCity",
-                            isCompleted: isInTransit || isCompleted,
-                            isLast: false,
-                            highlight: isInTransit && order['ride_phase'] != 'heading_to_drop',
-                          ),
-                          _TimelineTile(
-                            title: "Cargo Picked Up & On Route",
-                            subtitle: "Travelling to $dropCity",
-                            isCompleted: order['ride_phase'] == 'heading_to_drop' || isCompleted,
-                            isLast: false,
-                            highlight: order['ride_phase'] == 'heading_to_drop' && !isCompleted,
-                          ),
-                          _TimelineTile(
-                            title: "Delivered & Completed",
-                            subtitle: isCompleted ? "Delivery successfully confirmed" : "Awaiting destination drop completion",
-                            isCompleted: isCompleted,
-                            isLast: true,
-                            highlight: isCompleted,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
+                  ),
                 ),
-              );
+              ],
+            );
           },
         ),
       ),

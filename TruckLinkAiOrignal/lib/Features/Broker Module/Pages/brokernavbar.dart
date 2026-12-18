@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Theme/brokerThemeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
+import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerChatInboxPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerDriverNetworkPage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerHomePage.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokerOrderPage.dart';
@@ -21,12 +22,15 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
   int _currentIndex = 0;
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _driverRequestsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _chatsSub;
   Set<String> _pendingDriverRequestIds = {};
+  int _unreadChatsCount = 0;
 
   final List<Widget> _pages = const [
     BrokerHomePage(),
     BrokerOrderPage(),
     BrokerDriversNetworkPage(),
+    BrokerChatInboxPage(),
     BrokerProfilePage(),
   ];
 
@@ -36,6 +40,7 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
       _subscribePendingDriverRequests(uid);
+      _subscribeUnreadChats(uid);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           context.read<BrokerThemeCubit>().loadTheme(uid: uid);
@@ -60,9 +65,30 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
     }, onError: (_) {});
   }
 
+  void _subscribeUnreadChats(String brokerId) {
+    _chatsSub?.cancel();
+    _chatsSub = FirebaseFirestore.instance
+        .collection('chats')
+        .where('participants', arrayContains: brokerId)
+        .limit(30)
+        .snapshots()
+        .listen((snap) {
+      if (!mounted) return;
+      int total = 0;
+      for (final doc in snap.docs) {
+        final raw = doc.data()['unreadCount_$brokerId'];
+        if (raw is num) total += raw.toInt();
+      }
+      if (total != _unreadChatsCount) {
+        setState(() => _unreadChatsCount = total);
+      }
+    }, onError: (_) {});
+  }
+
   @override
   void dispose() {
     _driverRequestsSub?.cancel();
+    _chatsSub?.cancel();
     super.dispose();
   }
 
@@ -80,9 +106,9 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
               onTap: (index) => setState(() => _currentIndex = index),
               items: [
                 const HciNavItem(
-                  icon: Icons.home_outlined,
-                  activeIcon: Icons.home_rounded,
-                  label: 'Dashboard',
+                  icon: Icons.dashboard_outlined,
+                  activeIcon: Icons.dashboard_rounded,
+                  label: 'Home',
                 ),
                 const HciNavItem(
                   icon: Icons.receipt_long_outlined,
@@ -92,8 +118,14 @@ class _BrokerBottomNavBarState extends State<BrokerBottomNavBar> {
                 HciNavItem(
                   icon: Icons.local_shipping_outlined,
                   activeIcon: Icons.local_shipping_rounded,
-                  label: 'Drivers',
+                  label: 'Fleet',
                   badgeCount: driversBadgeCount,
+                ),
+                HciNavItem(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  activeIcon: Icons.chat_bubble_rounded,
+                  label: 'Chat',
+                  badgeCount: _unreadChatsCount,
                 ),
                 const HciNavItem(
                   icon: Icons.person_outline_rounded,

@@ -414,9 +414,9 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
                       }
 
                       return ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        padding: EdgeInsets.zero,
                         itemCount: sortedConversations.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => Divider(height: 1, color: p.border),
                         itemBuilder: (context, index) {
                           final conv = sortedConversations[index];
 
@@ -506,179 +506,143 @@ class _UserChatInboxPageState extends State<UserChatInboxPage> {
     final bool isDriver = role.toLowerCase() == 'driver';
     final Color roleColor = isDriver ? HciBrand.indigo : p.accent;
 
-    return HciCard(
-      onTap: () async {
-        // Mark conversation unread count for current user as 0
-        try {
-          await _firestore.collection('chats').doc(chatId).set({
-            'unreadCount_$currentUserId': 0,
-          }, SetOptions(merge: true));
-        } catch (e, stack) {
-          AppLogger.error("Failed to reset unread count", e, stack, "UserChatInboxPage");
-        }
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .map((w) => w.isNotEmpty ? w[0] : '')
+        .take(2)
+        .join()
+        .toUpperCase();
 
-        if (!context.mounted) return;
+    return Material(
+      color: p.surface,
+      child: InkWell(
+        onTap: () async {
+          try {
+            await _firestore.collection('chats').doc(chatId).set({
+              'unreadCount_$currentUserId': 0,
+            }, SetOptions(merge: true));
+          } catch (e, stack) {
+            AppLogger.error("Failed to reset unread count", e, stack, "UserChatInboxPage");
+          }
 
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => BrokerChatPage(
-              chatId: chatId,
-              receiverId: otherUserId,
-              receiverName: name,
-              brokerId: otherUserId,
-              brokerName: name,
-              brokerAvatar: avatarUrl,
-              receiverRole: role,
-              orderId: orderId,
-              isDriverMode: widget.isDriverMode,
+          if (!context.mounted) return;
+
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => BrokerChatPage(
+                chatId: chatId,
+                receiverId: otherUserId,
+                receiverName: name,
+                brokerId: otherUserId,
+                brokerName: name,
+                brokerAvatar: avatarUrl,
+                receiverRole: role,
+                orderId: orderId,
+                isDriverMode: widget.isDriverMode,
+              ),
             ),
-          ),
-        );
-      },
-      padding: const EdgeInsets.all(14),
-      borderColor: hasUnread ? roleColor.withValues(alpha: 0.4) : p.border,
-      child: Row(
-        children: [
-          // ── Avatar ──────────────────────────────────────────────
-          Stack(
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
             children: [
               CircleAvatar(
-                radius: 24,
-                backgroundColor: roleColor.withValues(alpha: 0.14),
+                radius: 20,
+                backgroundColor: HciBrand.navy,
                 backgroundImage: (avatarUrl != null && avatarUrl.isNotEmpty)
                     ? CachedNetworkImageProvider(avatarUrl)
                     : null,
                 child: (avatarUrl == null || avatarUrl.isEmpty)
                     ? Text(
-                        name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'U',
-                        style: TextStyle(
-                          color: roleColor,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
+                        initials.isNotEmpty ? initials : 'U',
+                        style: AppTextStyles.display(
+                          color: Colors.white,
+                          weight: FontWeight.w700,
+                          size: 12.5,
                         ),
                       )
                     : null,
               ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: p.border),
-                  ),
-                  child: Icon(
-                    isDriver ? Icons.local_shipping_rounded : Icons.person_rounded,
-                    size: 11,
-                    color: roleColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(width: 14),
-
-          // ── Name & Last Message ─────────────────────────────────
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                        style: AppTextStyles.display(
-                          size: 14.5,
-                          color: p.textPrimary,
-                          weight: hasUnread ? FontWeight.w800 : FontWeight.w700,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: AppTextStyles.display(
+                              size: 13.5,
+                              color: p.textPrimary,
+                              weight: hasUnread ? FontWeight.w700 : FontWeight.w600,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _formatChatTimestamp(timestamp),
+                          style: AppTextStyles.body(
+                            size: 10.5,
+                            color: hasUnread ? roleColor : p.textMuted,
+                            weight: hasUnread ? FontWeight.w700 : FontWeight.w500,
+                            tabular: true,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: roleColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        role.toUpperCase(),
-                        style: TextStyle(
-                          color: roleColor,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.4,
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            orderId.isNotEmpty
+                                ? '#$orderId · ${lastMessage.isNotEmpty ? lastMessage : "Start conversation..."}'
+                                : (lastMessage.isNotEmpty ? lastMessage : 'Start conversation...'),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: AppTextStyles.body(
+                              size: 12,
+                              color: hasUnread ? p.textPrimary : p.textSecondary,
+                              weight: hasUnread ? FontWeight.w600 : FontWeight.w400,
+                            ),
+                          ),
                         ),
-                      ),
+                        if (hasUnread) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: roleColor,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              unreadCount > 9 ? '9+' : '$unreadCount',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                if (orderId.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      "Order #$orderId",
-                      style: AppTextStyles.body(size: 11, weight: FontWeight.w600, color: p.accent),
-                    ),
-                  ),
-                Text(
-                  lastMessage.isNotEmpty ? lastMessage : "Start conversation...",
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                  style: AppTextStyles.body(
-                    size: 12.5,
-                    color: hasUnread ? p.textPrimary : p.textSecondary,
-                    weight: hasUnread ? FontWeight.w700 : FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 10),
-
-          // ── Timestamp & Unread Badge ────────────────────────────
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                _formatChatTimestamp(timestamp),
-                style: AppTextStyles.body(
-                  size: 11,
-                  color: hasUnread ? roleColor : p.textMuted,
-                  weight: hasUnread ? FontWeight.w700 : FontWeight.w500,
-                ),
               ),
-              const SizedBox(height: 6),
-              if (hasUnread)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: roleColor,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    "$unreadCount",
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                )
-              else
-                const SizedBox(height: 18),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

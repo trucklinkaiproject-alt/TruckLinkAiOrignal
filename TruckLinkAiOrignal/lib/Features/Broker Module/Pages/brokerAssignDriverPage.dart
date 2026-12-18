@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
@@ -68,13 +67,15 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
+            final sp = HciModulePalette.of(sheetContext);
             final double enteredOffer = double.tryParse(fareController.text.trim()) ?? 0.0;
             final double margin = shipperAgreedFare - enteredOffer;
 
             return Container(
               decoration: BoxDecoration(
-                color: Theme.of(sheetContext).cardColor,
+                color: sp.surface,
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(top: BorderSide(color: sp.border)),
               ),
               padding: EdgeInsets.fromLTRB(
                 22,
@@ -93,7 +94,7 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.grey[300],
+                          color: sp.borderStrong,
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
@@ -101,16 +102,16 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                     const SizedBox(height: 18),
                     Text(
                       "Assign Driver Offer",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: Theme.of(sheetContext).colorScheme.onSurface,
+                      style: AppTextStyles.display(
+                        size: 18,
+                        weight: FontWeight.w800,
+                        color: sp.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       "Enter the fare offer to send to $driverName",
-                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                      style: AppTextStyles.body(size: 13, color: sp.textSecondary),
                     ),
                     const SizedBox(height: 16),
 
@@ -119,20 +120,21 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Theme.of(sheetContext).scaffoldBackgroundColor,
-                        borderRadius: BorderRadius.circular(16),
+                        color: sp.nestedSurface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: sp.border),
                       ),
                       child: Row(
                         children: [
                           CircleAvatar(
                             radius: 22,
-                            backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                            backgroundColor: sp.accentSoft,
                             child: Text(
                               driverName.isNotEmpty ? driverName[0].toUpperCase() : "D",
-                              style: const TextStyle(
-                                color: Appcolors.secondaryPurple,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
+                              style: AppTextStyles.display(
+                                color: sp.accent,
+                                weight: FontWeight.w800,
+                                size: 16,
                               ),
                             ),
                           ),
@@ -143,19 +145,19 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               children: [
                                 Text(
                                   driverName,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(sheetContext).colorScheme.onSurface,
+                                  style: AppTextStyles.display(
+                                    size: 15,
+                                    weight: FontWeight.w800,
+                                    color: sp.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   "$vehicleType • $vehicleNumber",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey[700],
+                                  style: AppTextStyles.body(
+                                    size: 12,
+                                    weight: FontWeight.w600,
+                                    color: sp.textSecondary,
                                   ),
                                 ),
                               ],
@@ -171,10 +173,10 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Appcolors.secondaryPurple.withValues(alpha: 0.06),
+                          color: sp.accentSoft,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: Appcolors.secondaryPurple.withValues(alpha: 0.2),
+                            color: sp.accent.withValues(alpha: 0.25),
                           ),
                         ),
                         child: Column(
@@ -184,14 +186,19 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                               children: [
                                 Text(
                                   "Agreed Shipper Fare",
-                                  style: TextStyle(fontSize: 12.5, color: Colors.grey[700], fontWeight: FontWeight.w600),
+                                  style: AppTextStyles.body(
+                                    size: 12.5,
+                                    color: sp.textSecondary,
+                                    weight: FontWeight.w600,
+                                  ),
                                 ),
                                 Text(
                                   "PKR ${shipperAgreedFare.toStringAsFixed(0)}",
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Appcolors.secondaryPurple,
+                                  style: AppTextStyles.display(
+                                    size: 13.5,
+                                    weight: FontWeight.w800,
+                                    color: sp.accent,
+                                    tabular: true,
                                   ),
                                 ),
                               ],
@@ -203,14 +210,19 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                                 children: [
                                   Text(
                                     "Expected Broker Margin",
-                                    style: TextStyle(fontSize: 12.5, color: Colors.grey[700], fontWeight: FontWeight.w600),
+                                    style: AppTextStyles.body(
+                                      size: 12.5,
+                                      color: sp.textSecondary,
+                                      weight: FontWeight.w600,
+                                    ),
                                   ),
                                   Text(
                                     "PKR ${margin.toStringAsFixed(0)}",
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: margin >= 0 ? Appcolors.tertiaryGreen : Colors.red[700],
+                                    style: AppTextStyles.display(
+                                      size: 13.5,
+                                      weight: FontWeight.w800,
+                                      color: margin >= 0 ? HciBrand.mint : HciBrand.coral,
+                                      tabular: true,
                                     ),
                                   ),
                                 ],
@@ -226,10 +238,10 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                     // Fare Input Field
                     Text(
                       "Driver Offered Amount (PKR)",
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(sheetContext).colorScheme.onSurface,
+                      style: AppTextStyles.body(
+                        size: 13,
+                        weight: FontWeight.w700,
+                        color: sp.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -237,7 +249,12 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                       controller: fareController,
                       keyboardType: TextInputType.number,
                       onChanged: (_) => setSheetState(() {}),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      style: AppTextStyles.display(
+                        size: 16,
+                        weight: FontWeight.w700,
+                        color: sp.textPrimary,
+                        tabular: true,
+                      ),
                       validator: (val) {
                         if (val == null || val.trim().isEmpty) {
                           return "Please enter a fare amount";
@@ -250,60 +267,42 @@ class _BrokerAssignDriverPageState extends State<BrokerAssignDriverPage> {
                       },
                       decoration: InputDecoration(
                         hintText: "e.g. 4000",
-                        hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
-                        prefixIcon: const Icon(Icons.payments_outlined, color: Appcolors.tertiaryGreen),
+                        hintStyle: AppTextStyles.body(color: sp.textMuted, size: 14),
+                        prefixIcon: const Icon(Icons.payments_outlined, color: HciBrand.mint),
                         filled: true,
-                        fillColor: Theme.of(sheetContext).scaffoldBackgroundColor,
+                        fillColor: sp.inputSurface,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide.none,
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: sp.borderStrong),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: sp.borderStrong),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(color: Appcolors.secondaryPurple, width: 1.6),
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: sp.primaryAction, width: 1.6),
                         ),
                       ),
                     ),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
 
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Appcolors.secondaryPurple,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        onPressed: () {
-                          if (!formKey.currentState!.validate()) return;
-                          final fare = double.parse(fareController.text.trim());
+                    HciPrimaryButton(
+                      label: "Send Driver Offer",
+                      onPressed: () {
+                        if (!formKey.currentState!.validate()) return;
+                        final fare = double.parse(fareController.text.trim());
 
-                          Navigator.pop(sheetContext);
-                          context.read<BrokerAssignDriverCubit>().sendDriverOffer(
-                                brokerId: brokerId,
-                                orderData: widget.orderData,
-                                driverData: driver,
-                                fareAmount: fare,
-                              );
-                        },
-                        child: const Text(
-                          "Send Driver Offer",
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
+                        Navigator.pop(sheetContext);
+                        context.read<BrokerAssignDriverCubit>().sendDriverOffer(
+                              brokerId: brokerId,
+                              orderData: widget.orderData,
+                              driverData: driver,
+                              fareAmount: fare,
+                            );
+                      },
                     ),
                   ],
                 ),

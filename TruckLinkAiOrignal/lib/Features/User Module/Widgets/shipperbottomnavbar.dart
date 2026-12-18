@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Pages/createorderpage.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperalertpage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerListPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperhomePage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperorderpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperprofilepage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/userChatInboxPage.dart';
 
 class ShipperBottomNavBar extends StatefulWidget {
   const ShipperBottomNavBar({super.key});
@@ -21,14 +21,14 @@ class ShipperBottomNavBar extends StatefulWidget {
 class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
   int _currentIndex = 0;
 
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _notificationsSub;
-  Set<String> _unreadAlertIds = {};
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _chatsSub;
+  int _unreadMessagesCount = 0;
 
   final List<Widget> _pages = const [
     ShipperHomePage(),
     ShipperOrderPage(),
-    CreateOrderPage(),
-    ShipperAlertPage(),
+    BrokerListPage(),
+    UserChatInboxPage(),
     ShipperProfilePage(),
   ];
 
@@ -37,7 +37,7 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
     super.initState();
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
-      _subscribeUnreadAlerts(uid);
+      _subscribeUnreadChats(uid);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           context.read<ThemeCubit>().loadTheme(uid: uid);
@@ -46,26 +46,24 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
     }
   }
 
-  void _subscribeUnreadAlerts(String userId) {
-    _notificationsSub?.cancel();
-    _notificationsSub = FirebaseFirestore.instance
-        .collection('User')
-        .doc(userId)
-        .collection('Notifications')
-        .where('is_read', isEqualTo: false)
+  void _subscribeUnreadChats(String userId) {
+    _chatsSub?.cancel();
+    _chatsSub = FirebaseFirestore.instance
+        .collection('chats')
+        .where('participants', arrayContains: userId)
+        .limit(30)
         .snapshots()
         .listen(
       (snap) {
         if (!mounted) return;
-        final Set<String> unread = {};
+        int total = 0;
         for (final doc in snap.docs) {
-          final data = doc.data();
-          if (data['isRead'] == true || data['is_read'] == true) continue;
-          unread.add(doc.id);
+          final raw = doc.data()['unreadCount_$userId'];
+          if (raw is num) total += raw.toInt();
         }
-        setState(() {
-          _unreadAlertIds = unread;
-        });
+        if (total != _unreadMessagesCount) {
+          setState(() => _unreadMessagesCount = total);
+        }
       },
       onError: (_) {},
     );
@@ -73,7 +71,7 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
 
   @override
   void dispose() {
-    _notificationsSub?.cancel();
+    _chatsSub?.cancel();
     super.dispose();
   }
 
@@ -83,7 +81,6 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
     return UserThemeScope(
       child: Builder(
         builder: (themedContext) {
-          final int unreadAlertsCount = _unreadAlertIds.length;
           return Scaffold(
             body: _pages[_currentIndex],
             bottomNavigationBar: HciBottomNavBar(
@@ -101,15 +98,15 @@ class _ShipperBottomNavBarState extends State<ShipperBottomNavBar> {
                   label: 'Orders',
                 ),
                 const HciNavItem(
-                  icon: Icons.add_box_outlined,
-                  activeIcon: Icons.add_box_rounded,
-                  label: 'Book',
+                  icon: Icons.groups_outlined,
+                  activeIcon: Icons.groups_rounded,
+                  label: 'Brokers',
                 ),
                 HciNavItem(
-                  icon: Icons.notifications_none_rounded,
-                  activeIcon: Icons.notifications_rounded,
-                  label: 'Alerts',
-                  badgeCount: unreadAlertsCount,
+                  icon: Icons.chat_bubble_outline_rounded,
+                  activeIcon: Icons.chat_bubble_rounded,
+                  label: 'Messages',
+                  badgeCount: _unreadMessagesCount,
                 ),
                 const HciNavItem(
                   icon: Icons.person_outline_rounded,

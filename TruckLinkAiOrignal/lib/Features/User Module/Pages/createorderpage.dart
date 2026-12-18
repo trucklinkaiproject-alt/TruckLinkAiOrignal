@@ -8,8 +8,10 @@ import 'package:trucklinkai_orignal/Core/Services/reverseGeocodingService.dart';
 import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/locationModel.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Models/savedAddressModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerselectionpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/mapscreenpage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqcubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/CreateReqBloc/createReqstate.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
@@ -271,6 +273,33 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
     }
   }
 
+  Future<void> _selectSavedAddress({required bool isPickup}) async {
+    final res = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SavedAddressesPage(
+          isPickerMode: true,
+          pickerTitle: isPickup ? 'Saved Pickup Site' : 'Saved Drop-off Site',
+        ),
+      ),
+    );
+    if (res is SavedAddressModel && mounted) {
+      setState(() {
+        if (isPickup) {
+          pickupCity = res.city;
+          pickupComp = res.address;
+          pickupLat = res.latitude;
+          pickupLng = res.longitude;
+        } else {
+          dropCity = res.city;
+          dropComp = res.address;
+          dropLat = res.latitude;
+          dropLng = res.longitude;
+        }
+      });
+    }
+  }
+
   Future<void> _submitOrder(BuildContext context) async {
     final weightVal = int.tryParse(weightController.text.trim());
     final qtyVal = int.tryParse(quantityController.text.trim());
@@ -361,7 +390,7 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // ── 1. ROUTE ──
+                      // ── 1. ROUTE matching HTML `shipper_create` ──
                       HciCard(
                         padding: const EdgeInsets.all(15),
                         child: Column(
@@ -369,32 +398,48 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                           children: [
                             const _SectionLabel('1. ROUTE'),
                             const SizedBox(height: 12),
-                            _LocationCard(
-                              icon: Icons.trip_origin_rounded,
-                              color: p.primaryAction,
-                              city: pickupCity.isEmpty
-                                  ? 'Select Pickup Location'
-                                  : pickupCity,
-                              address: pickupComp.isEmpty
-                                  ? 'Tap to pick on Map or Saved Address'
-                                  : pickupComp,
-                              latitude: pickupLat != 0.0 ? pickupLat : null,
-                              longitude: pickupLng != 0.0 ? pickupLng : null,
-                              onTap: () => _selectLocation(isPickup: true),
+                            HciLabeledField(
+                              label: 'Pickup location',
+                              labelTrailing: GestureDetector(
+                                onTap: () => _selectSavedAddress(isPickup: true),
+                                child: Text(
+                                  'Saved sites',
+                                  style: AppTextStyles.body(
+                                    size: 11.5,
+                                    weight: FontWeight.w700,
+                                    color: p.accent,
+                                  ),
+                                ),
+                              ),
+                              child: _HtmlRouteInputRow(
+                                value: pickupComp.isNotEmpty
+                                    ? pickupComp
+                                    : pickupCity,
+                                placeholder: 'Tap to pick pickup on map',
+                                onTap: () => _selectLocation(isPickup: true),
+                                onMapTap: () => _selectLocation(isPickup: true),
+                              ),
                             ),
-                            const SizedBox(height: 10),
-                            _LocationCard(
-                              icon: Icons.location_on_rounded,
-                              color: HciBrand.indigo,
-                              city: dropCity.isEmpty
-                                  ? 'Select Drop-off Location'
-                                  : dropCity,
-                              address: dropComp.isEmpty
-                                  ? 'Tap to pick on Map or Saved Address'
-                                  : dropComp,
-                              latitude: dropLat != 0.0 ? dropLat : null,
-                              longitude: dropLng != 0.0 ? dropLng : null,
-                              onTap: () => _selectLocation(isPickup: false),
+                            const SizedBox(height: 12),
+                            HciLabeledField(
+                              label: 'Drop-off location',
+                              labelTrailing: GestureDetector(
+                                onTap: () => _selectSavedAddress(isPickup: false),
+                                child: Text(
+                                  'Saved sites',
+                                  style: AppTextStyles.body(
+                                    size: 11.5,
+                                    weight: FontWeight.w700,
+                                    color: p.accent,
+                                  ),
+                                ),
+                              ),
+                              child: _HtmlRouteInputRow(
+                                value: dropComp.isNotEmpty ? dropComp : dropCity,
+                                placeholder: 'Tap to pick drop-off on map',
+                                onTap: () => _selectLocation(isPickup: false),
+                                onMapTap: () => _selectLocation(isPickup: false),
+                              ),
                             ),
                           ],
                         ),
@@ -484,10 +529,18 @@ class _CreateOrderPageState extends State<CreateOrderPage> {
                                       vertical: 7,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: sel ? HciBrand.navy : p.surfaceAlt,
+                                      color: sel
+                                          ? (p.isDark
+                                              ? p.primaryAction
+                                              : HciBrand.navy)
+                                          : p.surfaceAlt,
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
-                                        color: sel ? HciBrand.navy : p.border,
+                                        color: sel
+                                            ? (p.isDark
+                                                ? p.primaryAction
+                                                : HciBrand.navy)
+                                            : p.border,
                                       ),
                                     ),
                                     child: Text(
@@ -604,96 +657,74 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _LocationCard extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String city;
-  final String address;
-  final double? latitude;
-  final double? longitude;
+class _HtmlRouteInputRow extends StatelessWidget {
+  final String value;
+  final String placeholder;
   final VoidCallback onTap;
+  final VoidCallback onMapTap;
 
-  const _LocationCard({
-    required this.icon,
-    required this.color,
-    required this.city,
-    required this.address,
-    this.latitude,
-    this.longitude,
+  const _HtmlRouteInputRow({
+    required this.value,
+    required this.placeholder,
     required this.onTap,
+    required this.onMapTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = HciModulePalette.of(context);
-    final bool hasCoordinates = latitude != null &&
-        longitude != null &&
-        latitude != 0.0 &&
-        longitude != 0.0;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(13),
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: p.surfaceAlt,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: p.border),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
+    final hasValue = value.trim().isNotEmpty;
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
+                color: p.inputSurface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: hasValue ? p.borderStrong : p.borderStrong,
+                  width: 1.4,
+                ),
               ),
-              child: Icon(icon, color: color, size: 19),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    city,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: AppTextStyles.display(
-                      size: 13.5,
-                      weight: FontWeight.w700,
-                      color: p.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    address,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
-                    style: AppTextStyles.body(size: 11.5, color: p.textSecondary),
-                  ),
-                  if (hasCoordinates) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '${latitude!.toStringAsFixed(5)}, ${longitude!.toStringAsFixed(5)}',
-                      style: AppTextStyles.body(
-                        size: 10.5,
-                        weight: FontWeight.w700,
-                        color: p.accent,
-                        tabular: true,
-                      ),
-                    ),
-                  ],
-                ],
+              alignment: Alignment.centerLeft,
+              child: Text(
+                hasValue ? value : placeholder,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.body(
+                  size: 13,
+                  weight: hasValue ? FontWeight.w600 : FontWeight.w500,
+                  color: hasValue ? p.textPrimary : p.textMuted,
+                ),
               ),
             ),
-            Icon(Icons.map_outlined, size: 18, color: p.accent),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(width: 7),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onMapTap,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: p.borderStrong, width: 1.4),
+            ),
+            child: Icon(
+              Icons.location_on_outlined,
+              color: p.accent,
+              size: 19,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

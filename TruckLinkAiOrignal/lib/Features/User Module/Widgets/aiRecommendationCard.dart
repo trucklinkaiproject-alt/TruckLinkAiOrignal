@@ -4,6 +4,7 @@ import 'package:trucklinkai_orignal/Core/Constants/appColors.dart';
 import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Models/brokerRecommendationModel.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/brokerMetricRow.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/getBrokerBloc/getBrokerCubit.dart';
@@ -29,7 +30,6 @@ class AiRecommendationCard extends StatefulWidget {
 }
 
 class _AiRecommendationCardState extends State<AiRecommendationCard> {
-  static const Color _cobaltBlue = Color(0xFF0A4EB8);
   bool _showDetails = false;
 
   @override
@@ -83,32 +83,66 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
         ? (live['nearestDriverDistanceKm'] as num).toDouble().abs()
         : rec.nearestDriverDistanceKm.abs();
 
-    final Color badgeColor = isDark ? HciBrand.indigo : _cobaltBlue;
     final int matchPct = (rec.recommendationScore * 100).round().clamp(0, 100);
+    final double compPct = (live?['completion_rate'] as num?)?.toDouble() ??
+        rec.completionRate;
+    final double cancPct = (live?['cancellation_rate'] as num?)?.toDouble() ??
+        rec.cancellationRate ??
+        0.0;
+    final double accPct = (live?['acceptance_rate'] as num?)?.toDouble() ??
+        rec.acceptanceRate;
+    final int activeDrv = (live?['onlineMatchingDriverCount'] as num?)?.toInt() ??
+        rec.activeDriversCount;
 
     return Padding(
-      padding: const EdgeInsets.only(top: 13, bottom: 14),
-      child: Stack(
-        clipBehavior: Clip.none,
+      padding: const EdgeInsets.only(top: 4, bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              const HciStatusBadge(
+                label: 'AI Recommendation',
+                tone: HciBadgeTone.indigo,
+                icon: Icons.auto_awesome_rounded,
+              ),
+              Text(
+                'Ranked by distance + reliability',
+                style: AppTextStyles.body(
+                  size: 11,
+                  weight: FontWeight.w500,
+                  color: p.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
+              color: p.surface,
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: p.aiCardGradient,
                 stops: const [0.0, 0.54, 1.0],
               ),
-              border: Border.all(color: p.aiCardBorder, width: 1.5),
+              border: Border.all(
+                color: p.isDark ? p.aiCardBorder : HciBrand.blue,
+                width: 1.8,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: isDark
                       ? const Color(0x59000000)
                       : const Color(0x1F2563EB),
-                  blurRadius: 22,
-                  offset: const Offset(0, 8),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
@@ -119,7 +153,7 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
                 onTap: widget.onTap,
                 borderRadius: BorderRadius.circular(16),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 14),
+                  padding: const EdgeInsets.all(15),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -172,6 +206,50 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.only(top: 10),
+                        decoration: BoxDecoration(
+                          border: Border(top: BorderSide(color: p.border)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _QuickKpi(
+                                value: '$activeDrv',
+                                label: 'Ready fleet',
+                              ),
+                            ),
+                            Expanded(
+                              child: _QuickKpi(
+                                value: '${compPct.toStringAsFixed(0)}%',
+                                label: 'Completion',
+                              ),
+                            ),
+                            Expanded(
+                              child: _QuickKpi(
+                                value: '${accPct.toStringAsFixed(0)}%',
+                                label: 'Acceptance',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          HciStatusBadge(
+                            label: '$activeDrv ${rec.requiredVehicleType} ready',
+                            tone: HciBadgeTone.info,
+                          ),
+                          HciStatusBadge(
+                            label: '${cancPct.toStringAsFixed(1)}% cancellation',
+                            tone: HciBadgeTone.ok,
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 10),
                       InkWell(
                         borderRadius: BorderRadius.circular(8),
@@ -218,51 +296,29 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
                           liveReviews: displayReviews,
                           liveDistanceKm: displayDistanceKm,
                         ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: HciSecondaryButton(
+                              label: 'Details',
+                              height: 40,
+                              onPressed: widget.onTap,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: HciPrimaryButton(
+                              label: 'Request Quote',
+                              height: 40,
+                              onPressed: widget.onTap,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ),
-          ),
-
-          // ── Floating Top-Left "AI Recommendation" Pill Badge ────────────
-          Positioned(
-            top: -13,
-            left: 14,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [badgeColor, HciBrand.blue],
-                ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: badgeColor.withValues(alpha: 0.25),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.auto_awesome,
-                    color: Colors.white,
-                    size: 14,
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    'AI Recommendation',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
@@ -444,6 +500,44 @@ class _AiRecommendationCardState extends State<AiRecommendationCard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _QuickKpi extends StatelessWidget {
+  final String value;
+  final String label;
+
+  const _QuickKpi({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.display(
+            size: 12.5,
+            weight: FontWeight.w700,
+            color: p.textPrimary,
+            tabular: true,
+          ),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.body(
+            size: 10,
+            color: p.textMuted,
+          ),
+        ),
+      ],
     );
   }
 }

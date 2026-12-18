@@ -108,46 +108,133 @@ class DriverOfferDetailPage extends StatelessWidget {
                           ),
                           const SizedBox(height: 14),
 
-                          // -------- Fare Card --------
+                          // -------- Fare Card matching HTML `driver_offer_detail` --------
                           HciCard(
                             padding: const EdgeInsets.all(18),
-                            backgroundColor: p.accentSoft,
-                            borderColor: p.accent.withValues(alpha: 0.35),
-                            child: Row(
+                            child: Column(
                               children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: p.accent,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.payments_rounded,
-                                    color: Colors.white,
-                                    size: 22,
+                                Text(
+                                  "DRIVER PAYOUT",
+                                  style: AppTextStyles.body(
+                                    size: 11,
+                                    weight: FontWeight.w700,
+                                    color: p.textMuted,
                                   ),
                                 ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                const SizedBox(height: 4),
+                                Text(
+                                  "PKR ${fare.toStringAsFixed(0)}",
+                                  style: AppTextStyles.display(
+                                    size: 24,
+                                    weight: FontWeight.w800,
+                                    color: HciBrand.mint,
+                                    tabular: true,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  "From $brokerName",
+                                  style: AppTextStyles.body(
+                                    size: 12.5,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // -------- Broker Info --------
+                          const _SectionLabel("Broker Information"),
+                          const SizedBox(height: 8),
+                          _detailCard(
+                            icon: Icons.business_outlined,
+                            iconColor: p.accent,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  brokerName,
+                                  style: AppTextStyles.display(
+                                    size: 15,
+                                    weight: FontWeight.w800,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  "Broker ID: $brokerId",
+                                  style: AppTextStyles.body(size: 12, color: p.textMuted),
+                                ),
+                                if (brokerId.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  HciPrimaryButton(
+                                    label: "Chat with Broker",
+                                    icon: Icons.chat_bubble_outline_rounded,
+                                    height: 40,
+                                    onPressed: () {
+                                      final String chatId = getDeterministicChatId(currentDriverUid, brokerId);
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => BrokerChatPage(
+                                            chatId: chatId,
+                                            receiverId: brokerId,
+                                            receiverName: brokerName,
+                                            receiverRole: 'Broker',
+                                            orderId: orderNo,
+                                            isDriverMode: true,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // -------- Route Details matching HTML `routeLine` --------
+                          const _SectionLabel("Route"),
+                          const SizedBox(height: 8),
+                          HciCard(
+                            padding: const EdgeInsets.all(15),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                HciRouteTimeline(
+                                  pickup: pickupComp.isNotEmpty
+                                      ? '$pickupCity ($pickupComp)'
+                                      : pickupCity,
+                                  dropoff: dropComp.isNotEmpty
+                                      ? '$dropCity ($dropComp)'
+                                      : dropCity,
+                                ),
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  decoration: BoxDecoration(
+                                    border: Border(top: BorderSide(color: p.border)),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
-                                        "Driver Payout",
+                                        '$vehicleType · $itemType',
                                         style: AppTextStyles.body(
-                                          size: 11.5,
-                                          weight: FontWeight.w700,
+                                          size: 12,
                                           color: p.textSecondary,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
                                       Text(
-                                        "PKR ${fare.toStringAsFixed(0)}",
-                                        style: AppTextStyles.display(
-                                          size: 22,
-                                          weight: FontWeight.w800,
-                                          color: p.accent,
+                                        'Load: $weight kg · $quantity units',
+                                        style: AppTextStyles.body(
+                                          size: 12,
+                                          weight: FontWeight.w600,
+                                          color: p.textPrimary,
                                           tabular: true,
                                         ),
                                       ),
@@ -158,137 +245,14 @@ class DriverOfferDetailPage extends StatelessWidget {
                             ),
                           ),
 
-                          const SizedBox(height: 20),
-
-                          // -------- Broker Info --------
-                          const _SectionLabel("Broker Information"),
-                          const SizedBox(height: 8),
-                          _detailCard(
-                            icon: Icons.business_outlined,
-                            iconColor: Appcolors.secondaryPurple,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  brokerName,
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  "Broker ID: $brokerId",
-                                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                                ),
-                                if (brokerId.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    height: 40,
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Appcolors.secondaryPurple,
-                                        elevation: 0,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(20),
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        final String chatId = getDeterministicChatId(currentDriverUid, brokerId);
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => BrokerChatPage(
-                                              chatId: chatId,
-                                              receiverId: brokerId,
-                                              receiverName: brokerName,
-                                              receiverRole: 'Broker',
-                                              orderId: orderNo,
-                                              isDriverMode: true,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 16),
-                                      label: const Text(
-                                        "Chat with Broker",
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-
-                          const SizedBox(height: 18),
-
-                          // -------- Route Details --------
-                          const _SectionLabel("Route"),
-                          const SizedBox(height: 8),
-                          _detailCard(
-                            icon: Icons.location_on_outlined,
-                            iconColor: Appcolors.primaryBlue,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Icon(Icons.circle, size: 10, color: Appcolors.tertiaryGreen),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        "Pickup: $pickupCity ${pickupComp.isNotEmpty ? '($pickupComp)' : ''}",
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: Theme.of(context).colorScheme.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const Padding(
-                                  padding: EdgeInsets.only(left: 4),
-                                  child: SizedBox(
-                                    height: 16,
-                                    child: VerticalDivider(thickness: 1.5, color: Colors.grey),
-                                  ),
-                                ),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.location_on, size: 12, color: Colors.redAccent),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        "Drop: $dropCity ${dropComp.isNotEmpty ? '($dropComp)' : ''}",
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: Theme.of(context).colorScheme.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 16),
 
                           // -------- Cargo & Vehicle Details --------
                           const _SectionLabel("Cargo & Vehicle Requirements"),
                           const SizedBox(height: 8),
                           _detailCard(
                             icon: Icons.inventory_2_outlined,
-                            iconColor: Colors.amber[700]!,
+                            iconColor: HciBrand.amber,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -303,9 +267,9 @@ class DriverOfferDetailPage extends StatelessWidget {
                                   const SizedBox(height: 10),
                                   Text(
                                     "Additional Info: $additionalInfo",
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: Colors.grey[600],
+                                    style: AppTextStyles.body(
+                                      size: 12.5,
+                                      color: p.textSecondary,
                                       height: 1.3,
                                     ),
                                   ),
@@ -314,37 +278,46 @@ class DriverOfferDetailPage extends StatelessWidget {
                             ),
                           ),
 
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 18),
 
                           // =======================================================
-                          // STATE-SPECIFIC ACTIONS (NO Accept/Reject in Order Detail)
+                          // STATE-SPECIFIC ACTIONS
                           // =======================================================
-                          if (isPending)
+                          if (isPending) ...[
                             Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.only(top: 12),
                               decoration: BoxDecoration(
-                                color: Colors.amber.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                                border: Border(top: BorderSide(color: p.border)),
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.info_outline, color: Colors.amber),
-                                  const SizedBox(width: 12),
                                   Expanded(
-                                    child: Text(
-                                      "Accept / Reject decisions are made directly from the Incoming Requests section on your Home dashboard.",
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.grey[800],
-                                      ),
+                                    flex: 1,
+                                    child: HciDangerButton(
+                                      label: 'Decline',
+                                      onPressed: () {
+                                        context
+                                            .read<DriverOffersCubit>()
+                                            .rejectOffer(offer: liveOffer);
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    flex: 2,
+                                    child: HciPrimaryButton(
+                                      label: 'Accept Trip',
+                                      onPressed: () {
+                                        context
+                                            .read<DriverOffersCubit>()
+                                            .acceptOffer(offer: liveOffer);
+                                      },
                                     ),
                                   ),
                                 ],
                               ),
-                            )
+                            ),
+                          ]
                           else if (isAccepted) ...[
                             SizedBox(
                               width: double.infinity,
@@ -539,19 +512,26 @@ class DriverOfferDetailPage extends StatelessWidget {
 
   Widget _infoRow(String label, String value) {
     return Builder(
-      builder: (context) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-          ),
-          Text(
-            value,
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface),
-          ),
-        ],
-      ),
+      builder: (context) {
+        final p = HciModulePalette.of(context);
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: AppTextStyles.body(size: 13, color: p.textSecondary),
+            ),
+            Text(
+              value,
+              style: AppTextStyles.display(
+                size: 13.5,
+                weight: FontWeight.w700,
+                color: p.textPrimary,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

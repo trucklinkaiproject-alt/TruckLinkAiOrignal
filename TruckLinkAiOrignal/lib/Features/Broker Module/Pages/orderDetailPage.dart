@@ -168,7 +168,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
         // Broker quotation and its real decision state
         Row(
           children: [
-            const Icon(Icons.request_quote_outlined, size: 18, color: Appcolors.secondaryPurple),
+            Icon(Icons.request_quote_outlined, size: 18, color: HciModulePalette.of(context).accent),
             const SizedBox(width: 8),
             Expanded(child: Text("Broker Quotation", style: labelStyle)),
             Text(
@@ -176,7 +176,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
               style: TextStyle(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w800,
-                color: isRejected ? Colors.grey[500] : Appcolors.secondaryPurple,
+                color: isRejected ? Colors.grey[500] : HciModulePalette.of(context).accent,
                 decoration: isShipperRejected ? TextDecoration.lineThrough : null,
               ),
             ),
@@ -521,7 +521,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                   const SizedBox(height: 10),
                   _InfoCard(
                     icon: Icons.route_outlined,
-                    iconColor: Appcolors.secondaryPurple,
+                    iconColor: HciModulePalette.of(context).accent,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -557,7 +557,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
-                            color: Appcolors.secondaryPurple,
+                            color: HciModulePalette.of(context).accent,
                             letterSpacing: 0.4,
                           ),
                         ),
@@ -694,7 +694,7 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
                                   borderSide: BorderSide(
-                                    color: Appcolors.secondaryPurple,
+                                    color: HciModulePalette.of(context).primaryAction,
                                     width: 1.6,
                                   ),
                                 ),
@@ -729,8 +729,8 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
                                     height: 54,
                                     child: ElevatedButton(
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor: Appcolors.secondaryPurple,
-                                        disabledBackgroundColor: Appcolors.secondaryPurple
+                                        backgroundColor: HciModulePalette.of(context).primaryAction,
+                                        disabledBackgroundColor: HciModulePalette.of(context).primaryAction
                                             .withValues(alpha: 0.6),
                                         elevation: 0,
                                         shape: RoundedRectangleBorder(

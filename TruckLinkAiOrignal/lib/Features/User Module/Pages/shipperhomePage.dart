@@ -11,12 +11,11 @@ import 'package:trucklinkai_orignal/Core/Widgets/offerCard.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/pendingSyncBanner.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/brokerListPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/createorderpage.dart';
+import 'package:trucklinkai_orignal/Features/User%20Module/Pages/orderTrackingPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/savedAddressesPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperOrderDetailPage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperalertpage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperorderpage.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Pages/userChatInboxPage.dart';
-import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/ordercontainer.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/OrderDetailBloc/orderDetailState.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/OrderDetailBloc/orderDetialCubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
@@ -31,8 +30,9 @@ class ShipperHomePage extends StatefulWidget {
 
 class _ShipperHomePageState extends State<ShipperHomePage> {
   bool _dialogShowing = false;
-  Stream<QuerySnapshot>? _chatStream;
-  Stream<DocumentSnapshot<Map<String, dynamic>>>? _userDocStream;
+  Stream<QuerySnapshot>? _notifStream;
+  Stream<QuerySnapshot>? _savedSitesStream;
+  Stream<QuerySnapshot>? _brokersStream;
 
   @override
   void initState() {
@@ -40,20 +40,54 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
       context.read<ThemeCubit>().loadTheme(uid: uid);
-      _userDocStream =
-          FirebaseFirestore.instance.collection('User').doc(uid).snapshots();
-      _chatStream = FirebaseFirestore.instance
-          .collection('chats')
-          .where('participants', arrayContains: uid)
+      _notifStream = FirebaseFirestore.instance
+          .collection('User')
+          .doc(uid)
+          .collection('Notifications')
+          .where('is_read', isEqualTo: false)
           .limit(30)
           .snapshots();
+      _savedSitesStream = FirebaseFirestore.instance
+          .collection('User')
+          .doc(uid)
+          .collection('SavedAddresses')
+          .snapshots();
     }
+    _brokersStream = FirebaseFirestore.instance.collection('Broker').snapshots();
     context.read<UserCubit>().fetchUserData().then((_) {
       if (!mounted) return;
       context.read<OrderDetailCubit>().fetchOrderDetails(
             context.read<UserCubit>().userId,
           );
     });
+  }
+
+  String _timeGreeting() {
+    final h = DateTime.now().hour;
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  ({int percent, String stageLabel}) _progressForOrder(Map<String, dynamic> o) {
+    final s = (o['status'] ?? '').toString().toLowerCase().trim();
+    if (s == 'completed' || s == 'delivered') {
+      return (percent: 100, stageLabel: 'Delivered');
+    }
+    if (s == 'heading_to_drop' || s == 'in_transit' || s == 'in_progress') {
+      final drop = (o['dropCity'] ?? o['drop_city'] ?? 'Destination').toString();
+      return (percent: 62, stageLabel: 'En route to $drop');
+    }
+    if (s == 'arrived_at_pickup') {
+      return (percent: 45, stageLabel: 'Driver at pickup');
+    }
+    if (s.contains('accept')) {
+      return (percent: 32, stageLabel: 'Driver assigned');
+    }
+    if (s.contains('fare_offered') || s.contains('offer')) {
+      return (percent: 20, stageLabel: 'Quote received');
+    }
+    return (percent: 12, stageLabel: 'Awaiting broker response');
   }
 
   int _countStatus(List<Map<String, dynamic>> orders, bool Function(String s) test) {
@@ -72,61 +106,35 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
         showBack: false,
         actions: [
           StreamBuilder<QuerySnapshot>(
-            stream: _chatStream ?? const Stream.empty(),
-            builder: (context, chatSnap) {
-              int totalUnread = 0;
-              final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-              if (chatSnap.hasData &&
-                  chatSnap.data != null &&
-                  currentUid.isNotEmpty) {
-                for (final doc in chatSnap.data!.docs) {
-                  final d = doc.data() as Map<String, dynamic>? ?? {};
-                  final count = d['unreadCount_$currentUid'] ?? 0;
-                  if (count is num) totalUnread += count.toInt();
-                }
-              }
+            stream: _notifStream ?? const Stream.empty(),
+            builder: (context, notifSnap) {
+              final unread = notifSnap.data?.docs.length ?? 0;
               return HciHeaderPill(
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const UserChatInboxPage()),
+                  MaterialPageRoute(builder: (_) => const ShipperAlertPage()),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                    if (totalUnread > 0) ...[
-                      const SizedBox(width: 5),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: HciBrand.blue,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          totalUnread > 9 ? '9+' : '$totalUnread',
-                          style: AppTextStyles.body(
-                            size: 10,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
+                    const Icon(Icons.notifications_none_rounded, size: 17),
+                    if (unread > 0)
+                      Positioned(
+                        top: -3,
+                        right: -3,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: HciBrand.coral,
+                            shape: BoxShape.circle,
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
               );
             },
-          ),
-          const SizedBox(width: 6),
-          HciHeaderPill(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ShipperAlertPage()),
-            ),
-            child: const Icon(Icons.notifications_none_rounded, size: 17),
           ),
         ],
       ),
@@ -201,51 +209,17 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                 children: [
                   const PendingSyncBanner(),
 
-                  // ── Top Greeting Row ──
+                  // ── Top Greeting Row matching HTML `shipper_home` ──
                   Row(
                     children: [
-                      StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                        stream: _userDocStream ?? const Stream.empty(),
-                        builder: (context, userSnap) {
-                          final uData = userSnap.data?.data();
-                          final String avatarUrl = (uData?['profile_image_url'] ??
-                                  uData?['profileImage'] ??
-                                  uData?['photoUrl'] ??
-                                  '')
-                              .toString()
-                              .trim();
-                          return Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              gradient: p.headerGradient,
-                              borderRadius: BorderRadius.circular(13),
-                              image: avatarUrl.isNotEmpty
-                                  ? DecorationImage(
-                                      image: NetworkImage(avatarUrl),
-                                      fit: BoxFit.cover,
-                                    )
-                                  : null,
-                            ),
-                            child: avatarUrl.isEmpty
-                                ? const Icon(
-                                    Icons.person_outline_rounded,
-                                    color: Colors.white,
-                                    size: 21,
-                                  )
-                                : null,
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Shipper Dashboard',
+                              _timeGreeting(),
                               style: AppTextStyles.body(
-                                size: 11.5,
+                                size: 12,
                                 color: p.textMuted,
                               ),
                             ),
@@ -254,7 +228,7 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                 final name =
                                     context.read<UserCubit>().nameFor(state);
                                 return Text(
-                                  name.isNotEmpty ? name : 'Welcome back',
+                                  name.isNotEmpty ? name : 'Shipper',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTextStyles.display(
@@ -282,7 +256,9 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                 s.contains('heading'),
                           );
                           return HciStatusBadge(
-                            label: '$activeCount Active',
+                            label: activeCount == 1
+                                ? '1 Active Load'
+                                : '$activeCount Active Loads',
                             tone: activeCount > 0
                                 ? HciBadgeTone.ok
                                 : HciBadgeTone.neutral,
@@ -473,14 +449,14 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                   ),
                   const SizedBox(height: 18),
 
-                  // ── Recent Shipments Header ──
+                  // ── Active Shipment Section matching HTML `shipper_home` ──
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Recent Orders',
+                        'Active Shipment',
                         style: AppTextStyles.display(
-                          size: 14.5,
+                          size: 13.5,
                           weight: FontWeight.w700,
                           color: p.textPrimary,
                         ),
@@ -495,7 +471,7 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                         child: Text(
                           'View all',
                           style: AppTextStyles.body(
-                            size: 12.5,
+                            size: 12,
                             weight: FontWeight.w700,
                             color: p.accent,
                           ),
@@ -524,7 +500,7 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'No Orders Available',
+                                  'No Active Shipments',
                                   style: AppTextStyles.body(
                                     size: 13.5,
                                     weight: FontWeight.w600,
@@ -535,30 +511,168 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                             ),
                           );
                         }
-                        final lastOrders = orders.length > 2
-                            ? orders
-                                .sublist(orders.length - 2)
-                                .reversed
-                                .toList()
-                            : orders.reversed.toList();
-                        return Column(
-                          children: lastOrders.map((order) {
-                            return OrderContainer(
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => ShipperOrderDetailPage(
-                                    orderDetails: order,
+                        final reversed = orders.reversed.toList();
+                        final featured = reversed.firstWhere(
+                          (o) {
+                            final s = (o['status'] ?? '').toString().toLowerCase();
+                            return s.contains('transit') ||
+                                s.contains('heading') ||
+                                s.contains('arrived') ||
+                                s.contains('accept');
+                          },
+                          orElse: () => reversed.first,
+                        );
+                        final orderNo =
+                            (featured['orderNo'] ?? featured['order_no'] ?? '').toString();
+                        final statusStr = (featured['status'] ?? '').toString();
+                        final statusLower = statusStr.toLowerCase();
+                        final pickup = (featured['pickupComp'] ??
+                                featured['pickupCity'] ??
+                                featured['pickup_city'] ??
+                                'Origin')
+                            .toString();
+                        final drop = (featured['dropComp'] ??
+                                featured['dropCity'] ??
+                                featured['drop_city'] ??
+                                'Destination')
+                            .toString();
+                        final vehicle = (featured['vehicleType'] ??
+                                featured['vehicle_type'] ??
+                                'Vehicle')
+                            .toString();
+                        final weightVal = featured['weight']?.toString() ?? '';
+                        final prog = _progressForOrder(featured);
+                        final canLiveTrack = statusLower.contains('transit') ||
+                            statusLower.contains('heading') ||
+                            statusLower.contains('arrived') ||
+                            statusLower.contains('accept');
+
+                        return HciCard(
+                          padding: const EdgeInsets.all(14),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => canLiveTrack
+                                  ? OrderTrackingPage(orderStatusDetail: featured)
+                                  : ShipperOrderDetailPage(orderDetails: featured),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    '#TL-$orderNo',
+                                    style: AppTextStyles.display(
+                                      size: 12.5,
+                                      weight: FontWeight.w800,
+                                      color: p.textPrimary,
+                                      tabular: true,
+                                    ),
+                                  ),
+                                  HciStatusBadge.fromStatus(statusStr),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              HciRouteTimeline(pickup: pickup, dropoff: drop),
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      prog.stageLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.body(
+                                        size: 11,
+                                        weight: FontWeight.w600,
+                                        color: p.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${prog.percent}%',
+                                    style: AppTextStyles.body(
+                                      size: 11,
+                                      weight: FontWeight.w700,
+                                      color: HciBrand.mint,
+                                      tabular: true,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              Container(
+                                height: 6,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: p.chip,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: FractionallySizedBox(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: (prog.percent / 100.0).clamp(0.05, 1.0),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      gradient: const LinearGradient(
+                                        colors: [HciBrand.blue, HciBrand.mint],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                              orderNumber: order['orderNo'] ?? '',
-                              pickupLocation: order['pickupCity'] ?? '',
-                              dropLocation: order['dropCity'] ?? '',
-                              date: order['date'] ?? 'not specified',
-                              status: order['status'] ?? '',
-                            );
-                          }).toList(),
+                              const SizedBox(height: 11),
+                              Container(
+                                padding: const EdgeInsets.only(top: 10),
+                                decoration: BoxDecoration(
+                                  border: Border(top: BorderSide(color: p.border)),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        weightVal.isNotEmpty
+                                            ? '$vehicle · $weightVal kg'
+                                            : vehicle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.body(
+                                          size: 12,
+                                          color: p.textSecondary,
+                                          tabular: true,
+                                        ),
+                                      ),
+                                    ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          canLiveTrack ? 'Track live' : 'View details',
+                                          style: AppTextStyles.body(
+                                            size: 12,
+                                            weight: FontWeight.w700,
+                                            color: p.accent,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 16,
+                                          color: p.accent,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         );
                       }
                       return const OrderListSkeleton(
@@ -567,9 +681,9 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                       );
                     },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
 
-                  // ── Quick Links Row (Saved Sites + Verified Brokers) ──
+                  // ── Quick Links Row matching HTML (Saved Sites + Brokers with live counts) ──
                   Row(
                     children: [
                       Expanded(
@@ -611,12 +725,21 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                         color: p.textPrimary,
                                       ),
                                     ),
-                                    Text(
-                                      'Warehouses',
-                                      style: AppTextStyles.body(
-                                        size: 10.5,
-                                        color: p.textMuted,
-                                      ),
+                                    StreamBuilder<QuerySnapshot>(
+                                      stream: _savedSitesStream ?? const Stream.empty(),
+                                      builder: (context, s) {
+                                        final count = s.data?.docs.length;
+                                        return Text(
+                                          count != null
+                                              ? '$count warehouses'
+                                              : 'Warehouses',
+                                          style: AppTextStyles.body(
+                                            size: 10.5,
+                                            color: p.textMuted,
+                                            tabular: true,
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ],
                                 ),
@@ -656,7 +779,7 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'All Brokers',
+                                      'Brokers',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppTextStyles.display(
@@ -665,12 +788,45 @@ class _ShipperHomePageState extends State<ShipperHomePage> {
                                         color: p.textPrimary,
                                       ),
                                     ),
-                                    Text(
-                                      'Directory',
-                                      style: AppTextStyles.body(
-                                        size: 10.5,
-                                        color: p.textMuted,
-                                      ),
+                                    StreamBuilder<QuerySnapshot>(
+                                      stream: _brokersStream ?? const Stream.empty(),
+                                      builder: (context, bSnap) {
+                                        int onlineCount = 0;
+                                        if (bSnap.hasData) {
+                                          for (final doc in bSnap.data!.docs) {
+                                            final d = doc.data()
+                                                as Map<String, dynamic>? ??
+                                                {};
+                                            final st = (d['status'] ?? 'active')
+                                                .toString()
+                                                .toLowerCase();
+                                            if (st == 'blocked' ||
+                                                st == 'suspended' ||
+                                                st == 'deleted') {
+                                              continue;
+                                            }
+                                            final av = (d['availability_status'] ??
+                                                    d['status'] ??
+                                                    'online')
+                                                .toString()
+                                                .toLowerCase();
+                                            if (av != 'offline' &&
+                                                d['is_online'] != false) {
+                                              onlineCount++;
+                                            }
+                                          }
+                                        }
+                                        return Text(
+                                          bSnap.hasData
+                                              ? '$onlineCount online now'
+                                              : 'Directory',
+                                          style: AppTextStyles.body(
+                                            size: 10.5,
+                                            color: p.textMuted,
+                                            tabular: true,
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ],
                                 ),

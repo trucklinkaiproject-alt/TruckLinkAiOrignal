@@ -49,7 +49,10 @@ void main() async {
   try {
     await PushNotificationService().initialize();
   } catch (e) {
-    AppLogger.warn("Push notification initialization non-fatal notice: $e", "Main");
+    AppLogger.warn(
+      "Push notification initialization non-fatal notice: $e",
+      "Main",
+    );
   }
 
   if (kIsWeb) {

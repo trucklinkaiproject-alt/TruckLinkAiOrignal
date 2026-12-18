@@ -161,81 +161,74 @@ class _SignUpPageState extends State<SignUpPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                HciCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      HciLabeledField(
-                        label: 'Full name',
-                        child: PillTextField(
-                          controller: nameController,
-                          hintText: 'e.g., Hassan Tariq',
-                        ),
+                HciLabeledField(
+                  label: 'Full name',
+                  child: PillTextField(
+                    controller: nameController,
+                    hintText: 'e.g., Hassan Tariq',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                HciLabeledField(
+                  label: 'Phone number',
+                  child: PillTextField(
+                    controller: phoneController,
+                    hintText: '03XXXXXXXXX',
+                    keyboardType: TextInputType.phone,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                HciLabeledField(
+                  label: 'Email address',
+                  child: PillTextField(
+                    controller: emailController,
+                    hintText: 'hassan.tariq@example.pk',
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                HciLabeledField(
+                  label: 'Password',
+                  helperText:
+                      'At least 8 characters with letters and numbers.',
+                  child: PillTextField(
+                    controller: passwordController,
+                    hintText: '••••••••',
+                    obscureText: obscurePassword,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        color: p.textMuted,
+                        size: 19,
                       ),
-                      const SizedBox(height: 14),
-                      HciLabeledField(
-                        label: 'Email address',
-                        child: PillTextField(
-                          controller: emailController,
-                          hintText: 'example@gmail.com',
-                          keyboardType: TextInputType.emailAddress,
-                        ),
+                      onPressed: () => setState(
+                        () => obscurePassword = !obscurePassword,
                       ),
-                      const SizedBox(height: 14),
-                      HciLabeledField(
-                        label: 'Phone number',
-                        child: PillTextField(
-                          controller: phoneController,
-                          hintText: '03XXXXXXXXX',
-                          keyboardType: TextInputType.phone,
-                        ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                HciLabeledField(
+                  label: 'Confirm password',
+                  child: PillTextField(
+                    controller: confirmPasswordController,
+                    hintText: '••••••••',
+                    obscureText: obscureConfirmPassword,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscureConfirmPassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        color: p.textMuted,
+                        size: 19,
                       ),
-                      const SizedBox(height: 14),
-                      HciLabeledField(
-                        label: 'Password',
-                        helperText:
-                            'At least 8 characters with letters and numbers.',
-                        child: PillTextField(
-                          controller: passwordController,
-                          hintText: '••••••••',
-                          obscureText: obscurePassword,
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              obscurePassword
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: p.textMuted,
-                              size: 19,
-                            ),
-                            onPressed: () => setState(
-                              () => obscurePassword = !obscurePassword,
-                            ),
-                          ),
-                        ),
+                      onPressed: () => setState(
+                        () => obscureConfirmPassword =
+                            !obscureConfirmPassword,
                       ),
-                      const SizedBox(height: 14),
-                      HciLabeledField(
-                        label: 'Confirm password',
-                        child: PillTextField(
-                          controller: confirmPasswordController,
-                          hintText: '••••••••',
-                          obscureText: obscureConfirmPassword,
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              obscureConfirmPassword
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: p.textMuted,
-                              size: 19,
-                            ),
-                            onPressed: () => setState(
-                              () => obscureConfirmPassword =
-                                  !obscureConfirmPassword,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -260,8 +253,9 @@ class _SignUpPageState extends State<SignUpPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       'Already have an account? ',

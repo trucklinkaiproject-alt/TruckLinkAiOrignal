@@ -333,28 +333,29 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     return TextField(
       controller: controller,
       onChanged: onChanged,
-      style: const TextStyle(fontSize: 14.5),
+      style: AppTextStyles.body(size: 14, color: p.textPrimary),
       decoration: InputDecoration(
         hintText: "Search by name or vehicle type",
-        hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
-        prefixIcon: Icon(Icons.search, color: Colors.grey[500], size: 22),
+        hintStyle: AppTextStyles.body(size: 13.5, color: p.textMuted),
+        prefixIcon: Icon(Icons.search_rounded, color: p.textMuted, size: 20),
         filled: true,
-        fillColor: Theme.of(context).cardColor,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        fillColor: p.inputSurface,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: p.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: p.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Appcolors.secondaryPurple, width: 1.6),
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: p.accent, width: 1.5),
         ),
       ),
     );

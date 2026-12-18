@@ -1416,13 +1416,13 @@ class _ShipperOrderDetailPageState extends State<ShipperOrderDetailPage> {
                             maxLines: 2,
                             decoration: InputDecoration(
                               hintText: "Write a brief review for the driver...",
-                              hintStyle: TextStyle(fontSize: 12.5, color: Colors.grey[400]),
+                              hintStyle: TextStyle(fontSize: 12.5, color: HciModulePalette.of(context).textMuted),
                               filled: true,
-                              fillColor: Colors.white,
+                              fillColor: HciModulePalette.of(context).inputSurface,
                               contentPadding: const EdgeInsets.all(12),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
+                                borderSide: BorderSide(color: HciModulePalette.of(context).border),
                               ),
                             ),
                           ),

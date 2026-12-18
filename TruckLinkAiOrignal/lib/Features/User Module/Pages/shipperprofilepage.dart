@@ -10,6 +10,7 @@ import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperSettings
 import 'package:trucklinkai_orignal/Features/User%20Module/Pages/shipperSupportPage.dart';
 import 'package:trucklinkai_orignal/Core/Constants/app_text_styles.dart';
 import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
+import 'package:trucklinkai_orignal/Core/Theme/themeCubit.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/usercubit.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/bloc/userBloc/userstate.dart';
@@ -264,6 +265,7 @@ class _ShipperProfilePageState extends State<ShipperProfilePage> {
                   buildProfileOption(
                     icon: Icons.help_outline,
                     title: 'Help & Support',
+                    subtitle: 'FAQs & dispatch support desk',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -274,7 +276,8 @@ class _ShipperProfilePageState extends State<ShipperProfilePage> {
                   Divider(height: 1, color: p.border),
                   buildProfileOption(
                     icon: Icons.settings_outlined,
-                    title: 'Settings & Dark Mode',
+                    title: 'Preferences & Settings',
+                    subtitle: 'Appearance & theme controls',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -283,10 +286,40 @@ class _ShipperProfilePageState extends State<ShipperProfilePage> {
                     ),
                   ),
                 ]),
+                const SizedBox(height: 14),
+
+                // Inline quick Dark Mode toggle matching HTML `shipper_profile`
+                BlocBuilder<ThemeCubit, ThemeMode>(
+                  builder: (context, mode) {
+                    final isDark = mode == ThemeMode.dark;
+                    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+                    return HciCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      child: SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Dark Mode',
+                          style: AppTextStyles.display(
+                            size: 13.5,
+                            weight: FontWeight.w700,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Applies to Shipper screens only',
+                          style: AppTextStyles.body(size: 11.5, color: p.textMuted),
+                        ),
+                        value: isDark,
+                        activeTrackColor: p.primaryAction,
+                        onChanged: (v) => context.read<ThemeCubit>().setDarkMode(v, uid: uid),
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 18),
 
                 HciDangerButton(
-                  label: 'Log Out',
+                  label: 'Sign out',
                   icon: Icons.logout_rounded,
                   onPressed: () {
                     context.read<AuthCubit>().logOut(context);

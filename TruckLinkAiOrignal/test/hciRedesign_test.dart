@@ -1,8 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trucklinkai_orignal/Core/Theme/appTheme.dart';
 import 'package:trucklinkai_orignal/Core/Theme/hciTokens.dart';
 import 'package:trucklinkai_orignal/Core/Widgets/hciComponents.dart';
+import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authCubit.dart';
+import 'package:trucklinkai_orignal/Features/Auth/AuthBloc/authState.dart';
+import 'package:trucklinkai_orignal/Features/Auth/Pages/logInPage.dart';
+import 'package:trucklinkai_orignal/Features/Auth/Pages/signUpPage.dart';
+
+class _StubAuthCubit extends Cubit<AuthState> implements AuthCubit {
+  _StubAuthCubit() : super(AuthInitial());
+
+  @override
+  String selectedRole = 'User';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('HCI Redesign Design Tokens & Theme Isolation', () {
@@ -212,5 +227,37 @@ void main() {
         );
       }
     }
+
+    testWidgets(
+      'LogInPage & SignUpPage render cleanly without overflow on narrow screens and large text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final authCubit = _StubAuthCubit();
+
+        for (final page in <Widget>[const LogInPage(), const SignUpPage()]) {
+          await tester.pumpWidget(
+            BlocProvider<AuthCubit>.value(
+              value: authCubit,
+              child: MaterialApp(
+                theme: AppTheme.authTheme,
+                home: MediaQuery(
+                  data: const MediaQueryData(
+                    size: Size(360, 780),
+                    textScaler: TextScaler.linear(1.3),
+                  ),
+                  child: page,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
   });
 }

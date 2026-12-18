@@ -12,6 +12,9 @@ class OrderContainer extends StatefulWidget {
     required this.dropLocation,
     required this.date,
     required this.status,
+    this.vehicleType,
+    this.cargoType,
+    this.fare,
   });
 
   final String orderNumber;
@@ -20,6 +23,9 @@ class OrderContainer extends StatefulWidget {
   final String dropLocation;
   final String date;
   final String status;
+  final String? vehicleType;
+  final String? cargoType;
+  final String? fare;
 
   @override
   State<OrderContainer> createState() => _OrderContainerState();
@@ -128,29 +134,64 @@ class _OrderContainerState extends State<OrderContainer> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 13,
-                          color: p.textMuted,
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            widget.date,
+                        if ((widget.vehicleType ?? '').isNotEmpty ||
+                            (widget.cargoType ?? '').isNotEmpty) ...[
+                          Expanded(
+                            child: Text(
+                              [
+                                if ((widget.vehicleType ?? '').isNotEmpty)
+                                  widget.vehicleType!,
+                                if ((widget.cargoType ?? '').isNotEmpty)
+                                  widget.cargoType!,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.body(
+                                size: 11.5,
+                                color: p.textSecondary,
+                                tabular: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            (widget.fare ?? '').isNotEmpty
+                                ? widget.fare!
+                                : widget.date,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.body(
                               size: 11.5,
-                              color: p.textMuted,
+                              weight: FontWeight.w700,
+                              color: p.textPrimary,
                               tabular: true,
                             ),
                           ),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 17,
-                          color: p.textMuted,
-                        ),
+                        ] else ...[
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: p.textMuted,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              widget.date,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.body(
+                                size: 11.5,
+                                color: p.textMuted,
+                                tabular: true,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 17,
+                            color: p.textMuted,
+                          ),
+                        ],
                       ],
                     ),
                   ),

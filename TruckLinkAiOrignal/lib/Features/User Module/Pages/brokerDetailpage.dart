@@ -742,6 +742,8 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                   liveOrdersCount > docCompletedOrders
                                       ? liveOrdersCount
                                       : docCompletedOrders;
+                              final double compRate = (liveBrokerData['completion_rate'] as num?)?.toDouble() ?? 0.0;
+                              final double cancRate = (liveBrokerData['cancellation_rate'] as num?)?.toDouble() ?? 0.0;
 
                               return Column(
                                 children: [
@@ -762,6 +764,28 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                           tone: HciKpiTone.mint,
                                           label: 'Completed Orders',
                                           value: '$effectiveCompleted',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: HciKpiTile(
+                                          tone: HciKpiTone.blue,
+                                          label: 'Completion rate',
+                                          value: compRate > 0
+                                              ? '${compRate.toStringAsFixed(0)}%'
+                                              : '${computedAccRate.toStringAsFixed(0)}%',
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: HciKpiTile(
+                                          tone: HciKpiTone.indigo,
+                                          label: 'Cancellation rate',
+                                          value: '${cancRate.toStringAsFixed(1)}%',
                                         ),
                                       ),
                                     ],
@@ -802,11 +826,6 @@ class _BrokerDetailPageState extends State<BrokerDetailPage> {
                                           icon: Icons.verified_outlined,
                                           label: 'Acceptance Rate',
                                           value: acceptanceDisplay,
-                                        ),
-                                        _DetailRow(
-                                          icon: Icons.check_circle_outline_rounded,
-                                          label: 'Completed Orders',
-                                          value: '$effectiveCompleted',
                                           isLast: true,
                                         ),
                                       ],

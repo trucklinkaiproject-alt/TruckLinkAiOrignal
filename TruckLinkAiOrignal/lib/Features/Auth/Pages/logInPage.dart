@@ -9,7 +9,6 @@ import 'package:trucklinkai_orignal/Features/Auth/Pages/forgetPasswordPage.dart'
 import 'package:trucklinkai_orignal/Features/Auth/Pages/roleSelectionPage.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Pages/verifyEmailPage.dart';
 import 'package:trucklinkai_orignal/Features/Auth/Widgets/pillTextField.dart';
-import 'package:trucklinkai_orignal/Features/Auth/Widgets/roleCard.dart';
 import 'package:trucklinkai_orignal/Features/Broker%20Module/Pages/brokernavbar.dart';
 import 'package:trucklinkai_orignal/Features/Driver%20Module/Pages/transporterHomePage.dart';
 import 'package:trucklinkai_orignal/Features/User%20Module/Widgets/shipperbottomnavbar.dart';
@@ -25,11 +24,17 @@ class _LogInPageState extends State<LogInPage> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
-  bool userChecked = false;
-  bool brokerChecked = false;
-  bool driverChecked = false;
+  late String _selectedRole;
   bool rememberMe = false;
   bool obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final cubitRole = context.read<AuthCubit>().selectedRole;
+    _selectedRole =
+        ['User', 'Broker', 'Driver'].contains(cubitRole) ? cubitRole : 'User';
+  }
 
   @override
   void dispose() {
@@ -138,142 +143,65 @@ class _LogInPageState extends State<LogInPage> {
                   ],
                 ),
                 const SizedBox(height: 22),
-                HciCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Select account role',
-                        style: AppTextStyles.body(
-                          size: 12,
-                          weight: FontWeight.w600,
-                          color: p.textPrimary,
-                        ),
+                HciSegmentedTabs(
+                  tabs: const ['Shipper', 'Broker', 'Driver'],
+                  selectedIndex: _selectedRole == 'Broker'
+                      ? 1
+                      : _selectedRole == 'Driver'
+                          ? 2
+                          : 0,
+                  onChanged: (idx) => setState(() {
+                    _selectedRole = idx == 1
+                        ? 'Broker'
+                        : idx == 2
+                            ? 'Driver'
+                            : 'User';
+                  }),
+                ),
+                const SizedBox(height: 18),
+                HciLabeledField(
+                  label: 'Email address',
+                  child: PillTextField(
+                    controller: emailController,
+                    hintText: 'ali.raza@example.pk',
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                HciLabeledField(
+                  label: 'Password',
+                  labelTrailing: GestureDetector(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ForgotPasswordPage(),
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: RoleCard(
-                              icon: Icons.person_outline_rounded,
-                              title: 'Shipper',
-                              subtitle: 'Send goods',
-                              color: HciBrand.blue,
-                              selected: userChecked,
-                              onTap: () => setState(() {
-                                userChecked = true;
-                                brokerChecked = false;
-                                driverChecked = false;
-                              }),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: RoleCard(
-                              icon: Icons.handshake_outlined,
-                              title: 'Broker',
-                              subtitle: 'Manage deals',
-                              color: HciBrand.indigo,
-                              selected: brokerChecked,
-                              onTap: () => setState(() {
-                                brokerChecked = true;
-                                userChecked = false;
-                                driverChecked = false;
-                              }),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: RoleCard(
-                              icon: Icons.local_shipping_outlined,
-                              title: 'Driver',
-                              subtitle: 'Deliver loads',
-                              color: HciBrand.mint,
-                              selected: driverChecked,
-                              onTap: () => setState(() {
-                                driverChecked = true;
-                                userChecked = false;
-                                brokerChecked = false;
-                              }),
-                            ),
-                          ),
-                        ],
+                    ),
+                    child: Text(
+                      'Forgot password?',
+                      style: AppTextStyles.body(
+                        size: 12,
+                        weight: FontWeight.w700,
+                        color: p.accent,
                       ),
-                      const SizedBox(height: 18),
-                      HciLabeledField(
-                        label: 'Email address',
-                        child: PillTextField(
-                          controller: emailController,
-                          hintText: 'ali.raza@example.pk',
-                          keyboardType: TextInputType.emailAddress,
-                        ),
+                    ),
+                  ),
+                  child: PillTextField(
+                    controller: passwordController,
+                    hintText: '••••••••••',
+                    obscureText: obscurePassword,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        color: p.textMuted,
+                        size: 19,
                       ),
-                      const SizedBox(height: 14),
-                      HciLabeledField(
-                        label: 'Password',
-                        labelTrailing: GestureDetector(
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const ForgotPasswordPage(),
-                            ),
-                          ),
-                          child: Text(
-                            'Forgot password?',
-                            style: AppTextStyles.body(
-                              size: 12,
-                              weight: FontWeight.w700,
-                              color: p.accent,
-                            ),
-                          ),
-                        ),
-                        child: PillTextField(
-                          controller: passwordController,
-                          hintText: '••••••••••',
-                          obscureText: obscurePassword,
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              obscurePassword
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: p.textMuted,
-                              size: 19,
-                            ),
-                            onPressed: () => setState(
-                              () => obscurePassword = !obscurePassword,
-                            ),
-                          ),
-                        ),
+                      onPressed: () => setState(
+                        () => obscurePassword = !obscurePassword,
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Checkbox(
-                              value: rememberMe,
-                              activeColor: p.primaryAction,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              onChanged: (v) =>
-                                  setState(() => rememberMe = v ?? false),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Remember me',
-                            style: AppTextStyles.body(
-                              size: 13,
-                              weight: FontWeight.w500,
-                              color: p.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -289,21 +217,16 @@ class _LogInPageState extends State<LogInPage> {
                               context.read<AuthCubit>().logIn(
                                     email: emailController.text,
                                     password: passwordController.text,
-                                    role: userChecked
-                                        ? 'User'
-                                        : brokerChecked
-                                            ? 'Broker'
-                                            : driverChecked
-                                                ? 'Driver'
-                                                : '',
+                                    role: _selectedRole,
                                   );
                             },
                     );
                   },
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                const SizedBox(height: 18),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       'New to TruckLink AI? ',

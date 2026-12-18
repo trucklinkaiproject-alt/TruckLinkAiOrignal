@@ -178,38 +178,38 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final p = HciModulePalette.of(context);
     return TextField(
       controller: controller,
       onChanged: onChanged,
-      style: TextStyle(fontSize: 14.5, color: theme.colorScheme.onSurface),
+      style: AppTextStyles.body(size: 13.5, color: p.textPrimary),
       decoration: InputDecoration(
-        hintText: "Search by broker name or location",
-        hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 14),
-        prefixIcon: Icon(Icons.search, color: theme.colorScheme.onSurfaceVariant, size: 22),
+        hintText: 'Search by broker or city...',
+        hintStyle: AppTextStyles.body(size: 13, color: p.textMuted),
+        prefixIcon: Icon(Icons.search_rounded, color: p.textMuted, size: 19),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
-                icon: Icon(Icons.close, color: theme.colorScheme.onSurfaceVariant, size: 18),
+                icon: Icon(Icons.close_rounded, color: p.textMuted, size: 18),
                 onPressed: () {
                   controller.clear();
-                  onChanged("");
+                  onChanged('');
                 },
               ),
         filled: true,
-        fillColor: theme.cardColor,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        fillColor: p.inputSurface,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.borderStrong, width: 1.4),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.borderStrong, width: 1.4),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Appcolors.primaryBlue, width: 1.6),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.primaryAction, width: 1.6),
         ),
       ),
     );
@@ -230,203 +230,136 @@ class _BrokerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
-    final String name = (brokerData['name'] ?? brokerData['broker_name'] ?? 'Broker').toString();
-    final String location = (brokerData['location'] ?? brokerData['address'] ?? brokerData['city'] ?? 'Location not specified').toString();
+    final p = HciModulePalette.of(context);
+    final String name =
+        (brokerData['name'] ?? brokerData['broker_name'] ?? 'Broker').toString();
+    final String location =
+        (brokerData['location'] ?? brokerData['address'] ?? brokerData['city'] ?? 'Location not specified')
+            .toString();
     final String brokerId = (brokerData['brokerId'] ?? brokerData['id'] ?? '').toString();
     final double rating = (brokerData['rating'] as num?)?.toDouble() ?? 0.0;
+    final int totalReviews = (brokerData['total_reviews'] as num?)?.toInt() ??
+        (brokerData['review_count'] as num?)?.toInt() ??
+        (brokerData['reviews'] as num?)?.toInt() ??
+        0;
+    final double completionRate =
+        (brokerData['completion_rate'] as num?)?.toDouble() ?? 0.0;
     final int completedOrders = [
       (brokerData['completed_requests'] as num?)?.toInt() ?? 0,
       (brokerData['total_orders_completed'] as num?)?.toInt() ?? 0,
       (brokerData['completed_orders'] as num?)?.toInt() ?? 0,
       (brokerData['completedOrders'] as num?)?.toInt() ?? 0,
     ].reduce((a, b) => a > b ? a : b);
-    final bool isVerified = brokerData['isVerified'] == true || brokerData['is_verified'] == true;
-    final String photoUrl = (brokerData['profile_image_url'] ??
-            brokerData['profileImage'] ??
-            brokerData['photoUrl'] ??
-            '')
-        .toString()
-        .trim();
+    final bool isVerified =
+        brokerData['isVerified'] == true || brokerData['is_verified'] == true;
+    final bool isOffline = brokerData['is_online'] == false ||
+        (brokerData['availability_status'] ?? '')
+                .toString()
+                .toLowerCase()
+                .trim() ==
+            'offline' ||
+        (brokerData['status'] ?? '').toString().toLowerCase().trim() == 'offline';
 
-    final initials = name
-        .trim()
-        .split(RegExp(r"\s+"))
-        .map((e) => e.isNotEmpty ? e[0] : "")
-        .take(2)
-        .join()
-        .toUpperCase();
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
+    return HciCard(
       onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: theme.cardColor,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Appcolors.primaryBlue.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-                image: photoUrl.isNotEmpty
-                    ? DecorationImage(image: NetworkImage(photoUrl), fit: BoxFit.cover)
-                    : null,
-              ),
-              alignment: Alignment.center,
-              child: photoUrl.isEmpty
-                  ? Text(
-                      initials.isNotEmpty ? initials : "B",
-                      style: const TextStyle(
-                        color: Appcolors.primaryBlue,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: onSurface,
-                          ),
-                        ),
-                      ),
-                      if (isVerified) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Appcolors.primaryBlue.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.verified_rounded, size: 13, color: Appcolors.primaryBlue),
-                              SizedBox(width: 3),
-                              Text(
-                                'Verified',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: Appcolors.primaryBlue,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    "Broker ID: $brokerId",
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: muted,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.location_on_outlined,
-                        size: 13,
-                        color: muted,
-                      ),
-                      const SizedBox(width: 3),
-                      Expanded(
-                        child: Text(
-                          location,
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: muted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.star_rounded,
-                        size: 16,
-                        color: Colors.amber[600],
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        rating > 0 ? rating.toStringAsFixed(1) : 'New',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: onSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Icon(
-                        Icons.check_circle_outline_rounded,
-                        size: 14,
-                        color: Appcolors.tertiaryGreen,
-                      ),
-                      const SizedBox(width: 4),
-                      ValueListenableBuilder<Map<String, int>>(
-                        valueListenable: completedCountsListenable,
-                        builder: (context, liveCounts, _) {
-                          final int liveCount = liveCounts[brokerId] ?? 0;
-                          final int displayCount = liveCount > completedOrders
-                              ? liveCount
-                              : completedOrders;
-                          return Text(
-                            "$displayCount completed orders",
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
+      padding: const EdgeInsets.all(14),
+      radius: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.display(
+                              size: 13.5,
+                              weight: FontWeight.w700,
+                              color: p.textPrimary,
                             ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ],
+                          ),
+                        ),
+                        if (isVerified) ...[
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.verified_rounded,
+                            size: 14,
+                            color: p.accent,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    ValueListenableBuilder<Map<String, int>>(
+                      valueListenable: completedCountsListenable,
+                      builder: (context, liveCounts, _) {
+                        final int liveCount = liveCounts[brokerId] ?? 0;
+                        final int displayCount =
+                            liveCount > completedOrders ? liveCount : completedOrders;
+                        return Text(
+                          '$location · $displayCount orders',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.body(
+                            size: 11.5,
+                            color: p.textMuted,
+                            tabular: true,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
+              HciStatusBadge.fromStatus(
+                isOffline ? 'offline' : 'online',
+                customLabel: isOffline ? 'Offline' : 'Online',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.only(top: 8),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: p.border)),
             ),
-            Icon(Icons.chevron_right, color: muted),
-          ],
-        ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  rating > 0
+                      ? '${rating.toStringAsFixed(1)} ★ ($totalReviews)'
+                      : 'New ($totalReviews)',
+                  style: AppTextStyles.body(
+                    size: 11.5,
+                    color: p.textSecondary,
+                    tabular: true,
+                  ),
+                ),
+                Text(
+                  completionRate > 0
+                      ? '${completionRate.toStringAsFixed(0)}% completion'
+                      : 'Broker ID: ${brokerId.length > 6 ? brokerId.substring(0, 6) : brokerId}',
+                  style: AppTextStyles.body(
+                    size: 11.5,
+                    color: p.textSecondary,
+                    tabular: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

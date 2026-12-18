@@ -38,10 +38,10 @@ class BrokerDriverDetailsPage extends StatelessWidget {
             const SizedBox(height: 8),
             SelectableText(
               phoneNumber,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
-                color: Appcolors.secondaryPurple,
+                color: HciModulePalette.of(context).accent,
               ),
             ),
           ],
@@ -53,7 +53,7 @@ class BrokerDriverDetailsPage extends StatelessWidget {
           ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Appcolors.secondaryPurple,
+              backgroundColor: HciModulePalette.of(context).primaryAction,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: () {
@@ -486,15 +486,15 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                               return Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                                  color: p.accentSoft,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
                                   "$count Total",
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Appcolors.secondaryPurple,
+                                    color: p.accent,
                                   ),
                                 ),
                               );
@@ -513,10 +513,10 @@ class BrokerDriverDetailsPage extends StatelessWidget {
                             .snapshots(),
                         builder: (context, reviewSnapshot) {
                           if (reviewSnapshot.connectionState == ConnectionState.waiting) {
-                            return const Center(
+                            return Center(
                               child: Padding(
-                                padding: EdgeInsets.all(20),
-                                child: CircularProgressIndicator(color: Appcolors.secondaryPurple),
+                                padding: const EdgeInsets.all(20),
+                                child: CircularProgressIndicator(color: p.accent),
                               ),
                             );
                           }
@@ -714,23 +714,14 @@ class _DriverReviewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = HciModulePalette.of(context);
     final double revRating = (rData['rating'] as num?)?.toDouble() ?? 5.0;
     final String comment = (rData['comment'] ?? '').toString();
     final String orderId = (rData['order_id'] ?? '').toString();
 
-    return Container(
+    return HciCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      radius: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -738,13 +729,13 @@ class _DriverReviewTile extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 16,
-                backgroundColor: Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                backgroundColor: p.accentSoft,
                 child: Text(
                   reviewerName.isNotEmpty ? reviewerName[0].toUpperCase() : "S",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: Appcolors.secondaryPurple,
+                    color: p.accent,
                   ),
                 ),
               ),
@@ -755,10 +746,10 @@ class _DriverReviewTile extends StatelessWidget {
                   children: [
                     Text(
                       reviewerName,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: Theme.of(context).colorScheme.onSurface,
+                      style: AppTextStyles.display(
+                        size: 13.5,
+                        weight: FontWeight.w800,
+                        color: p.textPrimary,
                       ),
                     ),
                     Text(

@@ -257,6 +257,22 @@ class OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vehicle =
+        (order['vehicleType'] ?? order['vehicle_type'] ?? '').toString().trim();
+    final cargo =
+        (order['itemType'] ?? order['item_type'] ?? '').toString().trim();
+    final rawFare = order['customer_fare'] ??
+        order['customerFare'] ??
+        order['accepted_fare'] ??
+        order['quoteAmount'] ??
+        order['brokerOffer'] ??
+        order['fare'];
+    final num? parsedFare = rawFare is num
+        ? rawFare
+        : num.tryParse((rawFare ?? '').toString().replaceAll(RegExp(r'[^0-9.]'), ''));
+    final String? fareStr =
+        (parsedFare != null && parsedFare > 0) ? 'PKR ${parsedFare.toStringAsFixed(0)}' : null;
+
     return OrderContainer(
       onTap: () => Navigator.push(
         context,
@@ -264,11 +280,14 @@ class OrderCard extends StatelessWidget {
           builder: (_) => ShipperOrderDetailPage(orderDetails: order),
         ),
       ),
-      orderNumber: order['orderNo'] ?? '',
-      pickupLocation: order['pickupCity'] ?? '',
-      dropLocation: order['dropCity'] ?? '',
-      date: order['date'] ?? 'not specified',
-      status: order['status'] ?? '',
+      orderNumber: (order['orderNo'] ?? order['order_no'] ?? '').toString(),
+      pickupLocation: (order['pickupCity'] ?? order['pickup_city'] ?? '').toString(),
+      dropLocation: (order['dropCity'] ?? order['drop_city'] ?? '').toString(),
+      date: (order['date'] ?? 'not specified').toString(),
+      status: (order['status'] ?? '').toString(),
+      vehicleType: vehicle.isNotEmpty ? vehicle : null,
+      cargoType: cargo.isNotEmpty ? cargo : null,
+      fare: fareStr,
     );
   }
 }

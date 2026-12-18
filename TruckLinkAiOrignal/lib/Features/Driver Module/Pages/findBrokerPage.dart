@@ -61,6 +61,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
+        final sp = HciModulePalette.of(sheetContext);
         final String brokerName = (broker['name'] ?? 'Broker').toString();
         final String brokerEmail = (broker['email'] ?? 'No email').toString();
         final String brokerPhone = (broker['phone'] ?? 'No phone').toString();
@@ -152,14 +153,13 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                         children: [
                           CircleAvatar(
                             radius: 24,
-                            backgroundColor:
-                                Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                            backgroundColor: sp.accentSoft,
                             child: Text(
                               brokerName.isNotEmpty
                                   ? brokerName[0].toUpperCase()
                                   : "B",
-                              style: const TextStyle(
-                                color: Appcolors.secondaryPurple,
+                              style: TextStyle(
+                                color: sp.accent,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 18,
                               ),
@@ -218,9 +218,9 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: sp.nestedSurface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
+                    border: Border.all(color: sp.border),
                   ),
                   child: hasReviews
                       ? Column(
@@ -299,10 +299,10 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                   height: 52,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Appcolors.secondaryPurple,
+                      backgroundColor: sp.primaryAction,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     onPressed: () {
@@ -746,7 +746,7 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                 icon: const Icon(Icons.refresh_rounded, size: 18, color: Colors.white),
                 label: const Text("Retry", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Appcolors.secondaryPurple,
+                  backgroundColor: HciModulePalette.of(context).primaryAction,
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
@@ -830,35 +830,24 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
             final bool isConnectedToThis =
                 driver != null && driver.brokerId == brokerId;
 
-            return Container(
-              width: double.infinity,
+            final p = HciModulePalette.of(context);
+            return HciCard(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
+              radius: 16,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     CircleAvatar(
-                      radius: 24,
-                      backgroundColor:
-                          Appcolors.secondaryPurple.withValues(alpha: 0.12),
+                      radius: 22,
+                      backgroundColor: HciBrand.navy,
                       child: Text(
                         brokerName.isNotEmpty ? brokerName[0].toUpperCase() : "B",
                         style: const TextStyle(
-                          color: Appcolors.secondaryPurple,
+                          color: Colors.white,
                           fontWeight: FontWeight.w800,
-                          fontSize: 17,
+                          fontSize: 16,
                         ),
                       ),
                     ),
@@ -958,14 +947,14 @@ class _FindBrokerPageState extends State<FindBrokerPage> {
                     ] else ...[
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Appcolors.secondaryPurple,
+                          backgroundColor: p.primaryAction,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 8,
                           ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         onPressed: (driver == null ||
