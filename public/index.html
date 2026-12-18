@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{APP_NAME}} – Official Android APK Download</title>
+  <meta name="description" content="Download the official {{APP_NAME}} Android application for Shippers, Brokers, and Drivers." />
+  <style>
+    :root {
+      --navy: #0f172a;
+      --slate: #334155;
+      --muted: #64748b;
+      --blue: #0a4eb8;
+      --blue-dark: #083d91;
+      --green: #0f766e;
+      --surface: #ffffff;
+      --bg: #f4f6fa;
+      --border: #dce3ee;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--navy);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0b1b36 0%, #0a4eb8 100%);
+      color: #ffffff;
+      padding: 40px 20px 56px;
+      border-bottom: 4px solid #083d91;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .brand-badge {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.85);
+      margin-top: 2px;
+    }
+
+    .hero-desc {
+      max-width: 680px;
+      font-size: 15.5px;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    main {
+      margin-top: -30px;
+      padding: 0 20px 56px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      padding: 28px;
+      margin-bottom: 22px;
+    }
+
+    .download-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #ecfdf5;
+      color: var(--green);
+      border: 1px solid #a7f3d0;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+
+    .release-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .release-meta {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--blue);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 15.5px;
+      padding: 15px 26px;
+      border-radius: 10px;
+      border: 1px solid var(--blue-dark);
+      box-shadow: 0 4px 12px rgba(10, 78, 184, 0.25);
+      transition: background 0.18s ease, transform 0.12s ease;
+    }
+
+    .btn-download:hover {
+      background: var(--blue-dark);
+      transform: translateY(-1px);
+    }
+
+    .btn-download[aria-disabled="true"] {
+      background: #94a3b8;
+      border-color: #64748b;
+      pointer-events: none;
+      box-shadow: none;
+    }
+
+    .specs-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 24px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+    }
+
+    .spec-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .spec-label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .spec-value {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--navy);
+      word-break: break-word;
+    }
+
+    .checksum-box {
+      margin-top: 16px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .checksum-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: var(--slate);
+      word-break: break-all;
+    }
+
+    .copy-btn {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--navy);
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { background: #eef2f7; }
+
+    h2 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      color: var(--navy);
+    }
+
+    .steps {
+      list-style: none;
+      counter-reset: step;
+      display: grid;
+      gap: 12px;
+    }
+
+    .steps li {
+      counter-increment: step;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      font-size: 14.5px;
+      color: var(--slate);
+    }
+
+    .steps li::before {
+      content: counter(step);
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #e8f0fe;
+      color: var(--blue);
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      padding-top: 8px;
+    }
+
+    @media (max-width: 720px) {
+      .specs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .btn-download { width: 100%; }
+      .card { padding: 20px; }
+      .brand-title { font-size: 23px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="3" width="15" height="13"></rect>
+            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+            <circle cx="5.5" cy="18.5" r="2.5"></circle>
+            <circle cx="18.5" cy="18.5" r="2.5"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">{{APP_NAME}}</h1>
+          <div class="brand-sub">Smart Freight &amp; Logistics Platform</div>
+        </div>
+      </div>
+      <p class="hero-desc">
+        Official Android distribution portal for TruckLink AI — connecting Shippers, Freight Brokers, and Drivers with real-time GPS tracking, order management, and AI-powered broker recommendations.
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <section class="card">
+        <div class="download-grid">
+          <div>
+            <div class="status-pill">
+              <span class="status-dot"></span>
+              <span>{{STATUS_TEXT}}</span>
+            </div>
+            <div class="release-title">{{APP_NAME}} for Android</div>
+            <div class="release-meta">
+              Direct signed release APK &bull; Updated {{UPDATED_AT}}
+            </div>
+          </div>
+
+          <a class="btn-download" href="/download/trucklink-ai.apk" download {{DOWNLOAD_DISABLED_ATTR}}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download for Android</span>
+          </a>
+        </div>
+
+        <div class="specs-grid">
+          <div class="spec-box">
+            <div class="spec-label">Version</div>
+            <div class="spec-value">v{{VERSION}}</div>
+          </div>
+          <div class="spec-box">
+            <div class="spec-label">Build Number</div>
+            <div class="spec-value">#{{BUILD_NUMBER}}</div>
+          </div>
+          <div class="spec-box">
+            <div class="spec-label">APK Size</div>
+            <div class="spec-value">{{SIZE_FORMATTED}}</div>
+          </div>
+          <div class="spec-box">
+            <div class="spec-label">Release Ref</div>
+            <div class="spec-value">{{COMMIT_SHORT}}</div>
+          </div>
+        </div>
+
+        <div class="checksum-box">
+          <div>
+            <div class="spec-label" style="margin-bottom:2px;">SHA-256 Checksum</div>
+            <div class="checksum-text" id="shaText">{{SHA256}}</div>
+          </div>
+          <button type="button" class="copy-btn" onclick="copySha()">Copy SHA-256</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Android Installation Instructions</h2>
+        <ol class="steps">
+          <li>Tap <strong>Download for Android</strong> above to download the official <code>TruckLinkAI-v{{VERSION}}.apk</code> package.</li>
+          <li>When the download finishes, open the APK file from your browser downloads list or Android notification shade.</li>
+          <li>If prompted by Android security, tap <strong>Settings</strong> and enable <strong>Allow from this source</strong> for your browser or file manager.</li>
+          <li>Tap <strong>Install</strong> and wait for installation to finish, then launch <strong>TruckLink AI</strong> and sign in as a Shipper, Broker, or Driver.</li>
+        </ol>
+      </section>
+
+      <footer>
+        TruckLink AI &bull; Public Android APK Distribution Portal &bull; Direct APK URL:
+        <code>/download/trucklink-ai.apk</code>
+      </footer>
+    </div>
+  </main>
+
+  <script>
+    function copySha() {
+      const txt = document.getElementById('shaText')?.textContent || '';
+      if (!txt) return;
+      navigator.clipboard?.writeText(txt).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        if (btn) {
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = 'Copy SHA-256'; }, 2000);
+        }
+      });
+    }
+  </script>
+</body>
+</html>

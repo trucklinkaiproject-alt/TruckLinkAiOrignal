@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: trucklink-ai-apk
+    runtime: node
+    plan: free
+    region: oregon
+    branch: apk-deploy
+    buildCommand: node -e "console.log('TruckLink AI APK hosting ready')"
+    startCommand: node server.js
+    healthCheckPath: /health
+    autoDeploy: true
